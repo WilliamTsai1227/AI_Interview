@@ -1,5 +1,6 @@
 // 進入點：恢復登入 → 載入 /me → 側欄與路由。
 import { post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
+import { openJd } from "./components/jd.js";
 import { openSearch } from "./components/search.js";
 import { openSettings } from "./components/settings.js";
 import { resetTours, startTour } from "./components/tour.js";
@@ -83,8 +84,16 @@ async function enterApp() {
   await Promise.all([loadMe(), loadTargets()]);
   applyTheme();
   startRouter();
-  route();
+  await route();
   mcpReturn();
+  landingJd();
+}
+
+// 從產品介紹頁（/landing）貼了職缺再登入：打開「貼上職缺內容」並預先填好，使用者確認後才建立
+function landingJd() {
+  let text = null;
+  try { text = sessionStorage.getItem("landing-jd"); sessionStorage.removeItem("landing-jd"); } catch { /* 無痕模式 */ }
+  if (text) openJd({ text });
 }
 
 // MCP 連接器授權完成後，後端導回 /?mcp_connected=… 或 /?mcp_error=…；顯示一次後從網址移除
