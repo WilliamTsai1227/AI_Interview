@@ -6,8 +6,9 @@ import { renderSide } from "../shell.js";
 import { feature, loadMe, loadTargets, pickTarget } from "../store.js";
 import { closeModal, openModal, toast } from "../ui.js";
 
-export function openJd({ after } = {}) {
-  const ta = h("textarea", { class: "inp", rows: 9, style: "min-height:200px", "aria-label": "職缺內容",
+// text：預先填好的職缺內容（從產品介紹頁貼過來的）
+export function openJd({ after, text } = {}) {
+  const ta = h("textarea", { class: "inp", rows: 9, style: "min-height:200px", "aria-label": "職缺內容", value: text || undefined,
     placeholder: "例如：\nSenior Frontend Engineer｜Acme Inc.\n工作內容：…\n條件要求：…" });
   const url = h("input", { class: "inp", type: "url", maxlength: 1000, "aria-label": "職缺網址",
     placeholder: "https://www.104.com.tw/job/…", style: "margin-top:6px" });

@@ -93,3 +93,8 @@ if FRONTEND.exists():
     @app.get("/", include_in_schema=False)
     async def index():
         return FileResponse(FRONTEND / "index.html", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/landing", include_in_schema=False)
+    async def landing():
+        """產品介紹頁：純靜態，登入與否都看得到；按「開始練習」進 app（/#new）。"""
+        return FileResponse(FRONTEND / "landing.html", headers={"Cache-Control": "no-cache"})
