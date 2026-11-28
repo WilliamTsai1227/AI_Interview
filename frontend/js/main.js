@@ -1,5 +1,6 @@
 // 進入點：恢復登入 → 載入 /me → 側欄與路由。
 import { post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
+import { mountAssistant } from "./components/assistant.js";
 import { openSearch } from "./components/search.js";
 import { openSettings } from "./components/settings.js";
 import { resetTours, startTour } from "./components/tour.js";
@@ -84,6 +85,7 @@ async function enterApp() {
   applyTheme();
   startRouter();
   route();
+  mountAssistant();
   mcpReturn();
 }
 
