@@ -4,6 +4,7 @@
 """
 import asyncio
 import base64
+import json
 import time
 from typing import Awaitable, Callable, TypeVar
 from uuid import UUID
@@ -139,6 +140,55 @@ async def structured(*, purpose: str, schema: type[T], system: str, user: str, f
         status = "timeout" if isinstance(e, asyncio.TimeoutError) else "error"
         await _log(purpose, model, status, int((time.monotonic() - t0) * 1000), user_id=user_id,
                    session_id=session_id, prompt_version=prompt_version, error=repr(e))
+        raise AIError(str(e) or type(e).__name__) from e
+
+
+async def tool_chat(*, purpose: str, system: str, messages: list[dict], tools: list[dict],
+                    run_tool: Callable[[str, dict], Awaitable[dict]], fake: Callable[[], Awaitable[str]],
+                    tier: str = "fast", prompt_version: str = "v1", max_steps: int = 4,
+                    timeout: float | None = None, user_id: UUID | None = None) -> str:
+    """對話＋工具呼叫：模型要求呼叫工具就由 run_tool 執行、把結果送回去，直到模型回出文字（最多 max_steps 輪）。
+    整段對話的用量合併成一筆 llm_calls。"""
+    model = model_for(tier)
+    if timeout is None:
+        timeout = settings.llm_timeout_reasoning if tier == "reasoning" else settings.llm_timeout_fast
+    await _guard(user_id, purpose)
+    t0 = time.monotonic()
+    if not settings.ai_enabled:
+        out = await fake()
+        await _log(purpose, "fake", "ok", int((time.monotonic() - t0) * 1000), user_id=user_id,
+                   prompt_version=prompt_version, provider="fake")
+        return out
+    inp: list = [{"role": "system", "content": system + INPUT_GUARD}, *messages]
+    tot = [0, 0, 0]
+    try:
+        for step in range(max_steps):
+            last = step == max_steps - 1
+            async with limiter.slot(model, "normal"):
+                resp = await _with_retry(lambda: _openai().responses.create(
+                    model=model, input=inp, tools=tools, tool_choice="none" if last else "auto",
+                    **_reasoning_kw(model, tier)), attempts=2, timeout=timeout)
+            for i, v in enumerate(_usage(resp)):
+                tot[i] += v or 0
+            calls = [o for o in resp.output if o.type == "function_call"]
+            if not calls:
+                break
+            inp += resp.output
+            for c in calls:
+                try:
+                    res = await run_tool(c.name, json.loads(c.arguments or "{}"))
+                except Exception as e:      # 工具失敗交給模型照實告訴使用者，不讓整段對話失敗
+                    log.warning("tool_failed", tool=c.name, error=repr(e))
+                    res = {"error": "這個工具暫時無法使用"}
+                inp.append({"type": "function_call_output", "call_id": c.call_id, "output": json.dumps(res, ensure_ascii=False, default=str)})
+        out = (resp.output_text or "").strip()
+        await _log(purpose, model, "ok", int((time.monotonic() - t0) * 1000), user_id=user_id,
+                   prompt_version=prompt_version, input_tokens=tot[0], output_tokens=tot[1], cached_tokens=tot[2])
+        return out
+    except Exception as e:
+        status = "timeout" if isinstance(e, asyncio.TimeoutError) else "error"
+        await _log(purpose, model, status, int((time.monotonic() - t0) * 1000), user_id=user_id,
+                   prompt_version=prompt_version, input_tokens=tot[0] or None, output_tokens=tot[1] or None, error=repr(e))
         raise AIError(str(e) or type(e).__name__) from e
 
 
