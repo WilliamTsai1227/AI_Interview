@@ -20,6 +20,7 @@
 | 帳號與登入 | Email 或 Google 登入 | [account.md](account.md) |
 | 連接 Notion（MCP 連接器） | 授權 Notion，讓 AI 匯出報告、讀取準備筆記 | [mcp-connectors.md](mcp-connectors.md) |
 | 職缺搜尋（第一版關閉） | 從平台職缺庫挑職缺 | [job-search.md](job-search.md) |
+| 求職助理 Ava（跟著職缺搜尋開關） | 右下角的圓形按鈕，用對話找職缺、直接開始練習面試 | [assistant.md](assistant.md) |
 
 ## 新手導覽
 

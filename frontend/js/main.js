@@ -1,5 +1,6 @@
 // 進入點：恢復登入 → 載入 /me → 側欄與路由。
 import { post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
+import { mountAssistant } from "./components/assistant.js";
 import { openJd } from "./components/jd.js";
 import { openSearch } from "./components/search.js";
 import { openSettings } from "./components/settings.js";
@@ -84,7 +85,9 @@ async function enterApp() {
   await Promise.all([loadMe(), loadTargets()]);
   applyTheme();
   startRouter();
-  await route();
+  const routed = route();
+  mountAssistant();
+  await routed;          // 等第一個畫面畫完，介紹頁帶來的職缺視窗才不會被換頁關掉
   mcpReturn();
   landingJd();
 }

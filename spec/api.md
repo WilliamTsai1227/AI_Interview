@@ -182,6 +182,7 @@ Redis 不可用時 fail-open，改用程序內記憶體計數。
 | | POST | `/preps/{id}/likely-questions/add-to-set` | 可能題目加入題組 | 加入題組、全部加入題組 |
 | Jobs | GET | `/jobs` | 職缺庫搜尋（含契合度） | 職缺搜尋 |
 | | GET | `/jobs/{id}` | 職缺詳情 | 職缺詳情視窗 |
+| Assistant | POST | `/assistant/chat` | 求職助理 Ava 的一回合對話（回覆＋職缺卡片） | 懸浮助理 |
 | Interviews | POST | `/interviews` | 建立面試 | 新面試・開始面試 |
 | | GET | `/interviews/active` | 未結束（含暫停中）的面試 | 新面試橫幅、側欄 |
 | | GET | `/interviews/{id}` | 場次狀態（重新整理、繼續用） | 面試進行中 |
