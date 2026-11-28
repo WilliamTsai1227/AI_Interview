@@ -1,7 +1,7 @@
 /* 產品介紹頁（/landing）：紙感暖灰底、大字標題、四角紋理拼貼、結尾滿版鈷藍。只給這一頁用，不影響 app.css。 */
 :root{
   --paper:#f3f1ec; --paper-2:#e9e6df; --ink:#1e1e24; --ink-2:#4a4a52; --ink-3:#6b6b72;
-  --orange:#f0612a; --orange-d:#d24e1b; --cobalt:#2d43e3; --lilac:#c8c5f4; --moss:#4b7a55; --sand:#e8d9c2;
+  --orange:#f0612a; --orange-d:#b8431a; --cobalt:#2d43e3; --lilac:#c8c5f4; --moss:#4b7a55; --sand:#e8d9c2;
   --line:rgba(30,30,36,.12);
   --display:"Bricolage Grotesque","Noto Sans TC",system-ui,sans-serif;
   --text:"Noto Sans TC","Bricolage Grotesque",system-ui,sans-serif;
@@ -52,15 +52,14 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 .hero{position:relative;min-height:100svh;display:grid;place-items:center;padding:120px 20px 90px;overflow:hidden;isolation:isolate}
 .hero-in{position:relative;z-index:2;max-width:980px;text-align:center;display:flex;flex-direction:column;align-items:center}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;font:600 14px/1 var(--text);color:var(--ink-2);padding:8px 14px;border-radius:99px;background:rgba(255,255,255,.6);box-shadow:0 0 0 1px var(--line)}
-.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 0 rgba(240,97,42,.5);animation:ping 2s infinite}
-@keyframes ping{70%{box-shadow:0 0 0 8px rgba(240,97,42,0)}100%{box-shadow:0 0 0 0 rgba(240,97,42,0)}}
+.eyebrow .dot{width:8px;height:8px;border-radius:50%;background:var(--orange)}
 h1{margin-top:28px;font:900 clamp(48px,9.2vw,120px)/1.02 var(--display);letter-spacing:-.035em;color:var(--ink);text-wrap:balance}
 .lede{margin-top:28px;font-size:clamp(18px,2vw,23px);color:var(--ink);letter-spacing:-.005em}
 .prompt{margin-top:40px;width:min(640px,100%);background:#fff;border-radius:var(--r);padding:18px 18px 14px 22px;text-align:left;
   box-shadow:0 1px 0 rgba(0,0,0,.04),0 24px 60px -28px rgba(30,30,36,.35);transition:box-shadow .2s}
 .prompt:focus-within{box-shadow:0 0 0 2px var(--ink),0 24px 60px -28px rgba(30,30,36,.35)}
 .prompt textarea{width:100%;min-height:64px;max-height:240px;border:0;outline:0;resize:vertical;font:16px/1.6 var(--text);color:var(--ink);background:transparent;padding:0}
-.prompt textarea::placeholder{color:#8a8a90}
+.prompt textarea::placeholder{color:#6b6b72}
 .prompt-f{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
 .hint{font-size:13px;color:var(--ink-3)}
 .prompt.shake{animation:shake .35s}
@@ -145,7 +144,7 @@ h1{margin-top:28px;font:900 clamp(48px,9.2vw,120px)/1.02 var(--display);letter-s
 .sb{display:grid;grid-template-columns:1fr 64px;align-items:center;gap:10px}
 .sb i{height:8px;border-radius:4px;background:rgba(255,255,255,.22);position:relative;overflow:hidden}
 .sb i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);background:#e8f0aa;border-radius:4px}
-.sb small{font-size:12px;opacity:.9}
+.sb small{font-size:12px}
 .minis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px}
 .mini{padding:26px 24px;border-radius:var(--r);box-shadow:0 0 0 1px var(--line)}
 .mini .n{font:600 14px/1 var(--display);color:var(--orange-d)}
@@ -167,7 +166,7 @@ h1{margin-top:28px;font:900 clamp(48px,9.2vw,120px)/1.02 var(--display);letter-s
 .rp-r{background:var(--cobalt);padding:clamp(22px,3vw,40px);display:flex;flex-direction:column;justify-content:center;gap:28px}
 .gauge{display:flex;align-items:baseline;gap:6px}
 .gauge b{font:700 84px/1 var(--display);letter-spacing:-.05em}
-.gauge small{font-size:16px;opacity:.75}
+.gauge small{font-size:16px}
 .rp-r ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
 .rp-r li{display:grid;grid-template-columns:72px 1fr;align-items:center;font-size:13px}
 .rp-r li i{height:8px;border-radius:4px;background:rgba(255,255,255,.2);position:relative;overflow:hidden}
@@ -201,6 +200,7 @@ h1{margin-top:28px;font:900 clamp(48px,9.2vw,120px)/1.02 var(--display);letter-s
   border-bottom:clamp(3px,.45vw,6px) solid currentColor;padding-bottom:4px;transition:gap .25s,color .2s}
 .go svg{width:clamp(30px,3.6vw,48px);height:auto;stroke-width:1.8}
 .go:hover{gap:clamp(16px,2vw,28px);color:#fff}
+.cta-sub{margin-top:28px;font-size:clamp(15px,1.4vw,18px);color:#fff}
 
 /* ── 頁尾 ── */
 .foot{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:28px clamp(20px,5vw,64px);font-size:14px;color:var(--ink-2)}

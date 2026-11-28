@@ -25,7 +25,8 @@ export function resetTours() {
 /** 沒看過才播放；delay 讓頁面先畫好。回傳是否有播放。 */
 export function maybeTour(id, steps, delay = 400) {
   if (seen().has(id) || active) return false;
-  setTimeout(() => { if (!active && !seen().has(id)) startTour(id, steps); }, delay);
+  // 對話框開著（例如從產品介紹頁帶職缺進來）就先不播，也不算看過，下次進這個畫面再出現
+  setTimeout(() => { if (!active && !seen().has(id) && !document.getElementById("scrim")) startTour(id, steps); }, delay);
   return true;
 }
 
