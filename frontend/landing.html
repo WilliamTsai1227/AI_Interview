@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f3f1ec">
+  <title>AI Interview｜把下一場面試練到有把握</title>
+  <meta name="description" content="貼上想應徵的職缺，AI 面試官依職缺和你的履歷出題、用講的跟你練、會追問，結束後每題打分並告訴你怎麼講更好。">
+  <meta property="og:title" content="AI Interview｜把下一場面試練到有把握">
+  <meta property="og:description" content="針對你想應徵的職缺，反覆做語音模擬面試，拿到具體回饋，直到準備好。">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231e1e24' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+  <link rel="stylesheet" href="/css/landing.css">
+  <script type="module" src="/js/landing.js"></script>
+  <noscript><style>.reveal,.log li{opacity:1!important;transform:none!important}.report .rp-r li i::after{width:var(--w)}</style></noscript>
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="nav" id="nav">
+    <a class="logo" href="/landing" aria-label="AI Interview 首頁">
+      <span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      AI Interview
+    </a>
+    <nav class="nav-r" aria-label="主要導覽">
+      <a class="nav-link hide-s" href="#how">怎麼運作</a>
+      <a class="nav-link hide-s" href="#features">功能</a>
+      <a class="nav-link" href="/#new">登入</a>
+      <a class="pill dark" href="/#new">免費開始</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <!-- ───────── Hero ───────── -->
+    <section class="hero" aria-labelledby="heroTitle">
+      <!-- 四角的紋理拼貼：純裝飾 -->
+      <div class="tile t-rays" aria-hidden="true"></div>
+      <div class="tile t-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="tile t-topo" aria-hidden="true"></div>
+      <div class="tile t-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <div class="tile t-chip" aria-hidden="true">
+        <b>第 3 題</b><small>行為面試・追問 1</small><em>8.6</em>
+      </div>
+      <div class="tile t-block" aria-hidden="true"></div>
+
+      <div class="hero-in">
+        <p class="eyebrow"><span class="dot" aria-hidden="true"></span>AI 語音模擬面試</p>
+        <h1 id="heroTitle">把下一場面試<br>練到有把握。</h1>
+        <p class="lede">貼上想應徵的職缺，AI 面試官用講的跟你練。</p>
+
+        <form class="prompt" id="prompt">
+          <label class="sr" for="jd">貼上你想應徵的職缺內容</label>
+          <textarea id="jd" name="jd" rows="3" maxlength="20000" placeholder="貼上職缺內容，例如：資深後端工程師｜Python、PostgreSQL⋯"></textarea>
+          <div class="prompt-f">
+            <span class="hint">貼 104、CakeResume 或公司官網的職缺都可以</span>
+            <button class="pill orange" type="submit">開始練習 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></button>
+          </div>
+        </form>
+        <p class="trust">Email 或 Google 帳號登入・一分鐘內就能開始第一題</p>
+      </div>
+    </section>
+
+    <!-- ───────── 過場 ───────── -->
+    <section class="inter" aria-label="產品理念">
+      <p class="reveal">像真的面試一樣<br>會追問、會計時</p>
+      <div class="paren reveal" aria-hidden="true">
+        <span>(</span>
+        <svg class="star" viewBox="0 0 100 100"><g><rect x="44" y="4" width="12" height="92" rx="2"/><rect x="44" y="4" width="12" height="92" rx="2" transform="rotate(60 50 50)"/><rect x="44" y="4" width="12" height="92" rx="2" transform="rotate(120 50 50)"/></g></svg>
+        <span>)</span>
+      </div>
+      <p class="reveal r">但可以重來一百次<br>直到你講得出口</p>
+    </section>
+
+    <!-- ───────── 工作日誌（面試官在背後做了什麼）───────── -->
+    <section class="log-sec" id="how" aria-labelledby="logTitle">
+      <div class="log-copy reveal">
+        <p class="kicker">題目？已經幫你出好了。</p>
+        <h2 id="logTitle">讀你的履歷、拆解職缺，<br>題目一題一題都是<br>衝著這份工作來的。</h2>
+        <a class="pill dark sm" href="/#new">開始準備</a>
+      </div>
+
+      <div class="log-art">
+        <div class="mock reveal" aria-hidden="true">
+          <div class="mock-h">
+            <span class="mock-t">面試中</span>
+            <span class="rec"><i></i>12:48</span>
+          </div>
+          <div class="persona">
+            <div class="avatar"><span></span></div>
+            <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <div class="bubble ai">你提到把 API 延遲降了 40%，<b>當時為什麼選擇加快取，而不是改查詢？</b></div>
+          <div class="bubble me">那時候主要的瓶頸是⋯</div>
+        </div>
+
+        <ol class="log reveal" aria-label="AI 面試官的準備流程">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>讀了<code>履歷.pdf</code></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg>拆解了<code>職缺條件・7 項</code></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>產生了<code>題庫・12 題</code></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4 2.8c-.6.3-1 .9-1 1.6V15M12 19h.01"/></svg>寫好了<code>面試建議</code></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>追問了<code>「取捨是什麼？」</code></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>評分了<code>結構・具體度・相關性</code></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>改寫了<code>更好的說法</code></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ───────── 功能 ───────── -->
+    <section class="feat" id="features" aria-labelledby="featTitle">
+      <h2 class="big reveal" id="featTitle">從職缺到 offer，<br>一條路練完。</h2>
+
+      <div class="cards">
+        <article class="card reveal">
+          <div class="vis v-q" aria-hidden="true">
+            <span>Q1　自我介紹，挑一段和這職缺最相關的經歷</span>
+            <span>Q2　說一次你處理線上事故的經過</span>
+            <span class="on">Q3　為什麼選快取而不是改查詢？</span>
+            <span>Q4　怎麼和 PM 對齊需求優先順序</span>
+          </div>
+          <h3>題庫與面試建議</h3>
+          <p>依職缺和履歷出題，自己可以增刪改。面試前先知道會被問什麼、要準備哪些故事。</p>
+        </article>
+
+        <article class="card reveal">
+          <div class="vis v-voice" aria-hidden="true">
+            <div class="ring"><div class="ring"><div class="core"></div></div></div>
+          </div>
+          <h3>語音模擬面試</h3>
+          <p>跟 AI 面試官用講的練。它會聽你的回答再追問，長度、風格、語言都能選。</p>
+        </article>
+
+        <article class="card reveal">
+          <div class="vis v-score" aria-hidden="true">
+            <b>8.2</b>
+            <div class="sb"><i style="--w:86%"></i><small>結構</small></div>
+            <div class="sb"><i style="--w:72%"></i><small>具體度</small></div>
+            <div class="sb"><i style="--w:91%"></i><small>職缺相關</small></div>
+          </div>
+          <h3>面試報告</h3>
+          <p>每題打分、指出哪裡講得不夠，附上可以直接參考的更好說法。</p>
+        </article>
+      </div>
+
+      <div class="minis">
+        <article class="mini reveal"><span class="n">04</span><h3>履歷修改</h3><p>用一關一關的卡片問出履歷沒寫到的經歷，依職缺產生新版履歷。</p></article>
+        <article class="mini reveal"><span class="n">05</span><h3>能力落差分析</h3><p>選一份履歷和 1–5 個職缺，看還差什麼、怎麼補。</p></article>
+        <article class="mini reveal"><span class="n">06</span><h3>連接 Notion</h3><p>把面試報告匯出到 Notion，或讓 AI 讀你的準備筆記。</p></article>
+      </div>
+    </section>
+
+    <!-- ───────── 深色帶：報告 ───────── -->
+    <section class="band-dark" aria-labelledby="darkTitle">
+      <h2 class="big reveal" id="darkTitle">每一題，<br>都知道怎麼講更好。</h2>
+      <div class="report reveal" aria-hidden="true">
+        <div class="rp-l">
+          <span class="lbl">Q3・技術取捨</span>
+          <p class="q">當時為什麼選擇加快取，而不是改查詢？</p>
+          <div class="rp-row"><span>你的回答</span><p>「因為快取比較快，而且大家都這樣做。」</p></div>
+          <div class="rp-row better"><span>更好的說法</span><p>「查詢已經用到索引，瓶頸在同一筆資料被重複讀取。加快取一天就能上線、可以隨時回退；改 schema 要停機遷移。上線後 p95 從 420ms 降到 250ms。」</p></div>
+        </div>
+        <div class="rp-r">
+          <div class="gauge"><b>6.4</b><small>/ 10</small></div>
+          <ul>
+            <li><span>結構</span><i style="--w:70%"></i></li>
+            <li><span>具體度</span><i style="--w:42%"></i></li>
+            <li><span>職缺相關</span><i style="--w:80%"></i></li>
+            <li><span>表達</span><i style="--w:66%"></i></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── 三步驟 ───────── -->
+    <section class="steps" aria-labelledby="stepsTitle">
+      <h2 class="sr" id="stepsTitle">三步開始</h2>
+      <ol>
+        <li class="reveal"><span class="n">01</span><h3>貼上職缺</h3><p>職稱和工作內容就夠，AI 會幫你整理條件。</p></li>
+        <li class="reveal"><span class="n">02</span><h3>上傳履歷</h3><p>選填。有履歷，題目會追著你的經歷問。</p></li>
+        <li class="reveal"><span class="n">03</span><h3>開口練習</h3><p>按下開始，結束後馬上拿到報告。</p></li>
+      </ol>
+    </section>
+
+    <!-- ───────── 結尾 CTA ───────── -->
+    <section class="cta" aria-labelledby="ctaTitle">
+      <h2 id="ctaTitle" class="reveal">下一場面試，<br>今天就開始練。</h2>
+      <div class="strip reveal" aria-hidden="true">
+        <span class="s1"></span><span class="s2"></span><span class="s3"><i></i><i></i><i></i><i></i><i></i></span><span class="s4"></span><span class="s5"></span>
+      </div>
+      <a class="go reveal" href="/#new">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 12h8M13 8l4 4-4 4"/></svg>
+        <span>開始練習</span>
+      </a>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span class="logo sm"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>AI Interview</span>
+    <span>針對你想應徵的職缺，反覆練到準備好。</span>
+    <a href="/#new">登入</a>
+  </footer>
+</body>
+</html>
