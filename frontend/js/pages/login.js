@@ -53,7 +53,8 @@ export async function renderLogin(root, onDone) {
       mode === "register" ? name : null, email, pw, err, btn,
       h("div", { class: "switch-auth" }, mode === "login" ? "還沒有帳號？" : "已經有帳號？",
         h("button", { type: "button", onclick: () => { mode = mode === "login" ? "register" : "login"; draw(); } },
-          mode === "login" ? "註冊" : "登入")));
+          mode === "login" ? "註冊" : "登入")),
+      h("div", { class: "switch-auth" }, h("a", { href: "/landing", style: "text-decoration:underline" }, "回到產品介紹")));
     replace(root, h("div", { class: "login" }, form));
     (mode === "register" ? name : email).focus();
   };

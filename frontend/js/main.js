@@ -66,6 +66,8 @@ export async function boot() {
   applyTheme();
   setLoggedOutHandler(() => { toast("登入已過期，請重新登入"); setTimeout(() => location.reload(), 800); });
   const s = await tryRestoreSession();
+  // 沒登入、直接打開首頁（網址沒有 #頁面 或 ?auth_error 之類的參數）→ 先看產品介紹；介紹頁的按鈕會帶 #new 回來登入
+  if (!s && location.pathname === "/" && !location.hash && !location.search) { location.replace("/landing"); return; }
   if (!s) {
     $("#app").hidden = true;
     $("#login").hidden = false;
