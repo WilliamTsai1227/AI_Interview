@@ -5,6 +5,7 @@ import { playUrl } from "../interview/player.js";
 import { renderSide } from "../shell.js";
 import { fmtDate, loadMe, PERSONAS, pickTarget } from "../store.js";
 import { backLink, confirmBox, copyText, errorToast, openMenu, setHead, toast } from "../ui.js";
+import { exportToNotion } from "../components/notion.js";
 
 export async function render(view, sid, ctx) {
   return sid ? detail(view, sid, ctx) : list(view, ctx);
@@ -104,6 +105,8 @@ async function detail(view, sid, ctx) {
   const wrap = h("div", { class: "wrap doc" }, backLink("#report", "所有面試報告"), h("div", { class: "center-load" }, dots()));
   view.append(wrap);
   let stop = null;
+  let notionOn = false;          // 有開放 MCP 連接器才顯示「匯出到 Notion」
+  const notionReady = get("/notion").then((x) => { notionOn = !!x.enabled; }).catch(() => {});
 
   const load = async () => {
     let r;
@@ -113,6 +116,7 @@ async function detail(view, sid, ctx) {
         h("p", { class: "muted", style: "margin-top:8px" }, e.status === 404 ? "這份報告可能已經刪除。" : e.message));
       return;
     }
+    await notionReady;
     if (!ctx.isCurrent()) return;
     draw(r);
     if (r.status !== "ready" && !stop) {
@@ -128,8 +132,13 @@ async function detail(view, sid, ctx) {
   const draw = (r) => {
     const s = r.session;
     const meta = `${fmtDate(s.ended_at)}・${r.items.filter((i) => i.status === "answered").length} 題・${PERSONAS[s.persona]?.name || ""}${s.duration_sec ? `・${durText(s.duration_sec)}` : ""}`;
+    const toNotion = () => exportToNotion({ key: "interview_reports", refId: sid, dbTitle: "面試報告",
+      label: `${s.job_label}・${fmtDate(s.ended_at)}`, run: () => post(`/notion/export/interview-report/${sid}`) });
+    const menu = [{ icon: "trash", label: "刪除這份報告", sub: "連同錄音一起刪除", v: "del" }];
+    if (r.status === "ready" && notionOn) menu.unshift({ icon: "share", label: "匯出到 Notion", sub: "存成「面試報告」資料庫的一筆", v: "notion" });
     setHead("report", "面試報告", null, [h("button", { class: "ib", type: "button", "aria-label": "更多", onclick: (e) => openMenu(e.currentTarget,
-      [{ icon: "trash", label: "刪除這份報告", sub: "連同錄音一起刪除", v: "del" }], async () => {
+      menu, async (v) => {
+        if (v === "notion") return toNotion();
         if (!(await confirmBox({ title: "刪除這份報告？", text: "報告、逐字稿和錄音都會刪除，無法復原。", ok: "刪除", danger: true }))) return;
         try { await del(`/interviews/${sid}`); await loadMe(); renderSide(); location.hash = "#report"; toast("已刪除"); } catch (e) { errorToast(e); }
       }) }, icon("more"))]);
@@ -144,20 +153,21 @@ async function detail(view, sid, ctx) {
       try { await post(`/interviews/${sid}/questions/${qid}/re-evaluate`); toast("已重新排入評分"); load(); } catch (e) { errorToast(e); }
     };
     const m = r.metrics;
-    const nextActions = (style) => h("div", { class: "row", style },
+    const nextActions = (style, extra) => h("div", { class: "row", style },
       h("a", { class: "btn pri", href: "#new", onclick: () => pickTarget(s.target_id) }, icon("redo"), "再練一次"),
       h("button", { class: "btn out", type: "button", onclick: async () => {
         try {
           const x = await post(`/interviews/${sid}/report/add-to-set`, {});
           toast(x.added ? `${x.added} 題已加入題庫最前面，下次練習會先問` : "這些題目已經在題庫裡，已移到最前面");
         } catch (e) { errorToast(e); }
-      } }, icon("plus"), "弱項加入題庫"));
+      } }, icon("plus"), "弱項加入題庫"),
+      extra && notionOn ? h("button", { class: "btn out", type: "button", onclick: toNotion }, icon("share"), "匯出到 Notion") : null);
     replace(wrap, backLink("#report", "所有面試報告"),
       h("div", { class: "eyebrow" }, meta), h("h1", null, s.job_label),
       h("div", { class: "big" }, h("b", { class: "num" }, r.overall_score ?? "-"),
         h("span", null, `/ 100${r.delta_vs_prev != null ? `・比上次 ${r.delta_vs_prev >= 0 ? "+" : ""}${r.delta_vs_prev} 分` : "・第一次練習"}`)),
       r.summary ? h("p", { class: "muted", style: "margin-top:16px" }, r.summary) : null,
-      nextActions("margin-top:16px"),
+      nextActions("margin-top:16px", true),
       h("div", { class: "row", style: "margin-top:18px" },
         m.filler_count != null ? h("span", { class: "pill" }, `贅詞 ${m.filler_count} 次`) : null,
         m.avg_answer_sec ? h("span", { class: "pill" }, `平均每題 ${Math.floor(m.avg_answer_sec / 60)}:${String(m.avg_answer_sec % 60).padStart(2, "0")}`) : null,

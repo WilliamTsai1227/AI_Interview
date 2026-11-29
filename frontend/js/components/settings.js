@@ -4,6 +4,7 @@ import { h, icon, replace } from "../dom.js";
 import { renderSide, setTheme } from "../shell.js";
 import { fmtDay, fmtSize, LANGS, loadMe, loadResumes, MODES, PERSONAS, prefs, resumesFull, S } from "../store.js";
 import { closeModal, confirmBox, errorToast, openModal, toast } from "../ui.js";
+import { chooseNotionPage } from "./notion.js";
 import { openResumePreview } from "./resumePreview.js";
 
 // 「求職意向」改在「能力落差分析」頁填寫，這裡不再放一個只有跳轉按鈕的分頁
@@ -121,7 +122,7 @@ function pollParse(id, rerender, n = 0) {
   }, 1500);
 }
 
-const MCP_DESC = { notion: "匯出面試建議、題庫和報告到 Notion，也能讀取你的準備筆記。" };
+const MCP_DESC = { notion: "把面試報告匯出到你的 Notion，存成「AI Interview」頁面裡的資料庫。" };
 
 async function mcp(body) {
   replace(body, h("div", { class: "center-load" }, "載入中⋯"));
@@ -139,8 +140,16 @@ async function mcp(body) {
     try { location.href = (await post(`/mcp-connectors/${c.provider}/start`)).authorize_url; }
     catch (err) { errorToast(err); btn.disabled = false; }
   } }, label);
+  const notion = res.items.some((c) => c.provider === "notion" && c.connected) ? await get("/notion").catch(() => null) : null;
+  const where = notion?.page ? h("div", { class: "srow" },
+    h("div", null, h("div", { style: "font-weight:500" }, "紀錄放在"),
+      h("div", { class: "faint" }, notion.page.url ? h("a", { href: notion.page.url, target: "_blank", rel: "noopener", style: "text-decoration:underline" }, notion.page.title) : notion.page.title,
+        notion.page.databases.length ? `・${notion.page.databases.map((d) => d.title).join("、")}` : "")),
+    h("button", { class: "btn out sm", type: "button", onclick: async () => {
+      if (await chooseNotionPage({ title: "更換放紀錄的 Notion 頁面" })) openSettings("mcp");
+    } }, "更換頁面")) : null;
   replace(body,
-    h("p", { class: "faint", style: "padding-top:12px" }, "授權你自己的帳號給 Ava 使用。Ava 要建立或修改內容前，一定會先讓你確認。"),
+    h("p", { class: "faint", style: "padding-top:12px" }, "授權你自己的帳號。要在 Notion 建立或更新內容前，一定會先讓你確認。"),
     res.items.map((c) => h("div", { class: "srow" },
       h("div", null, h("div", { style: "font-weight:500" }, c.name),
         h("div", { class: "faint" }, MCP_DESC[c.provider] || ""),
@@ -151,7 +160,7 @@ async function mcp(body) {
             if (!(await confirmBox({ title: `中斷 ${c.name} 連線？`, text: "會刪除我們保存的授權，之後要使用需要重新連接。", ok: "中斷連線", danger: true }))) { openSettings("mcp"); return; }
             try { await del(`/mcp-connectors/${c.provider}`); toast(`已中斷 ${c.name} 連線`); } catch (err) { errorToast(err); }
             openSettings("mcp");
-          } }, "中斷連線")))));
+          } }, "中斷連線")))), where);
 }
 
 function account() {

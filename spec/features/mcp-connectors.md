@@ -1,6 +1,6 @@
 # MCP 連接器（Notion）
 
-> 狀態：階段 0、1 已完成（OAuth 連接、token 加密、設定頁）；階段 2（AI 呼叫 Notion 工具）尚未開始。第一版只接 Notion；Gmail 先不做。
+> 狀態：階段 0、1 已完成（OAuth 連接、token 加密、設定頁）；階段 2 已完成第一項「匯出面試報告到 Notion」（見〈階段 2：匯出到 Notion〉）。讀取使用者筆記（需要 LLM 工具迴圈）還沒做。第一版只接 Notion；Gmail 先不做。
 
 ## 為什麼做
 
@@ -13,7 +13,7 @@
 
 ## 怎麼用
 
-1. 「設定 → MCP 連接器」按「連接 Notion」，跳到 Notion 授權頁，同意後回到設定頁，顯示「已連接（workspace 名稱）」。
+1. 「設定 → 連接 Notion」按「連接」，跳到 Notion 授權頁，同意後回到設定頁，顯示「已連接（workspace 名稱）」。
 2. 面試建議、報告等頁面多一顆「匯出到 Notion」。
 3. AI 要做寫入動作（建立 Notion 頁面）前，先顯示預覽，使用者按「確認」才執行。
 4. 隨時可以「中斷連線」：刪除我們存的 token。
@@ -124,6 +124,77 @@ Token 只存在後端、加密保存，**不會傳到前端**。
 - 每次呼叫工具都記下工具名稱、耗時、成功或失敗，**不記錄**回傳的內容本身。
 - 每次任務的工具呼叫輪數設上限（例如 8 輪），避免無限迴圈。
 
+## 階段 2：匯出到 Notion（已完成：面試報告）
+
+### 使用者看到的流程
+
+1. 報告頁按「匯出到 Notion」（頁面上的按鈕或右上角選單）。
+2. 還沒連接 Notion → 提示先到設定連接。
+3. 第一次匯出 → 問「你已經在 Notion 建好『AI Interview』頁面了嗎？」
+   - **還沒有** → 在 workspace 建立一個私人的「AI Interview」頁面。
+   - **已經建好了** → 搜尋 Notion 頁面，點一個當作放紀錄的頁面。頁面裡已經有同名資料庫（例如「面試報告」）就沿用。
+4. 確認框寫清楚會寫到哪裡：「會在『AI Interview』的『面試報告』資料庫新增一筆：澄灣科技・後端工程師・11/29」。按「匯出」才寫入。
+5. 完成後顯示「在 Notion 打開」。同一份報告再匯出一次是**更新同一頁**（確認框會說明會覆蓋 Notion 裡的內文）。
+6. 設定 → 連接 Notion 會顯示紀錄放在哪個頁面，可以「更換頁面」。
+
+### Notion 裡的結構
+
+```
+AI Interview（頁面：使用者選的，或我們建立的）
+├── 面試報告（inline 資料庫）── 每場面試一筆：面試、公司、總分、比上次、面試官、題數、日期、報告連結
+│                               內文：總評、下次練習的重點、五個面向、表現數據、逐題回顧（含追問）
+└── （之後的分類各自一個 inline 資料庫，例如題庫、面試建議）
+```
+
+新增一類紀錄的做法見 `.claude/skills/notion-export/SKILL.md`。
+
+### 紀錄分類
+
+| key | Notion 資料庫 | 內容 | 程式 |
+|---|---|---|---|
+| `interview_reports` | 面試報告 | 一場模擬面試的報告 | `backend/app/modules/notion/reports.py` |
+
+### 做法：不經過 LLM
+
+匯出的內容和位置都是固定的，所以後端直接呼叫 Notion MCP 工具，**不跑 LLM 工具迴圈**。下面的〈設計重點〉2～5（LLM 工具迴圈、`mcp_tool_actions`、白名單）留給之後「讀取使用者筆記」這類需要 AI 判斷的功能。
+
+- 不用 AI 額度，也沒有提示注入的問題：Notion 裡的內容不會被當成指令。
+- 寫入前的確認由前端確認框負責：按「匯出」就是確認。
+- 使用者和模型產生的文字寫進 Notion 前會先跳脫 `<`，不會變成 `<mention>`、`<database>` 這類 Notion 標籤。
+- 只用到這幾個工具：`notion-search`、`notion-fetch`、`notion-create-pages`、`notion-create-database`、`notion-update-page`。不刪除、不移動頁面，也不改權限。
+- 同一個使用者同時只跑一個寫入動作（Redis lock），避免連按兩次建出兩個資料庫。寫入有次數限制：每小時 60 次。
+
+### 元件
+
+| 元件 | 位置 | 職責 |
+|---|---|---|
+| MCP client | `backend/app/modules/mcp_connectors/mcp_client.py` | 最小的 Streamable HTTP client：initialize、tools/call；401／403 時把連線標成失效 |
+| 紀錄分類 | `backend/app/modules/notion/databases.py` | 每類紀錄的資料庫名稱、欄位（`CREATE TABLE`） |
+| 匯出服務 | `backend/app/modules/notion/service.py` | 選擇或建立頁面、找到或建立 inline 資料庫、新增或更新一筆 |
+| 報告轉換 | `backend/app/modules/notion/reports.py` | 面試報告轉成欄位＋Notion Markdown |
+| API | `backend/app/modules/notion/router.py` | 見下表 |
+| 前端 | `frontend/js/components/notion.js` | 選頁面對話框、匯出流程；`pages/report.js`、`components/settings.js` 使用 |
+
+| API | 用途 |
+|---|---|
+| `GET /notion` | 連線狀態、放紀錄的頁面、已建立的資料庫 |
+| `GET /notion/pages?q=` | 搜尋使用者的 Notion 頁面（排除資料庫裡的一筆） |
+| `POST /notion/setup` | `{page_id}` 用既有頁面；`{}` 建立「AI Interview」。換頁面時清掉舊的匯出對應 |
+| `GET /notion/records/{key}/{ref_id}` | 這筆資料匯出過沒有、Notion 網址 |
+| `POST /notion/export/interview-report/{sid}` | 匯出或更新一份面試報告（報告要已經評分完成） |
+
+### Notion 端被改動時
+
+| 情況 | 處理 |
+|---|---|
+| 匯出過的那一筆被刪了 | 再匯出時重新建立一筆 |
+| 資料庫被刪了或欄位被改名 | 忘掉記住的資料庫，重新找同名的或建立新的，再試一次 |
+| 「AI Interview」頁面被刪了或沒有權限 | 回 `NOTION_SETUP_REQUIRED`，前端請使用者重新選頁面 |
+| Notion 拒絕 token（401／403） | 連線標成 `error`，請使用者重新連接 |
+| 中斷 Notion 連線 | 一併刪除 `notion_workspaces`、`notion_records`（重新連接可能是另一個 workspace） |
+
+資料表見 `0021_notion_records.sql`：`notion_workspaces`（每人一筆：頁面、各分類資料庫的 data source id）、`notion_records`（我們的資料 ↔ Notion 頁面）。
+
 ## 資料表
 
 `0014_mcp_connectors.sql`（已完成）建 `mcp_oauth_clients`、`mcp_connections`；`mcp_tool_actions` 等階段 2 再用新的 migration 建。
@@ -174,13 +245,13 @@ CREATE TABLE mcp_tool_actions (
 | `MCP_CONNECTOR_ENC_KEY` | token 加密金鑰（32 bytes，base64） |
 | `NOTION_MCP_URL` | 預設 `https://mcp.notion.com/mcp` |
 
-新的相依套件：`mcp`（Python MCP SDK）、`cryptography`。
+新的相依套件：`cryptography`。MCP client 是自己用 httpx 寫的最小實作（`mcp_client.py`），沒有加 `mcp` SDK。
 
 ## 分階段
 
 0. **技術驗證**：確認 Notion Remote MCP 接受第三方 web app 做 DCR，以及 redirect URI 的限制。
 1. **Notion 連接**：OAuth、加密存 token、設定頁的連接卡片。
-2. **Notion 工具**：`run_with_tools()`、MCP 工具白名單、「匯出面試報告到 Notion」，加上寫入確認。
+2. **Notion 工具**：「匯出面試報告到 Notion」已完成，不經過 LLM。之後要做「讀取筆記」時，再加 `run_with_tools()`、MCP 工具白名單和寫入確認。
 
 不在這一版：Gmail 和其他服務。
 
@@ -189,7 +260,8 @@ CREATE TABLE mcp_tool_actions (
 **功能**
 - 連接 → 設定頁顯示已連接和 workspace 名稱；中斷連線 → token 從資料庫刪除，工具不再出現。
 - access token 過期 → 自動用 refresh token 換新；refresh 也失敗 → 狀態改成 `error`，提示重新連接。
-- 匯出報告到 Notion → 先出現預覽，確認後才建立頁面，並回傳頁面連結。
+- 匯出報告到 Notion → 先出現確認框，確認後才建立頁面，並回傳頁面連結；再匯出一次是更新同一頁。
+- 自動測試：`backend/tests/test_notion_export.py`，用 FakeNotion 模擬建立頁面、資料庫、更新，以及 Notion 端刪除的各種情況。
 
 **安全**
 - 資料庫裡的 token 是密文；API 回應和 log 都看不到 token。

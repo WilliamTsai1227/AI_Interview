@@ -197,6 +197,9 @@ async def disconnect(user_id: UUID, key: str) -> None:
     p = _provider(key)
     async with db.transaction() as conn:
         row = await conn.fetchrow("DELETE FROM mcp_connections WHERE user_id = $1 AND provider = $2 RETURNING *", user_id, key)
+        if row and key == "notion":        # 匯出位置跟著 workspace 走：重新連接可能是另一個 workspace
+            await conn.execute("DELETE FROM notion_records WHERE user_id = $1", user_id)
+            await conn.execute("DELETE FROM notion_workspaces WHERE user_id = $1", user_id)
     if not row:
         return
     try:                                   # 盡力撤銷；我們這邊的 token 已經刪掉了
@@ -261,5 +264,14 @@ async def _mark_error(user_id: UUID, key: str) -> None:
                            user_id, key)
 
 
+async def mark_invalid(user_id: UUID, key: str) -> None:
+    """MCP server 拒絕這個 token（401／403）：標成失效，設定頁會提示重新連接。"""
+    await _mark_error(user_id, key)
+
+
+def not_connected(key: str) -> AppError:
+    return _not_connected(providers.get(key))
+
+
 def _not_connected(p: Provider) -> AppError:
-    return AppError(409, "MCP_NOT_CONNECTED", f"請先到「設定 → MCP 連接器」連接 {p.name}", {"provider": p.key})
+    return AppError(409, "MCP_NOT_CONNECTED", f"請先到「設定 → 連接 {p.name}」連接你的 {p.name} 帳號", {"provider": p.key})

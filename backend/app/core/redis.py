@@ -48,6 +48,8 @@ LIMITS: dict[str, tuple[int, int]] = {          # action: (次數, 視窗秒數)
     "revision_review": (20, 3600) if not settings.is_dev else (200, 3600),
     "interview_create": (10, 86400) if not settings.is_dev else (200, 86400),
     "mcp_connect": (20, 3600),
+    "notion_write": (60, 3600),        # 建立頁面、匯出紀錄（每次會呼叫好幾個 Notion 工具）
+    "notion_search": (120, 3600),
     "assistant_chat": (60, 3600) if not settings.is_dev else (600, 3600),
 }
 _mem: dict[str, tuple[int, float]] = {}
