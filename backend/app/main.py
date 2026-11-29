@@ -17,6 +17,7 @@ from app.modules.account.router import router as account
 from app.modules.admin.console import router as admin_console
 from app.modules.admin.router import router as admin
 from app.modules.assistant.router import router as assistant
+from app.modules.auth.demo import warn_if_blocked
 from app.modules.auth.router import router as auth
 from app.modules.career.router import router as career
 from app.modules.interviews.router import router as interviews
@@ -39,6 +40,7 @@ log = structlog.get_logger()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    warn_if_blocked()
     await db.init_pool()
     for i in range(15):             # 物件儲存可能比 API 晚一點就緒（docker compose 同時啟動）
         try:

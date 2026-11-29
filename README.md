@@ -105,6 +105,7 @@ docker compose up -d api worker     # 只用 restart 不會讀到新的 .env
 | `ADMIN_CONSOLE_PASSWORD` | 空白 | 管理後台的密碼。用長一點的隨機字串（`openssl rand -base64 24`）。換掉後，已經進後台的人會立刻被登出。密碼錯 5 次鎖 15 分鐘。 |
 | `ADMIN_CONSOLE_MINUTES` | `30` | 輸入後台密碼後可以用幾分鐘，之後要重新輸入。 |
 | `GOOGLE_REDIRECT_URI` | 空白（＝`BASE_URL` + `/api/v1/auth/google/callback`） | Google 登入完成後導回來的網址。一般留空即可，會自動用 `BASE_URL` 組出來。必須跟 Google Cloud 上填的「已授權的重新導向 URI」完全一樣。 |
+| `DEMO_LOGIN_ENABLED` | `false` | 本機 Demo 登入。設成 `true` 且 `ENV=dev` 時，登入頁才會出現「Demo 登入」，進入固定的示範帳號（不走 Google）。**`ENV` 不是 `dev` 時即使設成 `true` 也不會開啟**，API 啟動時會記一筆警告。見〈本機 Demo〉。 |
 
 ### OpenAI 與 AI 模型
 
@@ -287,12 +288,39 @@ cp .env.example .env            # 要用真的 AI 就填 OPENAI_API_KEY
 - Ava 的語音改用瀏覽器語音合成；回答文字來自瀏覽器語音辨識（Chrome），沒有的話使用標示為「開發模式」的範例回答。
 - 追問次數、狀態機、上傳、評分管線、報告與正式模式完全相同。
 
+## 本機 Demo
+
+給行銷或本機展示用：不設定 Google、也不需要 OpenAI 金鑰，就能登入一個已經有履歷、職缺、題庫、模擬面試和報告的帳號。人名（陳予安）和公司（澄灣科技、北岸雲端、楓橋數位、岸灣大學）都是虛構的。
+
+1. `backend/.env` 維持 `ENV=dev`，並加上 `DEMO_LOGIN_ENABLED=true`（範本見 [backend/.env.example](backend/.env.example)）。`ENV` 不是 `dev` 時，這個旗標不會生效。
+2. 資料庫要已經跑過遷移（`docker compose up -d` 會自動跑；只開基礎設施時見上方〈本機開發〉的第 3 步）。
+3. 寫入示範資料（可重複執行，再跑一次會更新同一批資料，不會越積越多）：
+
+```bash
+cd backend
+.venv/bin/python -m scripts.seed_demo
+```
+
+腳本用 `.env` 裡的 `DATABASE_URL`。在你自己的電腦上跑時，這應該是 `localhost:5434`（Docker 對外的埠），不是容器內部的 `db:5432`。
+
+4. 重啟 API，讓它讀到新的環境變數：`docker compose up -d api`，或是把本機的 `uvicorn` 重新開一次。`worker` 不用為了這份資料另外跑，seed 寫好的內容已經是完成狀態。
+5. 打開 <http://localhost:8009>。登入頁只有在後端回報 demo 登入可用時才會出現「Demo 登入」。點下去會進入 `demo@harborline.example`（陳予安），session 與一般登入相同。
+
+登入後可以看：
+
+- 履歷修改（已完成的修改建議與初篩檢查）
+- 澄灣科技・後端工程師：職缺解讀、面試建議（能力落差）、題庫
+- 一場已完成的模擬面試報告（逐題問答與評分）
+- 能力落差分析
+
+這個帳號沒有密碼。示範履歷只存解析後的內容，沒有上傳原始 PDF，設定頁裡點「預覽原始檔」會失敗；修改建議、職缺、題庫和報告不需要那個檔案。正式環境不要開 `DEMO_LOGIN_ENABLED`；就算開了，API 也會拒絕並在啟動日誌留下 `demo_login_disabled`。
+
 ## 測試
 
 ```bash
 cd backend
 .venv/bin/python tests/e2e_api.py      # 對執行中的 API＋worker 走完整流程（含追問規則與整組分數）
-.venv/bin/pytest -q                    # 單元測試：Google 登入、額度、管理後台、worker 平滑關閉、migration 相容性（需要 docker compose up -d db redis）
+.venv/bin/pytest -q                    # 單元測試：含 Demo 登入、Google 登入、額度、管理後台、worker 平滑關閉、migration 相容性（需要 docker compose up -d db redis）
 ```
 
 部署不中斷的演練（一邊跑面試、上傳、評分、登入，一邊實際部署到 k3s）見 [deploy/k3s/README.md](deploy/k3s/README.md#部署不中斷使用者)。
@@ -308,6 +336,7 @@ backend/
   app/ai/            LLMClient（重試、用量控管、llm_calls）、各 Agent、文字工具
   app/workers/       outbox 投遞、arq worker、排程
   migrations/        純 SQL 遷移
+  scripts/seed_demo.py  本機示範資料（可重複執行；見〈本機 Demo〉）
 frontend/
   index.html、css/app.css
   js/                dom.js（DOM 建構）、api.js、router.js、pages/、components/、interview/（錄音與播放）

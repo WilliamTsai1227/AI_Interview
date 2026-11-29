@@ -103,6 +103,10 @@ class Settings(BaseSettings):
     # 只給效能測試用：所有壓測使用者都從同一個 IP 發出，次數限制會先擋住測試。只有 ENV=dev 時才有效，正式環境設了也不會關
     rate_limits_enabled: bool = True
 
+    # 本機 Demo 登入（不走 Google）。預設關閉。
+    # 只有 ENV=dev 且此旗標為 true 才會啟用；本專案把 dev 以外的 ENV 當成正式環境，設成 true 也不會開啟。
+    demo_login_enabled: bool = False
+
     # 功能開關（正式環境第一版先關閉，之後要開把環境變數改成 true 並重啟即可）
     feature_job_search: bool = False      # 職缺搜尋頁；關閉時職缺詳情（職涯規劃、面試建議會用到）照常運作
 
@@ -140,6 +144,11 @@ class Settings(BaseSettings):
     @property
     def is_dev(self) -> bool:
         return self.env == "dev"
+
+    @property
+    def demo_login_active(self) -> bool:
+        """本機示範登入。正式環境（ENV 不是 dev）一律關閉，避免旗標被誤開。"""
+        return self.is_dev and self.demo_login_enabled
 
 
 @lru_cache

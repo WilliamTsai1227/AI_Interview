@@ -17,7 +17,12 @@ export async function renderLogin(root, onDone) {
   let firstError = AUTH_ERRORS[params.get("auth_error")] || "";
   if (params.has("auth_error")) history.replaceState(null, "", location.pathname + location.hash);
   let google = false;
-  try { google = (await fetch("/api/v1/auth/providers").then((r) => r.json())).google; } catch { /* 只顯示密碼登入 */ }
+  let demo = false;
+  try {
+    const prov = await fetch("/api/v1/auth/providers").then((r) => r.json());
+    google = !!prov.google;
+    demo = !!prov.demo;
+  } catch { /* 只顯示密碼登入 */ }
   const draw = () => {
     const err = h("div", { class: "form-err", role: "alert" }, firstError);
     firstError = "";
@@ -48,8 +53,24 @@ export async function renderLogin(root, onDone) {
       h("div", { class: "brand" }, icon("brand"), "AI Interview"),
       h("h1", null, mode === "login" ? "歡迎回來" : "建立帳號"),
       h("p", { class: "sub" }, "針對你想應徵的職缺，一題一題練習語音面試。"),
-      google ? [h("a", { class: "btn google", href: "/api/v1/auth/google/start" }, icon("google"), "使用 Google 繼續"),
-        h("div", { class: "or" }, "或使用 Email")] : null,
+      google ? h("a", { class: "btn google", href: "/api/v1/auth/google/start" }, icon("google"), "使用 Google 繼續") : null,
+      demo ? h("button", { class: "btn google", type: "button", onclick: async (e) => {
+        const b = e.currentTarget;
+        err.textContent = "";
+        b.disabled = true;
+        b.textContent = "請稍候⋯";
+        try {
+          const r = await post("/auth/demo/login");
+          setToken(r.access_token);
+          await onDone();
+        } catch (ex) {
+          err.textContent = ex.message;
+          b.disabled = false;
+          b.textContent = "Demo 登入";
+        }
+      } }, "Demo 登入") : null,
+      demo ? h("p", { class: "devnote" }, "本機示範帳號，不經過 Google。會進入已準備好的虛構履歷、職缺與面試報告。") : null,
+      (google || demo) ? h("div", { class: "or" }, "或使用 Email") : null,
       mode === "register" ? name : null, email, pw, err, btn,
       h("div", { class: "switch-auth" }, mode === "login" ? "還沒有帳號？" : "已經有帳號？",
         h("button", { type: "button", onclick: () => { mode = mode === "login" ? "register" : "login"; draw(); } },

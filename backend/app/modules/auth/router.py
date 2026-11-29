@@ -2,7 +2,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 
 from app.core.config import settings
-from app.modules.auth import google, service
+from app.modules.auth import demo, google, service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -42,8 +42,14 @@ async def logout(request: Request, response: Response):
 
 @router.get("/providers")
 async def providers():
-    """登入頁用：有哪些第三方登入可以用。"""
-    return {"password": True, "google": settings.google_enabled}
+    """登入頁用：有哪些登入方式可以用。demo 只有非 production 且旗標開啟時為 true。"""
+    return {"password": True, "google": settings.google_enabled, "demo": settings.demo_login_active}
+
+
+@router.post("/demo/login")
+async def demo_login(request: Request, response: Response):
+    """本機示範登入。未啟用時回 404，不建立 session。"""
+    return await demo.login(request, response)
 
 
 @router.get("/google/start", include_in_schema=True)
