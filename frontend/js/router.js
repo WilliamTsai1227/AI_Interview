@@ -11,7 +11,9 @@ import * as questions from "./pages/questions.js";
 import * as report from "./pages/report.js";
 import * as revise from "./pages/revise.js";
 import * as targets from "./pages/targets.js";
+import * as guest from "./pages/guest.js";
 import { stopTour } from "./components/tour.js";
+import { openLogin } from "./guest.js";
 import { closeDrawer, renderSide } from "./shell.js";
 import { feature, S } from "./store.js";
 import { closeMenu, closeModal, confirmBox } from "./ui.js";
@@ -49,6 +51,9 @@ function immersive(on) {
 
 export async function route(opts = {}) {
   let [name, arg, sub] = (location.hash || "#new").slice(1).split("/");
+  // #login（產品介紹頁的「登入」）：留在新面試頁，訪客打開登入框
+  const askLogin = name === "login" && S.guest;
+  if (name === "login") { history.replaceState(null, "", "#new"); name = "new"; }
   // 舊的「先選一個職缺」列表頁（題庫生成、面試建議）：改到職缺列表
   if ((name === "questions" || name === "prep") && !arg) { history.replaceState(null, "", "#targets"); [name, arg, sub] = ["targets", undefined, undefined]; }
   // 職缺搜尋關閉時，直接輸入 #jobs 也導回新面試
@@ -78,10 +83,12 @@ export async function route(opts = {}) {
   immersive(next === "chat");
   renderSide();
   clear(view);
-  const page = PAGES[next];
+  // 訪客只能用新面試頁（可以看導覽、貼職缺）；其他畫面先顯示功能介紹，按了才登入
+  const page = S.guest && next !== "new" ? guest : PAGES[next];
   const res = await page.render(view, arg || null, { isCurrent: () => my === seq, sub: sub || null });
   if (my !== seq) { if (typeof res === "function") res({ next: S.route }); return; }
   cleanup = typeof res === "function" ? res : null;
   view.scrollTop = opts.keepScroll ? scroll : (next === "chat" ? view.scrollHeight : 0);
   renderSide();
+  if (askLogin) openLogin();      // 畫面畫完才開，換頁時的 closeModal 才不會把它關掉
 }

@@ -70,6 +70,10 @@ export function renderSide() {
   if (feature("job_search")) list.append(navItem("jobs", "職缺搜尋", "search", S.route === "jobs"));
   if (S.me?.admin_console) list.append(navItem("admin", "管理後台", "lock", S.route === "admin"));
   const u = S.me?.user;
+  if (S.guest) {
+    replace($("#meBtn"), h("span", { class: "av" }, icon("user", 16)), h("span", null, h("b", null, "訪客"), h("small", null, "登入／註冊")));
+    return;
+  }
   replace($("#meBtn"), h("span", { class: "av" }, (u?.display_name || "?").slice(-1)),
     h("span", null, h("b", null, u?.display_name || ""), h("small", null, S.me?.membership?.plan_name || (u?.plan === "pro" ? "Plus" : "Free"))));
 }

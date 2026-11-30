@@ -1,0 +1,39 @@
+// 訪客點到要登入才能看的畫面（報告、履歷修改、能力落差分析、職缺⋯）：先介紹這個功能能做什麼，想用再登入。
+import { openLogin } from "../guest.js";
+import { h, icon } from "../dom.js";
+import { S } from "../store.js";
+import { setHead } from "../ui.js";
+
+const JOB = { icon: "target", title: "我的職缺",
+  lead: "每個想應徵的職缺都有自己的題庫、面試建議和歷次報告，練習進度一目了然。",
+  points: ["貼上職缺內容，Ava 會整理公司、職稱和條件，並自動出第一組題目", "題庫可以自己增刪修改、設定追問方式", "面試建議：這個職缺可能會問什麼、該準備哪些故事"] };
+
+const INTRO = {
+  report: { icon: "report", title: "面試報告",
+    lead: "每場面試結束後，Ava 會逐題評分，告訴你哪裡說得好、哪裡可以更好。",
+    points: ["每一題的分數和評分理由", "做得好的地方、可以加強的地方", "「可以這樣說」的示範回答，下次直接照著練"] },
+  revise: { icon: "pencil", title: "履歷修改",
+    lead: "Ava 會一題一題問出你做過、但履歷沒寫好的事，產生新版履歷。",
+    points: ["像卡片一樣回答，大多點一下就好，約 3–5 分鐘", "可以讀你的 GitHub 作品，補上具體的成果和數字", "用 HR 和用人主管的角度做初篩檢查，可以下載 Word"] },
+  career: { icon: "brief", title: "能力落差分析",
+    lead: "拿你的履歷比對想應徵的職缺，看還差什麼、該先補哪些。",
+    points: ["整體準備度和每個職缺的契合度", "優勢、缺口和背後的原因", "可以打勾的準備計畫，一步一步補上"] },
+  targets: JOB, questions: JOB, prep: JOB,
+  chat: { icon: "mic", title: "語音面試",
+    lead: "跟 AI 面試官 Ava 用講的練習，像真的面試一樣。",
+    points: ["「依題目」一題一題按麥克風回答", "「Live 對談」像真人一樣自由聊、可以隨時插話", "結束後馬上拿到逐題評分和改善建議"] },
+};
+
+export function render(view) {
+  const it = INTRO[S.route] || INTRO.chat;
+  setHead(it.icon, it.title);
+  view.append(h("div", { class: "guest-intro" },
+    h("span", { class: "gi-ic", "aria-hidden": "true" }, icon(it.icon, 26)),
+    h("h1", null, it.title),
+    h("p", { class: "muted" }, it.lead),
+    h("ul", null, it.points.map((p) => h("li", null, icon("check", 16), h("span", null, p)))),
+    h("div", { class: "row gi-act" },
+      h("button", { class: "btn pri", type: "button", onclick: () => openLogin({ reason: `登入後就能使用「${it.title}」。` }) }, "登入後開始使用"),
+      h("a", { class: "btn out", href: "#new" }, "先看看新面試")),
+    h("p", { class: "faint" }, "還沒有帳號也沒關係，註冊只要幾秒。")));
+}

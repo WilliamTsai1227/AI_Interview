@@ -10,6 +10,7 @@ export function toast(msg) {
 }
 
 export function errorToast(e) {
+  if (e?.code === "LOGIN_REQUIRED") return;     // 訪客：登入框已經打開了
   toast(e?.message || "發生錯誤，請再試一次");
 }
 

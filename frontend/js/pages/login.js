@@ -1,4 +1,4 @@
-// 登入／註冊：註冊後直接進入「新面試」，不要求先填個人資料。
+// 登入／註冊（訪客要用功能時跳出的登入框）：註冊後直接回到原本的畫面，不要求先填個人資料。
 import { post, setToken } from "../api.js";
 import { h, icon, replace } from "../dom.js";
 
@@ -10,8 +10,9 @@ const AUTH_ERRORS = {
   disabled: "這個帳號已停用",
 };
 
-export async function renderLogin(root, onDone) {
-  let mode = "login";
+// opts.modal：放在對話框裡（不是整頁）；opts.reason：說明登入後可以做什麼；opts.mode：一開始顯示登入或註冊
+export async function renderLogin(root, onDone, { modal = false, reason = "", mode: startMode = "login" } = {}) {
+  let mode = startMode === "register" ? "register" : "login";
   // Google 登入失敗時後端導回 /?auth_error=…；顯示一次後從網址移除
   const params = new URLSearchParams(location.search);
   let firstError = AUTH_ERRORS[params.get("auth_error")] || "";
@@ -47,7 +48,7 @@ export async function renderLogin(root, onDone) {
     } },
       h("div", { class: "brand" }, icon("brand"), "AI Interview"),
       h("h1", null, mode === "login" ? "歡迎回來" : "建立帳號"),
-      h("p", { class: "sub" }, "針對你想應徵的職缺，一題一題練習語音面試。"),
+      h("p", { class: "sub" }, reason || "針對你想應徵的職缺，一題一題練習語音面試。"),
       google ? [h("a", { class: "btn google", href: "/api/v1/auth/google/start" }, icon("google"), "使用 Google 繼續"),
         h("div", { class: "or" }, "或使用 Email")] : null,
       mode === "register" ? name : null, email, pw, err, btn,
@@ -55,7 +56,7 @@ export async function renderLogin(root, onDone) {
         h("button", { type: "button", onclick: () => { mode = mode === "login" ? "register" : "login"; draw(); } },
           mode === "login" ? "註冊" : "登入")),
       h("div", { class: "switch-auth" }, h("a", { href: "/landing", style: "text-decoration:underline" }, "回到產品介紹")));
-    replace(root, h("div", { class: "login" }, form));
+    replace(root, modal ? form : h("div", { class: "login" }, form));
     (mode === "register" ? name : email).focus();
   };
   draw();

@@ -2,6 +2,7 @@
 import { del, get, patch, post, uploadFile } from "../api.js";
 import { h, icon, replace } from "../dom.js";
 import { renderSide, setTheme } from "../shell.js";
+import { requireLogin } from "../guest.js";
 import { fmtDay, fmtSize, LANGS, loadMe, loadResumes, MODES, PERSONAS, prefs, resumesFull, S } from "../store.js";
 import { closeModal, confirmBox, errorToast, openModal, toast } from "../ui.js";
 import { chooseNotionPage } from "./notion.js";
@@ -212,6 +213,7 @@ function deleteAccount() {
 
 /** onChanged：設定改變時通知目前頁面重繪（例如新面試頁的預設值、履歷選單）。 */
 export function openSettings(tab = "general", { onChanged } = {}) {
+  if (requireLogin(tab === "resume" ? "登入後就能上傳履歷，Ava 會針對你寫的專案追問細節。" : "")) return;
   if (onChanged) changed = onChanged;
   current = tab;
   const body = h("div", { class: "set-body" });

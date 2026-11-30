@@ -1,13 +1,13 @@
-// 進入點：恢復登入 → 載入 /me → 側欄與路由。
+// 進入點：恢復登入 → 載入 /me → 側欄與路由。沒登入就用訪客模式進來（guest.js），要用功能時才跳登入框。
 import { post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
 import { mountAssistant } from "./components/assistant.js";
 import { openJd } from "./components/jd.js";
 import { openSearch } from "./components/search.js";
 import { openSettings } from "./components/settings.js";
-import { resetTours, startTour } from "./components/tour.js";
+import { adoptGuestTours, resetTours, startTour } from "./components/tour.js";
 import { WELCOME } from "./components/tours.js";
 import { $, icon, replace } from "./dom.js";
-import { renderLogin } from "./pages/login.js";
+import { openLogin, requireLogin, startGuest, takePendingJd } from "./guest.js";
 import { route, startRouter } from "./router.js";
 import { loadMe, loadTargets, S } from "./store.js";
 import { applyTheme, closeDrawer, isDark, mobile, setTheme } from "./shell.js";
@@ -29,11 +29,13 @@ function bindShell() {
   $("#sClose").onclick = () => (mobile() ? closeDrawer() : $("#app").classList.add("collapsed"));
   $("#hOpen").onclick = () => (mobile() ? $("#app").classList.add("open") : $("#app").classList.remove("collapsed"));
   $("#backdrop").onclick = closeDrawer;
-  $("#sSearch").onclick = () => { closeDrawer(); openSearch(); };
+  $("#sSearch").onclick = () => { closeDrawer(); if (!requireLogin("登入後就能搜尋你的面試紀錄和職缺。")) openSearch(); };
+  replace($("#hLogin"), "登入");
+  $("#hLogin").onclick = () => openLogin();
   $("#themeBtn").onclick = () => setTheme(isDark() ? "light" : "dark");
   // 鍵盤使用者：不用每頁先 Tab 過整個側欄（網址用 # 切頁，所以用按鈕而不是 <a href="#main">）
   $("#skipBtn").onclick = () => $("#view").focus();
-  $("#meBtn").onclick = (e) => openMenu(e.currentTarget, [
+  $("#meBtn").onclick = (e) => (S.guest ? guestMenu(e.currentTarget) : openMenu(e.currentTarget, [
     { header: true, label: S.me.user.display_name, sub: S.me.user.email },
     { icon: "file", label: "履歷", v: "resume" },
     { icon: "gear", label: "設定", v: "general" },
@@ -47,12 +49,30 @@ function bindShell() {
     else if (v === "tour") replayTour();
     else if (v === "logout") logout();
     else openSettings(v);
-  }, "up");
+  }, "up"));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { closeMenu(); closeModal(); }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openSearch(); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (!requireLogin("登入後就能搜尋你的面試紀錄和職缺。")) openSearch(); }
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+}
+
+// 訪客的帳號選單：登入、註冊、看導覽、切換主題
+function guestMenu(anchor) {
+  openMenu(anchor, [
+    { icon: "user", label: "登入", v: "login" },
+    { icon: "plus", label: "註冊新帳號", v: "register" },
+    { icon: "bulb", label: "使用教學", v: "tour" },
+    { sep: true },
+    { icon: isDark() ? "sun" : "moon", label: isDark() ? "切換為淺色" : "切換為深色", v: "theme" },
+    { icon: "left", label: "回到產品介紹", v: "landing" },
+  ], (v) => {
+    closeDrawer();
+    if (v === "theme") setTheme(isDark() ? "light" : "dark");
+    else if (v === "tour") replayTour();
+    else if (v === "landing") location.href = "/landing";
+    else openLogin({ mode: v });
+  }, "up");
 }
 
 // 帳號選單「使用教學」：清掉看過的紀錄，回到新面試頁從頭播放（其他畫面的導覽之後第一次進去也會再出現）
@@ -66,27 +86,25 @@ export async function boot() {
   applyTheme();
   setLoggedOutHandler(() => { toast("登入已過期，請重新登入"); setTimeout(() => location.reload(), 800); });
   const s = await tryRestoreSession();
-  // 沒登入、直接打開首頁（網址沒有 #頁面 或 ?auth_error 之類的參數）→ 先看產品介紹；介紹頁的按鈕會帶 #new 回來登入
+  // 沒登入、直接打開首頁（網址沒有 #頁面 或 ?auth_error 之類的參數）→ 先看產品介紹；介紹頁的「立即體驗」會帶 #new 回來
   if (!s && location.pathname === "/" && !location.hash && !location.search) { location.replace("/landing"); return; }
-  if (!s) {
-    $("#app").hidden = true;
-    $("#login").hidden = false;
-    document.body.classList.add("login-mode");
-    await renderLogin($("#login"), async () => { await enterApp(); });
-    return;
-  }
+  // 介紹頁的「登入」帶 #login 進來（router.js 處理）；Google 登入失敗會帶 ?auth_error 回來，登入框會顯示原因
+  if (!s) startGuest(async () => { await enterApp(); toast("已登入"); });
   await enterApp();
+  if (!s && new URLSearchParams(location.search).has("auth_error")) openLogin();
 }
 
 let shellBound = false;
 async function enterApp() {
-  $("#login").hidden = true;
-  document.body.classList.remove("login-mode");
   $("#app").hidden = false;
-  if (!shellBound) { bindShell(); shellBound = true; }
-  await Promise.all([loadMe(), loadTargets()]);
+  if (!shellBound) { bindShell(); startRouter(); shellBound = true; }
+  $("#hLogin").hidden = !S.guest;
+  if (!S.guest) {
+    S.resumes = null;
+    await Promise.all([loadMe(), loadTargets()]);
+    adoptGuestTours();     // 當訪客時看過的導覽，登入後不用再看一次
+  }
   applyTheme();
-  startRouter();
   const routed = route();
   mountAssistant();
   await routed;          // 等第一個畫面畫完，介紹頁帶來的職缺視窗才不會被換頁關掉
@@ -94,8 +112,11 @@ async function enterApp() {
   landingJd();
 }
 
-// 從產品介紹頁（/landing）貼了職缺再登入：打開「貼上職缺內容」並預先填好，使用者確認後才建立
+// 從產品介紹頁（/landing）貼了職缺：打開「貼上職缺內容」並預先填好，使用者確認後才建立（訪客按加入時才要登入）
+// 訪客在 app 裡貼好職缺、按了加入才去登入：登入後直接幫他加入，不用再按一次
 function landingJd() {
+  const pending = S.guest ? null : takePendingJd();
+  if (pending) { openJd({ text: pending.text, url: pending.url, submit: true }); return; }
   let text = null;
   try { text = sessionStorage.getItem("landing-jd"); sessionStorage.removeItem("landing-jd"); } catch { /* 無痕模式 */ }
   if (text) openJd({ text });

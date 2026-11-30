@@ -16,7 +16,7 @@ export async function render(view, _arg, ctx) {
   let poll = null;
   const root = h("div", { class: "setup-wrap" });
   view.append(root);
-  try { await loadResumes(); } catch { S.resumes = []; }
+  if (!S.guest) try { await loadResumes(); } catch { S.resumes = []; }
 
   const targets = () => S.targets || [];
   const current = () => targets().find((t) => t.id === S.job) || targets()[0];

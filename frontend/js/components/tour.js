@@ -18,6 +18,15 @@ function markSeen(id) {
   s.add(id);
   try { localStorage.setItem(key(), JSON.stringify([...s])); } catch { /* 無痕模式：這次看完就算了 */ }
 }
+/** 登入後呼叫：當訪客時看過的導覽併到這個帳號，不用再看一次。 */
+export function adoptGuestTours() {
+  try {
+    const anon = JSON.parse(localStorage.getItem("ai-tours:anon") || "[]");
+    if (!anon.length || !S.me?.user?.id) return;
+    localStorage.setItem(key(), JSON.stringify([...new Set([...seen(), ...anon])]));
+    localStorage.removeItem("ai-tours:anon");
+  } catch { /* ignore */ }
+}
 export function resetTours() {
   try { localStorage.removeItem(key()); } catch { /* ignore */ }
 }
