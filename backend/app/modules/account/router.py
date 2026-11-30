@@ -69,7 +69,7 @@ async def me_out(user_id: UUID, user: CurrentUser | None = None) -> dict:
             "onboarding": {"has_resume": pr is not None, "has_target": has_target, "has_completed_interview": has_done},
             "primary_resume": {"id": str(pr["id"]), "filename": pr["filename"], "parse_status": pr["parse_status"]} if pr else None,
             "active_interview": active,
-            "features": {"job_search": settings.feature_job_search},
+            "features": {"job_search": settings.feature_job_search, "payments": settings.payments_enabled},
             # 只有名單內、用 Google 登入的帳號會是 true（前端據此顯示「管理後台」）；後台 API 另外再檢查一次
             "admin_console": bool(user) and (await console.eligibility(user))["eligible"]}
 

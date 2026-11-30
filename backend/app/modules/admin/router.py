@@ -232,10 +232,14 @@ async def user_usage(user_id: UUID, months: int = 6, _: CurrentUser = Depends(co
                 GROUP BY purpose ORDER BY sum(COALESCE(cost_usd, 0)) DESC, count(*) DESC""", user_id, settings.twd_per_usd)
         changes = await conn.fetch(
             "SELECT * FROM user_plan_changes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20", user_id)
+        payments = await conn.fetch(
+            """SELECT order_no, product, amount_twd, status, paid_at, plan_expires_at, failure_message, provider_trade_no, created_at
+                 FROM payment_orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20""", user_id)
     return {"membership": qt.out() | {"raw_plan": qt.raw_plan, "credit_limit_overridden": qt.overridden,
                                       "hard_limit": qt.hard_limit},
             "history": [dict(r) for r in history],
             "this_month_by_purpose": [dict(r) for r in by_purpose],
+            "payments": [dict(r) for r in payments],
             "plan_changes": [dict(r) | {"id": str(r["id"]), "user_id": str(r["user_id"]),
                                         "changed_by": str(r["changed_by"]) if r["changed_by"] else None,
                                         "credit_limit_override": _f(r["credit_limit_override"]),
