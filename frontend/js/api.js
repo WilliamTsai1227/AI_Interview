@@ -27,6 +27,7 @@ let onLoggedOut = () => {};
 let authGate = null;   // 訪客模式（guest.js）：還沒登入時回傳 true，請求就不送出
 
 // 訪客按到要登入才能用的功能：不送出請求，丟出這個錯誤（errorToast 會略過它，登入框由 guest.js 負責打開）
+const PUBLIC = ["/auth/", "/billing/products"];   // 不用登入也能呼叫的 API（訪客模式不擋）
 const loginRequired = () => new ApiError(401, { error: { code: "LOGIN_REQUIRED", message: "請先登入" } });
 
 export class ApiError extends Error {
@@ -66,7 +67,7 @@ export async function tryRestoreSession() {
 }
 
 export async function api(path, { method = "GET", body, headers = {}, idempotencyKey, retry = true, keepalive = false } = {}) {
-  if (!accessToken && !path.startsWith("/auth/") && authGate?.(method)) throw loginRequired();
+  if (!accessToken && !PUBLIC.some((p) => path.startsWith(p)) && authGate?.(method)) throw loginRequired();
   const h = { ...headers };
   if (body !== undefined) h["Content-Type"] = "application/json";
   if (accessToken) h.Authorization = `Bearer ${accessToken}`;

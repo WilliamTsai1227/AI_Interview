@@ -26,7 +26,7 @@ from app.modules.questions import service as questions
 from app.modules.resumes import service as resumes
 from app.modules.uploads import service as uploads
 from app.modules.voice import service as voice
-from app.modules.membership import quota
+from app.modules.membership import pricing, quota
 from app.workers.queue import enqueue, tx
 
 log = structlog.get_logger()
@@ -62,6 +62,9 @@ async def _bump(conn: db.Connection, sid: UUID, **fields) -> db.Record:
         args.append(v)
         sets.append(f"{k} = ${len(args)}")
     return await conn.fetchrow(f"UPDATE interview_sessions SET {', '.join(sets)} WHERE id = $1 RETURNING *", *args)
+
+
+LIVE_BILLING_GRACE_SEC = 180     # Live 對談超過時間上限後還能連線 120 秒（live.OVERTIME_SEC），再多留一點收尾
 
 
 def _elapsed(s) -> int:
@@ -222,6 +225,14 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
                            headers={"Retry-After": "30"})
         u = await conn.fetchrow("SELECT * FROM users WHERE id = $1", user_id)
         q = await quota.status(conn, user_id)     # 方案上限在 plans 表（monthly_interview_limit；NULL = 不限）
+        live_min = iva.LIVE_MINUTES.get(length_mode, 15)
+        if voice_mode == "live" and q and q.live_max_minutes is not None and live_min > q.live_max_minutes:
+            raise AppError(403, "PLAN_LIMIT_REACHED",
+                           "你的方案不能使用 Live 對談" if q.live_max_minutes == 0
+                           else f"你的方案 Live 對談最長 {q.live_max_minutes} 分鐘，請改選較短的長度或升級方案",
+                           {"live_max_minutes": q.live_max_minutes})
+        # 點數要夠付這場面試的預估成本，避免面試做到一半點數就用完
+        await quota.ensure_tokens(conn, user_id, pricing.interview_estimate(voice_mode, length_mode, live_min))
         if not settings.is_dev and q and q.interview_limit is not None:
             used = await conn.fetchval(
                 "SELECT count(*) FROM interview_sessions WHERE user_id = $1 AND created_at >= date_trunc('month', now())", user_id)
@@ -530,8 +541,15 @@ async def _finish(conn: db.Connection, s, end_reason: str) -> db.Record:
                            s["id"], int((now - s["paused_at"]).total_seconds()))
         s = await conn.fetchrow("SELECT * FROM interview_sessions WHERE id = $1", s["id"])
     status = "completed" if answered else "aborted"
+    duration = _elapsed({**dict(s), "ended_at": now, "paused_at": None})
     s2 = await _bump(conn, s["id"], status=status, phase="done", ended_at=now, end_reason=end_reason,
-                     duration_sec=_elapsed({**dict(s), "ended_at": now, "paused_at": None}), current_attempt_id=None)
+                     duration_sec=duration, current_attempt_id=None)
+    if live and s["realtime_call_id"]:
+        # GPT-Live 按秒計費：依後端記錄的對談時間扣點（不扣暫停的時間；最多到時間上限＋可以超時的部分）
+        cap = iva.LIVE_MINUTES[s["length_mode"]] * 60 + LIVE_BILLING_GRACE_SEC
+        sec = min(duration, cap)
+        await quota.charge(conn, s["user_id"], purpose="live_billing", model=settings.live_model, session_id=s["id"],
+                           usd=pricing.cost_usd(settings.live_model, audio_seconds=sec), audio_seconds=sec)
     if answered:
         await conn.execute(
             "INSERT INTO interview_reports (session_id, user_id, status) VALUES ($1, $2, 'processing') ON CONFLICT DO NOTHING",

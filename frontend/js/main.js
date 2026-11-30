@@ -1,7 +1,8 @@
 // 進入點：恢復登入 → 載入 /me → 側欄與路由。沒登入就用訪客模式進來（guest.js），要用功能時才跳登入框。
-import { post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
+import { get, post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
 import { mountAssistant } from "./components/assistant.js";
 import { openJd } from "./components/jd.js";
+import { openPricing } from "./components/pricing.js";
 import { openSearch } from "./components/search.js";
 import { openSettings } from "./components/settings.js";
 import { adoptGuestTours, resetTours, startTour } from "./components/tour.js";
@@ -10,7 +11,7 @@ import { $, icon, replace } from "./dom.js";
 import { openLogin, requireLogin, startGuest, takePendingJd } from "./guest.js";
 import { route, startRouter } from "./router.js";
 import { loadMe, loadTargets, S } from "./store.js";
-import { applyTheme, closeDrawer, isDark, mobile, setTheme } from "./shell.js";
+import { applyTheme, closeDrawer, isDark, mobile, renderSide, setTheme } from "./shell.js";
 import { closeMenu, closeModal, openMenu, toast } from "./ui.js";
 
 async function logout() {
@@ -39,6 +40,7 @@ function bindShell() {
     { header: true, label: S.me.user.display_name, sub: S.me.user.email },
     { icon: "file", label: "履歷", v: "resume" },
     { icon: "gear", label: "設定", v: "general" },
+    { icon: "brief", label: "方案與點數", v: "pricing" },
     { icon: "bulb", label: "使用教學", v: "tour" },
     { sep: true },
     { icon: isDark() ? "sun" : "moon", label: isDark() ? "切換為淺色" : "切換為深色", v: "theme" },
@@ -48,6 +50,7 @@ function bindShell() {
     if (v === "theme") setTheme(isDark() ? "light" : "dark");
     else if (v === "tour") replayTour();
     else if (v === "logout") logout();
+    else if (v === "pricing") openPricing();
     else openSettings(v);
   }, "up"));
   document.addEventListener("keydown", (e) => {
@@ -62,6 +65,7 @@ function guestMenu(anchor) {
   openMenu(anchor, [
     { icon: "user", label: "登入", v: "login" },
     { icon: "plus", label: "註冊新帳號", v: "register" },
+    { icon: "brief", label: "方案與價格", v: "pricing" },
     { icon: "bulb", label: "使用教學", v: "tour" },
     { sep: true },
     { icon: isDark() ? "sun" : "moon", label: isDark() ? "切換為淺色" : "切換為深色", v: "theme" },
@@ -71,6 +75,7 @@ function guestMenu(anchor) {
     if (v === "theme") setTheme(isDark() ? "light" : "dark");
     else if (v === "tour") replayTour();
     else if (v === "landing") location.href = "/landing";
+    else if (v === "pricing") openPricing();
     else openLogin({ mode: v });
   }, "up");
 }
@@ -109,6 +114,7 @@ async function enterApp() {
   mountAssistant();
   await routed;          // 等第一個畫面畫完，介紹頁帶來的職缺視窗才不會被換頁關掉
   mcpReturn();
+  paymentReturn();
   landingJd();
 }
 
@@ -120,6 +126,29 @@ function landingJd() {
   let text = null;
   try { text = sessionStorage.getItem("landing-jd"); sessionStorage.removeItem("landing-jd"); } catch { /* 無痕模式 */ }
   if (text) openJd({ text });
+}
+
+// 藍新付款後導回 /?payment=訂單編號：顯示結果一次後從網址移除。背景通知可能比導回晚到，處理中就等一下再查
+async function paymentReturn() {
+  const q = new URLSearchParams(location.search);
+  const no = q.get("payment");
+  if (!no || S.guest) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  if (no === "unknown") { toast("付款結果無法確認，請到「方案與點數」查看，或聯絡我們"); return; }
+  for (let i = 0; i < 5; i++) {
+    let o;
+    try { o = await get(`/billing/orders/${encodeURIComponent(no)}`); } catch { break; }
+    if (o.status === "paid") {
+      await loadMe();
+      renderSide();
+      toast(o.credits ? `付款成功，已加入 ${o.credits} 點` : "付款成功，方案已更新");
+      openSettings("account");
+      return;
+    }
+    if (o.status === "failed") { toast(`付款沒有成功${o.failure_message ? `：${o.failure_message}` : ""}`); return; }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  toast("付款處理中，完成後點數或方案會自動更新");
 }
 
 // MCP 連接器授權完成後，後端導回 /?mcp_connected=… 或 /?mcp_error=…；顯示一次後從網址移除

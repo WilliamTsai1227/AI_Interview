@@ -33,7 +33,8 @@ CSP = "; ".join([
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
-    "form-action 'self' https://accounts.google.com",
+    # 付款：前端把加密好的訂單用表單 POST 到藍新的付款頁
+    "form-action 'self' https://accounts.google.com https://core.newebpay.com https://ccore.newebpay.com",
 ])
 HEADERS = [
     (b"content-security-policy", CSP.encode()),

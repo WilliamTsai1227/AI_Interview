@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from app.ai import limiter
 from app.core import db
 from app.core.config import settings
-from app.modules.membership import quota
+from app.modules.membership import pricing, quota
 
 log = structlog.get_logger()
 T = TypeVar("T", bound=BaseModel)
@@ -27,7 +27,7 @@ class AIError(Exception):
 
 
 class QuotaExceeded(AIError, quota.QuotaExceeded):
-    """使用者本月 token 超過硬上限：不呼叫 OpenAI；背景工作不重試。"""
+    """使用者本月點數超過硬上限：不呼叫 OpenAI；背景工作不重試。"""
 
 
 async def _guard(user_id, purpose: str) -> None:
@@ -75,20 +75,23 @@ def _reasoning_kw(model: str, tier: str) -> dict:
 
 async def _log(purpose: str, model: str, status: str, latency_ms: int, *, user_id=None, session_id=None,
                prompt_version=None, input_tokens=None, output_tokens=None, cached_tokens=None, audio_seconds=None,
-               error: str | None = None, provider: str = "openai") -> None:
+               error: str | None = None, provider: str = "openai", charge: bool = True) -> None:
+    """記一筆呼叫紀錄；成功時依模型價格算出成本（cost_usd）並扣點。charge=False：只記錄、不算成本（例如前端回報的用量）。"""
+    usd = pricing.cost_usd(model, input_tokens=input_tokens, output_tokens=output_tokens, cached_tokens=cached_tokens,
+                           audio_seconds=audio_seconds) if status == "ok" and charge else None
     try:
         async with db.transaction() as conn:
             await conn.execute(
                 """
                 INSERT INTO llm_calls (user_id, session_id, purpose, provider, model, prompt_version,
-                                       input_tokens, output_tokens, cached_tokens, audio_seconds, latency_ms, status,
+                                       input_tokens, output_tokens, cached_tokens, audio_seconds, cost_usd, latency_ms, status,
                                        error_message)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
                 """,
                 user_id, session_id, purpose, provider, model, prompt_version, input_tokens, output_tokens,
-                cached_tokens, audio_seconds, latency_ms, status, (error or "")[:500] or None)
+                cached_tokens, audio_seconds, None if usd is None else round(usd, 6), latency_ms, status, (error or "")[:500] or None)
             if user_id is not None and status == "ok":
-                await quota.record(conn, user_id, input_tokens, output_tokens, cached_tokens)
+                await quota.record(conn, user_id, input_tokens, output_tokens, cached_tokens, pricing.credits(usd or 0))
     except Exception as e:
         log.warning("llm_log_failed", error=str(e))
 
@@ -209,9 +212,9 @@ async def transcribe(audio: bytes, filename: str, mime: str, *, fast: bool, lang
                 kw["language"] = lang
             resp = await _with_retry(lambda: _openai().audio.transcriptions.create(**kw),
                                      attempts=1 if fast else 3, timeout=timeout)
-        inp, outp, _ = _usage(resp)   # gpt-4o-transcribe 系列會回 token 用量
+        inp, outp, _ = _usage(resp)   # gpt-4o-transcribe 系列會回 token 用量（只做統計；費用照錄音長度算）
         await _log(purpose, model, "ok", int((time.monotonic() - t0) * 1000), user_id=user_id, session_id=session_id,
-                   input_tokens=inp, output_tokens=outp)
+                   input_tokens=inp, output_tokens=outp, audio_seconds=round(pricing.stt_seconds(len(audio)), 2))
         from app.ai import text
         return text.to_traditional((resp.text or "").strip(), language)
     except Exception as e:
@@ -243,8 +246,8 @@ def _mp3_encoder():
     return e
 
 
-async def _realtime_speech(text: str, instructions: str | None):
-    """用 Realtime 模型念出 text，邊產生邊回傳 mp3 區塊。"""
+async def _realtime_speech(text: str, instructions: str | None, usage: dict | None = None):
+    """用 Realtime 模型念出 text，邊產生邊回傳 mp3 區塊。usage：念完後填入 input_tokens／output_tokens（算成本用）。"""
     enc = _mp3_encoder()
     async with _openai().realtime.connect(model=settings.tts_model) as conn:
         await conn.session.update(session={
@@ -261,6 +264,10 @@ async def _realtime_speech(text: str, instructions: str | None):
             elif ev.type == "response.done":
                 if ev.response.status != "completed":
                     raise AIError(f"realtime tts {ev.response.status}")
+                if usage is not None:
+                    u = getattr(ev.response, "usage", None)
+                    usage["input_tokens"] = getattr(u, "input_tokens", None)
+                    usage["output_tokens"] = getattr(u, "output_tokens", None)
                 tail = bytes(enc.flush())
                 if tail:
                     yield tail
@@ -269,13 +276,20 @@ async def _realtime_speech(text: str, instructions: str | None):
                 raise AIError(f"realtime tts: {ev.error.message}")
 
 
-async def _realtime_tts_bytes(text: str, instructions: str | None) -> bytes:
+async def _realtime_tts_bytes(text: str, instructions: str | None, usage: dict | None = None) -> bytes:
     audio = bytearray()
-    async for chunk in _realtime_speech(text, instructions):
+    async for chunk in _realtime_speech(text, instructions, usage):
         audio.extend(chunk)
     if not audio:
         raise AIError("realtime tts: no audio")
     return bytes(audio)
+
+
+def _tts_usage(usage: dict, text: str) -> dict:
+    """念題目的用量：Realtime 回報的 token；沒有回報（例如 /audio/speech）時用字數估（每字約 25 個音訊 token，寧可估多）。"""
+    if usage.get("output_tokens"):
+        return {"input_tokens": usage.get("input_tokens"), "output_tokens": usage["output_tokens"]}
+    return {"input_tokens": len(text), "output_tokens": len(text) * 25}
 
 
 async def tts(text: str, *, instructions: str | None = None, priority: str = "interview",
@@ -286,16 +300,18 @@ async def tts(text: str, *, instructions: str | None = None, priority: str = "in
     await _guard(user_id, "tts")
     model = settings.tts_model
     t0 = time.monotonic()
+    usage: dict = {}
     try:
         async with limiter.slot(model, priority):
             if _realtime_tts():
-                audio = await _with_retry(lambda: _realtime_tts_bytes(text, instructions), attempts=2, timeout=40)
+                audio = await _with_retry(lambda: _realtime_tts_bytes(text, instructions, usage), attempts=2, timeout=40)
             else:
                 kw = {"model": model, "voice": settings.tts_voice, "input": text, "response_format": "mp3"}
                 if instructions:
                     kw["instructions"] = instructions
                 audio = (await _with_retry(lambda: _openai().audio.speech.create(**kw), attempts=2, timeout=20)).content
-        await _log("tts", model, "ok", int((time.monotonic() - t0) * 1000), user_id=user_id, session_id=session_id)
+        await _log("tts", model, "ok", int((time.monotonic() - t0) * 1000), user_id=user_id, session_id=session_id,
+                   **_tts_usage(usage, text))
         return audio
     except Exception as e:
         await _log("tts", model, "error", int((time.monotonic() - t0) * 1000), user_id=user_id,
@@ -307,14 +323,15 @@ async def tts_stream(text: str, *, instructions: str | None = None, user_id=None
     """串流合成 mp3（async generator，邊產生邊回傳 bytes 區塊）。"""
     model = settings.tts_model
     t0 = time.monotonic()
+    usage: dict = {}
     try:
         async with limiter.slot(model, "interview"):
             if _realtime_tts():
                 async with asyncio.timeout(40):
-                    async for chunk in _realtime_speech(text, instructions):
+                    async for chunk in _realtime_speech(text, instructions, usage):
                         yield chunk
                 await _log("tts", model, "ok", int((time.monotonic() - t0) * 1000), user_id=user_id,
-                           session_id=session_id, prompt_version="stream")
+                           session_id=session_id, prompt_version="stream", **_tts_usage(usage, text))
                 return
             kw = {"model": model, "voice": settings.tts_voice, "input": text, "response_format": "mp3"}
             if instructions:
@@ -323,7 +340,7 @@ async def tts_stream(text: str, *, instructions: str | None = None, user_id=None
                 async for chunk in resp.iter_bytes(4096):
                     yield chunk
         await _log("tts", model, "ok", int((time.monotonic() - t0) * 1000), user_id=user_id, session_id=session_id,
-                   prompt_version="stream")
+                   prompt_version="stream", **_tts_usage(usage, text))
     except Exception as e:
         await _log("tts", model, "error", int((time.monotonic() - t0) * 1000), user_id=user_id,
                    session_id=session_id, error=repr(e), prompt_version="stream")
@@ -381,8 +398,9 @@ async def simli_session(*, max_session_sec: int, user_id=None, session_id=None) 
 
 
 async def log_live_usage(seconds: float, *, user_id=None, session_id=None) -> None:
-    """GPT-Live 依秒計費：對談結束時前端回報 session.closed 的 usage.seconds，記進 llm_calls 方便對帳。"""
-    await _log("live", settings.live_model, "ok", 0, user_id=user_id, session_id=session_id, audio_seconds=seconds)
+    """GPT-Live 依秒計費：對談結束時前端回報 session.closed 的 usage.seconds，記進 llm_calls 方便對帳。
+    前端回報的數字不可信，不拿來扣點；扣點在場次結束時依後端記錄的時間（interviews.service._finish → live_billing）。"""
+    await _log("live", settings.live_model, "ok", 0, user_id=user_id, session_id=session_id, audio_seconds=seconds, charge=False)
 
 
 async def embed(text: str, *, user_id=None) -> list[float] | None:

@@ -8,6 +8,8 @@ import { closeModal, confirmBox, errorToast, openModal, toast } from "../ui.js";
 import { chooseNotionPage } from "./notion.js";
 import { openResumePreview } from "./resumePreview.js";
 
+const fmtPts = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString();
+
 // 「求職意向」改在「能力落差分析」頁填寫，這裡不再放一個只有跳轉按鈕的分頁
 const TABS = [["general", "一般", "gear"], ["resume", "履歷", "file"], ["mcp", "連接 Notion", "link"], ["account", "帳號", "user"]];
 let current = "general";
@@ -178,12 +180,17 @@ function account() {
       [me.user.has_password ? "Email 與密碼" : null, (me.user.providers || []).includes("google") ? "Google" : null].filter(Boolean).join("、") || "Email 與密碼")),
     h("div", { class: "srow" }, h("span", null, "方案"),
       h("span", { class: "sv" }, [me.membership?.plan_name || (me.user.plan === "pro" ? "Plus" : "Free"),
-        me.usage.interviews_limit == null ? "面試不限次數" : `本月剩 ${Math.max(0, me.usage.interviews_limit - me.usage.interviews_used)} 場`,
-        me.membership?.plan_expires_at ? `${fmtDay(me.membership.plan_expires_at)} 到期` : null].filter(Boolean).join("・"))),
-    h("div", { class: "srow" }, h("span", null, "本月 AI 額度"),
-      h("span", { class: "sv" }, me.usage.tokens_limit == null ? "不限"
-        : `已用 ${Math.min(100, Math.round((me.usage.tokens_used / Math.max(1, me.usage.tokens_limit)) * 100))}%`
-          + (me.membership?.resets_at ? `・${fmtDay(me.membership.resets_at)} 重置` : ""))),
+        me.usage.interviews_limit == null ? null : `本月剩 ${Math.max(0, me.usage.interviews_limit - me.usage.interviews_used)} 場面試`,
+        me.usage.live_max_minutes === 0 ? "不含 Live 對談" : me.usage.live_max_minutes ? `Live 對談最長 ${me.usage.live_max_minutes} 分鐘` : null,
+        me.membership?.plan_expires_at ? `${fmtDay(me.membership.plan_expires_at)} 到期` : null].filter(Boolean).join("・")),
+      h("button", { class: "btn out sm", type: "button", onclick: () => import("./pricing.js").then((m) => m.openPricing()) },
+        me.membership?.plan && me.membership.plan !== "free" ? "續購／升級" : "升級方案")),
+    // 點數：1 點約等於 NT$1 的 AI 成本；每月點數用完才扣加購點數
+    h("div", { class: "srow" }, h("span", null, "本月點數"),
+      h("span", { class: "sv" }, me.usage.credits_limit == null ? "不限"
+        : [`剩 ${fmtPts(me.usage.credits_remaining)} 點（每月 ${fmtPts(me.usage.credits_limit)} 點）`,
+          me.usage.bonus_credits > 0 ? `含加購 ${fmtPts(me.usage.bonus_credits)} 點` : null,
+          me.membership?.resets_at ? `${fmtDay(me.membership.resets_at)} 重置` : null].filter(Boolean).join("・"))),
     h("div", { class: "srow" }, h("span", null, "刪除所有面試紀錄與錄音"),
       h("button", { class: "btn out sm danger", type: "button", onclick: async () => {
         if (!(await confirmBox({ title: "刪除所有面試紀錄？", text: "所有面試報告、逐字稿和錄音都會刪除，無法復原。", ok: "全部刪除", danger: true }))) return;

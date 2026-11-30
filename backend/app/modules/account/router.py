@@ -63,11 +63,13 @@ async def me_out(user_id: UUID, user: CurrentUser | None = None) -> dict:
             "membership": q.out() if q else None,
             "usage": {"period": dt.date.today().strftime("%Y-%m"), "interviews_used": used,
                       "interviews_limit": q.interview_limit if q else None,
-                      "tokens_used": q.tokens_used if q else 0, "tokens_limit": q.token_limit if q else None},
+                      "credits_used": round(q.credits_used, 2) if q else 0, "credits_limit": q.credit_limit if q else None,
+                      "credits_remaining": None if not q or q.credits_remaining is None else round(q.credits_remaining, 2),
+                      "bonus_credits": q.bonus_credits if q else 0, "live_max_minutes": q.live_max_minutes if q else None},
             "onboarding": {"has_resume": pr is not None, "has_target": has_target, "has_completed_interview": has_done},
             "primary_resume": {"id": str(pr["id"]), "filename": pr["filename"], "parse_status": pr["parse_status"]} if pr else None,
             "active_interview": active,
-            "features": {"job_search": settings.feature_job_search},
+            "features": {"job_search": settings.feature_job_search, "payments": settings.payments_enabled},
             # 只有名單內、用 Google 登入的帳號會是 true（前端據此顯示「管理後台」）；後台 API 另外再檢查一次
             "admin_console": bool(user) and (await console.eligibility(user))["eligible"]}
 

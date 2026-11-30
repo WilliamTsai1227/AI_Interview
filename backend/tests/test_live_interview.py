@@ -175,7 +175,7 @@ def test_live_without_candidate_speech_is_aborted(client, dev_ai):
     user, _ = register(client, f"live-{uuid.uuid4().hex[:8]}@example.com")
     tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
     _drain(client, since)
-    sid = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "voice_mode": "live",
+    sid = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "voice_mode": "live", "length_mode": "quick",
                                                                 "recording_consent": True}).json()["session"]["id"]
     _drain(client, since)
     s = client.get(f"{API}/interviews/{sid}", headers=user).json()
@@ -221,3 +221,43 @@ def test_avatar_connect_gives_token_only_when_configured(client, dev_ai, monkeyp
     assert client.post(f"{API}/interviews/{sid}/avatar/connect", headers=user, json={}).status_code == 200
     r = client.post(f"{API}/interviews/{sid}/avatar/connect", headers=user, json={})
     assert r.status_code == 429
+
+
+def test_live_length_limited_by_plan_and_billed_by_time(client, dev_ai):
+    """Free 方案的 Live 最長 8 分鐘；結束時依後端記錄的對談時間扣點（不看前端回報的秒數）。"""
+    since = dt.datetime.now(dt.timezone.utc)
+    user, uid = register(client, f"live-{uuid.uuid4().hex[:8]}@example.com")
+    tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
+    _drain(client, since)
+    r = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "length_mode": "standard", "voice_mode": "live",
+                                                              "recording_consent": True})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "PLAN_LIMIT_REACHED"
+    assert r.json()["error"]["details"]["live_max_minutes"] == 8
+
+    sid = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "length_mode": "quick", "voice_mode": "live",
+                                                                "recording_consent": True}).json()["session"]["id"]
+    _drain(client, since)
+    s = client.get(f"{API}/interviews/{sid}", headers=user).json()
+    client.post(f"{API}/interviews/{sid}/start", headers=user, json={"expected_version": s["state_version"]})
+
+    async def connected_five_minutes_ago():
+        # 開發模式連不上 GPT-Live：直接當作已經連線、從 5 分鐘前開始
+        async with db.connection() as conn:
+            await conn.execute("""UPDATE interview_sessions SET realtime_call_id = 'rtc_test',
+                                         started_at = now() - interval '5 minutes' WHERE id = $1""", uuid.UUID(sid))
+    client.portal.call(connected_five_minutes_ago)
+    client.post(f"{API}/interviews/{sid}/live/turns", headers=user,
+                json={"turns": [{"seq": 0, "role": "candidate", "text": "我是小明"}], "usage_seconds": 1})
+    client.post(f"{API}/interviews/{sid}/end", headers=user, json={"reason": "user_ended"})
+
+    async def billing():
+        async with db.connection() as conn:
+            return await conn.fetch("SELECT purpose, audio_seconds, cost_usd FROM llm_calls WHERE session_id = $1 AND purpose IN ('live', 'live_billing')",
+                                    uuid.UUID(sid))
+    rows = {r["purpose"]: r for r in client.portal.call(billing)}
+    assert 299 <= float(rows["live_billing"]["audio_seconds"]) <= 302                   # 後端記的 5 分鐘
+    assert float(rows["live_billing"]["cost_usd"]) == pytest.approx(0.25, abs=0.002)     # 5 分鐘 × $0.05
+    if "live" in rows:                                                                  # 前端回報的 1 秒只記錄、不算錢
+        assert rows["live"]["cost_usd"] is None
+    used = client.get(f"{API}/me", headers=user).json()["usage"]["credits_used"]
+    assert used == pytest.approx(0.25 * settings.twd_per_usd, abs=0.1)
