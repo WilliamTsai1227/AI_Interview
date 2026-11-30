@@ -55,6 +55,10 @@ export async function render(view, _arg, ctx) {
       : resumes.find((r) => r.id === t?.resume?.id) || resumes.find((r) => r.is_primary) || null;
     const act = S.me?.active_interview;
     const live = st.voice === "live";
+    // 方案限制 Live 長度（例如 Free 只能 8 分鐘）：選了更長的就提示，並自動展開設定讓使用者看到
+    const liveLim = S.me?.usage?.live_max_minutes;
+    const liveCap = live && liveLim != null && MODES[st.mode].min > liveLim;
+    if (liveCap) st.more = true;
 
     const jobRow = h("div", { class: "su-row" }, h("span", { class: "k" }, "職缺"), h("div", { class: "v" }, has
       ? h("button", { class: "picker", type: "button", onclick: (e) => openMenu(e.currentTarget, [
@@ -110,7 +114,8 @@ export async function render(view, _arg, ctx) {
         h("span", { class: "hint" }, VOICE_MODES[st.voice].sub))),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "長度"), h("div", { class: "v" },
         seg(Object.entries(MODES).map(([k, m]) => [k, live ? `${m.name} ${m.min} 分` : `${m.name} ${m.n}`]), st.mode, (v) => { st.mode = v; draw(); }, "面試長度"),
-        h("span", { class: "hint" }, live ? `約 ${MODES[st.mode].min} 分鐘，時間到 Ava 會收尾` : `約 ${mins} 分鐘（含追問）`))),
+        h("span", { class: "hint" }, liveCap ? `你的方案 Live 對談最長 ${liveLim} 分鐘，請選「快速」或升級方案`
+          : live ? `約 ${MODES[st.mode].min} 分鐘，時間到 Ava 會收尾` : `約 ${mins} 分鐘（含追問）`))),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "風格"), h("div", { class: "v" },
         seg(Object.entries(PERSONAS).map(([k, x]) => [k, x.name.slice(0, 2)]), st.persona, (v) => { st.persona = v; draw(); }, "面試官風格"),
         h("span", { class: "hint" }, PERSONAS[st.persona].sub))),
