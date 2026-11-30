@@ -182,7 +182,9 @@ function account() {
       h("span", { class: "sv" }, [me.membership?.plan_name || (me.user.plan === "pro" ? "Plus" : "Free"),
         me.usage.interviews_limit == null ? null : `本月剩 ${Math.max(0, me.usage.interviews_limit - me.usage.interviews_used)} 場面試`,
         me.usage.live_max_minutes === 0 ? "不含 Live 對談" : me.usage.live_max_minutes ? `Live 對談最長 ${me.usage.live_max_minutes} 分鐘` : null,
-        me.membership?.plan_expires_at ? `${fmtDay(me.membership.plan_expires_at)} 到期` : null].filter(Boolean).join("・"))),
+        me.membership?.plan_expires_at ? `${fmtDay(me.membership.plan_expires_at)} 到期` : null].filter(Boolean).join("・")),
+      h("button", { class: "btn out sm", type: "button", onclick: () => import("./pricing.js").then((m) => m.openPricing()) },
+        me.membership?.plan && me.membership.plan !== "free" ? "續購／升級" : "升級方案")),
     // 點數：1 點約等於 NT$1 的 AI 成本；每月點數用完才扣加購點數
     h("div", { class: "srow" }, h("span", null, "本月點數"),
       h("span", { class: "sv" }, me.usage.credits_limit == null ? "不限"
