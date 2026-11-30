@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     tts_model: str = "gpt-realtime-2.1-mini"
     tts_voice: str = "marin"              # 官方建議最自然的是 marin（女聲）或 cedar（男聲）
     embedding_model: str = "text-embedding-3-small"
+    twd_per_usd: float = 32.0             # 點數換算：1 點 = NT$1 的 AI 成本（app/modules/membership/pricing.py）
     realtime_model: str = "gpt-realtime-2.1"
     # Live 即時對談（GPT-Live 全雙工）：後端代理 SDP 交換，API 金鑰不給前端
     live_url: str = "https://api.openai.com/v1/live/sessions"
