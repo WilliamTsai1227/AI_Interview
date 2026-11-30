@@ -24,6 +24,10 @@ async function fetchRetry(url, opts, safe, tries = 3) {
 let accessToken = null;
 let refreshing = null;
 let onLoggedOut = () => {};
+let authGate = null;   // 訪客模式（guest.js）：還沒登入時回傳 true，請求就不送出
+
+// 訪客按到要登入才能用的功能：不送出請求，丟出這個錯誤（errorToast 會略過它，登入框由 guest.js 負責打開）
+const loginRequired = () => new ApiError(401, { error: { code: "LOGIN_REQUIRED", message: "請先登入" } });
 
 export class ApiError extends Error {
   constructor(status, body, headers) {
@@ -40,6 +44,8 @@ export class ApiError extends Error {
 export const setToken = (t) => { accessToken = t; };
 export const hasToken = () => !!accessToken;
 export const setLoggedOutHandler = (fn) => { onLoggedOut = fn; };
+/** fn(method) 回傳 true 代表目前是訪客，請求會直接以 LOGIN_REQUIRED 失敗（/auth/* 不受影響）。 */
+export const setAuthGate = (fn) => { authGate = fn; };
 
 async function doRefresh() {
   if (!refreshing) {
@@ -60,6 +66,7 @@ export async function tryRestoreSession() {
 }
 
 export async function api(path, { method = "GET", body, headers = {}, idempotencyKey, retry = true, keepalive = false } = {}) {
+  if (!accessToken && !path.startsWith("/auth/") && authGate?.(method)) throw loginRequired();
   const h = { ...headers };
   if (body !== undefined) h["Content-Type"] = "application/json";
   if (accessToken) h.Authorization = `Bearer ${accessToken}`;
@@ -91,6 +98,7 @@ export async function api(path, { method = "GET", body, headers = {}, idempotenc
 
 /** 下載檔案（帶登入憑證）→ Blob；401 時自動 refresh 後重送一次。 */
 export async function getBlob(path, retry = true) {
+  if (!accessToken && authGate?.("GET")) throw loginRequired();
   let r;
   try { r = await fetchRetry(BASE + path, { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {}, credentials: "same-origin" }, true); }
   catch { throw new ApiError(0, { error: { code: "NETWORK", message: "網路連線不穩，請再試一次" } }); }

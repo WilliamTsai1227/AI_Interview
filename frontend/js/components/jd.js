@@ -5,19 +5,26 @@ import { rerender } from "../router.js";
 import { renderSide } from "../shell.js";
 import { feature, loadMe, loadTargets, pickTarget } from "../store.js";
 import { closeModal, openModal, toast } from "../ui.js";
+import { isGuest, openLogin, savePendingJd } from "../guest.js";
 
-// text：預先填好的職缺內容（從產品介紹頁貼過來的）
-export function openJd({ after, text } = {}) {
+// text、url：預先填好的內容（從產品介紹頁貼過來的、訪客登入前貼好的）；submit：打開後直接送出（訪客按了加入、登入完回來）
+// 訪客也能打開來貼，按「加入」時才要求登入，登入後自動加入
+export function openJd({ after, text, url: link0, submit = false } = {}) {
   const ta = h("textarea", { class: "inp", rows: 9, style: "min-height:200px", "aria-label": "職缺內容", value: text || undefined,
     placeholder: "例如：\nSenior Frontend Engineer｜Acme Inc.\n工作內容：…\n條件要求：…" });
   const url = h("input", { class: "inp", type: "url", maxlength: 1000, "aria-label": "職缺網址",
-    placeholder: "https://www.104.com.tw/job/…", style: "margin-top:6px" });
+    placeholder: "https://www.104.com.tw/job/…", style: "margin-top:6px", value: link0 || undefined });
   const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
   const go = h("button", { class: "btn pri", type: "button", onclick: async () => {
     const t = ta.value.trim();
     if (t.length < 20) { err.textContent = "內容太短，至少要有職稱和工作內容"; return; }
     const link = url.value.trim();
     if (link && !/^https?:\/\/\S+$/i.test(link)) { err.textContent = "職缺網址要以 http:// 或 https:// 開頭"; return; }
+    if (isGuest()) {
+      savePendingJd(t, link);
+      openLogin({ reason: "登入後就會把這個職缺加入「我的職缺」，Ava 會馬上開始出題。" });
+      return;
+    }
     go.disabled = true;
     go.textContent = "加入中⋯";
     try {
@@ -44,6 +51,7 @@ export function openJd({ after, text } = {}) {
       h("button", { class: "btn ghost", type: "button", onclick: closeModal }, "取消"), go),
   ] });
   ta.focus();
+  if (submit) go.click();
 }
 
 /** 「新增職缺」選單：貼上職缺或到職缺搜尋挑選。 */

@@ -491,7 +491,19 @@ textarea.inp{resize:vertical;min-height:80px}
 .form-err{color:var(--rec);font-size:.86rem;min-height:1.2em}
 .switch-auth{text-align:center;font-size:.9rem;color:var(--ink-2)}
 .switch-auth button{text-decoration:underline;color:var(--ink)}
-body.login-mode{overflow:auto}
+/* 訪客模式：登入框、要登入才能用的畫面先顯示功能介紹 */
+.login-pop .mhead{border-bottom:0;padding-bottom:0}
+.login-pop .mhead>span{flex:1}
+.login-pop .mbody{padding:0 28px 28px}
+.login-pop .login-card{width:100%}
+.guest-intro{max-width:560px;margin:0 auto;padding:56px 16px 40px;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.guest-intro .gi-ic{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--surface-2);color:var(--ink)}
+.guest-intro h1{font-size:1.6rem;font-weight:600}
+.guest-intro ul{list-style:none;display:flex;flex-direction:column;gap:10px;margin:4px 0 6px;padding:0}
+.guest-intro li{display:flex;gap:10px;align-items:flex-start;color:var(--ink-2)}
+.guest-intro li svg{flex:none;margin-top:3px;color:var(--ink)}
+.guest-intro .gi-act{gap:8px;flex-wrap:wrap}
+@media (max-width:768px){.login-pop .mbody{padding:0 18px 22px}.guest-intro{padding-top:32px}}
 .center-load{display:flex;align-items:center;justify-content:center;gap:10px;padding:64px 16px;color:var(--ink-2)}
 .err-box{border:1px solid var(--line-2);border-radius:16px;padding:16px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .err-box .t{flex:1;min-width:180px}

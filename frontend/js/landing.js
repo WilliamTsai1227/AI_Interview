@@ -1,7 +1,7 @@
-// 產品介紹頁（/landing）：輸入框打字提示、捲動出現、送出後帶著職缺內容進 app。
+// 產品介紹頁（/landing）：輸入框打字提示、捲動出現、送出後帶著職缺內容進 app（不用先登入，要用功能時才登入）。
 // 內容都寫在 landing.html（讓搜尋引擎讀得到），這裡只處理互動，不使用 innerHTML。
 
-const LANDING_JD_KEY = "landing-jd";   // main.js 登入後會讀這個 key，打開「貼上職缺內容」並預先填好
+const LANDING_JD_KEY = "landing-jd";   // main.js 進 app 後會讀這個 key，打開「貼上職缺內容」並預先填好
 const EXAMPLES = [
   "資深後端工程師｜Python、FastAPI、PostgreSQL，負責支付系統的穩定性⋯",
   "產品經理｜B2B SaaS，帶 3 人小組提升新用戶 30 天留存⋯",
@@ -34,7 +34,7 @@ if (!reduced) {
   addEventListener("pagehide", () => clearTimeout(timer));
 }
 
-// 送出：有貼內容就暫存起來，登入（或註冊）完成後在 app 裡自動帶入
+// 送出：有貼內容就暫存起來，進 app 後自動帶入（訪客按「加入」時才要登入）
 const form = document.getElementById("prompt");
 form.addEventListener("submit", (e) => {
   e.preventDefault();
