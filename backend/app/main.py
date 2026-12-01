@@ -103,7 +103,7 @@ if FRONTEND.exists():
         return FileResponse(FRONTEND / "landing.html", headers={"Cache-Control": "no-cache"})
 
     def _legal(name: str) -> HTMLResponse:
-        """服務條款、退款政策：靜態頁面，只把經營者名稱與客服 Email 換成 .env 的設定（沒設定時顯示待填）。"""
+        """服務條款、隱私權政策、退款政策：靜態頁面，只把經營者名稱與客服 Email 換成 .env 的設定（沒設定時顯示待填）。"""
         operator = html.escape(settings.legal_operator_name.strip()) or "[待填：經營者名稱]"
         email = html.escape(settings.support_email.strip())
         contact = f'<a href="mailto:{email}">{email}</a>' if email else "[待填：客服 Email]"
@@ -114,6 +114,10 @@ if FRONTEND.exists():
     @app.get("/terms", include_in_schema=False)
     async def terms():
         return _legal("terms.html")
+
+    @app.get("/privacy", include_in_schema=False)
+    async def privacy():
+        return _legal("privacy.html")
 
     @app.get("/refund", include_in_schema=False)
     async def refund():

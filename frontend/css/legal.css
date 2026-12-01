@@ -25,3 +25,4 @@
 .lg .tw{overflow-x:auto}
 .lg .note{color:var(--ink-3);font-size:14px}
 @media (max-width:560px){.lg-nav nav a{padding:6px 8px;font-size:14px}}
+.lg tbody td:first-child{min-width:6.5em;font-weight:500}

@@ -1,10 +1,10 @@
-"""服務條款（/terms）與退款政策（/refund）：公開頁面，經營者名稱與客服 Email 從設定帶入並做 HTML 跳脫。"""
+"""服務條款（/terms）、隱私權政策（/privacy）與退款政策（/refund）：公開頁面，經營者名稱與客服 Email 從設定帶入並做 HTML 跳脫。"""
 import pytest
 
 from app.core.config import settings
 
 
-@pytest.mark.parametrize("path", ["/terms", "/refund"])
+@pytest.mark.parametrize("path", ["/terms", "/privacy", "/refund"])
 def test_placeholders_when_not_set(client, monkeypatch, path):
     monkeypatch.setattr(settings, "legal_operator_name", "")
     monkeypatch.setattr(settings, "support_email", "")
@@ -14,7 +14,7 @@ def test_placeholders_when_not_set(client, monkeypatch, path):
     assert "{{" not in r.text
 
 
-@pytest.mark.parametrize("path", ["/terms", "/refund"])
+@pytest.mark.parametrize("path", ["/terms", "/privacy", "/refund"])
 def test_filled_and_escaped(client, monkeypatch, path):
     monkeypatch.setattr(settings, "legal_operator_name", "王小明 <b>")
     monkeypatch.setattr(settings, "support_email", "help@example.com")
