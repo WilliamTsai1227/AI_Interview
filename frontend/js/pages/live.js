@@ -157,6 +157,11 @@ export async function render(view, sid, ctx) {
         return true;
       } catch (e) {
         if (e.code === "STATE_CONFLICT") return false;       // 面試已結束：不能再加
+        if (e.code === "TRANSCRIPT_TOO_LONG") {               // 逐字稿到上限：不再重送，直接結束產生報告
+          toast(e.message);
+          if (alive() && !st.ending) setTimeout(() => alive() && finish("completed"), 0);
+          return false;
+        }
         await new Promise((r) => setTimeout(r, 600 * 2 ** i));
       }
     }
@@ -249,7 +254,15 @@ export async function render(view, sid, ctx) {
     } catch (e) {
       call.teardown();
       if (!alive()) return;
-      if (e.code === "LIVE_TIME_UP") { toast(e.message); return finish("completed"); }
+      if (e.code === "LIVE_TIME_UP" || e.code === "LIVE_CONNECT_LIMIT") { toast(e.message); return finish("completed"); }
+      // 連線太頻繁（每次連線之間至少隔幾秒）：等一下自動再連一次
+      if (e.code === "RATE_LIMITED" && !st.connectRetried) {
+        st.connectRetried = true;
+        setLocal("connecting");
+        await new Promise((r) => setTimeout(r, (e.retryAfter || 5) * 1000));
+        st.connectRetried = false;
+        return alive() ? connect() : undefined;
+      }
       if (e.code === "STATE_CONFLICT") return sync();
       if (e.code === "LIVE_UNAVAILABLE") return setLocal("unavailable", e.message);
       setLocal("unavailable", e.message || "暫時連不上 Live 對談");
