@@ -158,14 +158,19 @@ def main():
     r = a.req("POST", f"/interviews/{sid}/report/add-to-set", json={})
     print(f"✓ report: overall {rep['overall_score']}, Q2 group {q2['group']}, add-to-set {r}")
 
-    jobs = a.req("GET", "/jobs?filters=foreign")
-    assert jobs["total"] >= 1 and all(j["source_url"] for j in jobs["items"])
-    j = a.req("GET", f"/jobs/{jobs['items'][0]['id']}")
-    t2 = a.req("POST", "/targets", json={"job_post_id": j["id"]})
-    t3 = a.req("POST", "/targets", json={"job_post_id": j["id"]})
-    assert t2["id"] == t3["id"]
-    a.req("DELETE", f"/targets/{t2['id']}")
-    print("✓ jobs search + add catalog job as target + delete")
+    # 職缺搜尋第一版預設關閉（FEATURE_JOB_SEARCH=false），關閉時 /jobs 回 404：確認真的關著，略過這段
+    if me.get("features", {}).get("job_search"):
+        jobs = a.req("GET", "/jobs?filters=foreign")
+        assert jobs["total"] >= 1 and all(j["source_url"] for j in jobs["items"])
+        j = a.req("GET", f"/jobs/{jobs['items'][0]['id']}")
+        t2 = a.req("POST", "/targets", json={"job_post_id": j["id"]})
+        t3 = a.req("POST", "/targets", json={"job_post_id": j["id"]})
+        assert t2["id"] == t3["id"]
+        a.req("DELETE", f"/targets/{t2['id']}")
+        print("✓ jobs search + add catalog job as target + delete")
+    else:
+        a.req("GET", "/jobs?filters=foreign", expect=(404,))
+        print("✓ jobs search is off (FEATURE_JOB_SEARCH=false): /jobs returns 404, skipped")
 
     a.req("DELETE", f"/interviews/{sid}")
     a.req("GET", f"/interviews/{sid}/report", expect=(404,))
