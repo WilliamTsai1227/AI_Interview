@@ -51,6 +51,11 @@ function view(data, draw, reason) {
     h("p", { class: "faint pr-note" }, data.enabled
       ? "一次付清，不會自動續扣。續購同一個方案會從到期日往後延；換成較高的方案從今天開始算，原方案剩下的天數不退費。1 點約等於 NT$1 的 AI 用量。"
       : "線上付款準備中，目前還不能購買。1 點約等於 NT$1 的 AI 用量。"),
+    // 退款政策的 7 天鑑賞期例外要「付款前同意」：放在購買按鈕附近
+    h("p", { class: "faint pr-note" }, "付款即表示你同意",
+      h("a", { href: "/terms", target: "_blank", rel: "noopener" }, "服務條款"), "與",
+      h("a", { href: "/refund", target: "_blank", rel: "noopener" }, "退款政策"),
+      "：付款後 7 天內、還沒開始使用可以全額退款；開始使用點數後即視為服務已提供。"),
   ];
 }
 

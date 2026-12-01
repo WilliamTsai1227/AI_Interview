@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     newebpay_hash_iv: str = ""            # 16 字元
     newebpay_env: str = "test"
     newebpay_mpg_version: str = "2.3"     # 官方手冊參數表寫 2.3、範例程式寫 2.0；測試環境先確認
+    # 服務條款、隱私權政策、退款政策（/terms、/privacy、/refund）上顯示的經營者名稱與客服 Email；空白時頁面顯示「[待填]」
+    legal_operator_name: str = ""
+    support_email: str = ""
     realtime_model: str = "gpt-realtime-2.1"
     # Live 即時對談（GPT-Live 全雙工）：後端代理 SDP 交換，API 金鑰不給前端
     live_url: str = "https://api.openai.com/v1/live/sessions"

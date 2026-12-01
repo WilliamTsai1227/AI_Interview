@@ -1,5 +1,6 @@
 """FastAPI app：API 掛在 /api/v1，前端靜態檔掛在 /（同網域，Cookie 最省事）。"""
 import asyncio
+import html
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -7,7 +8,7 @@ from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core import db, errors, redis, storage
@@ -100,3 +101,24 @@ if FRONTEND.exists():
     async def landing():
         """產品介紹頁：純靜態，登入與否都看得到；按「開始練習」進 app（/#new）。"""
         return FileResponse(FRONTEND / "landing.html", headers={"Cache-Control": "no-cache"})
+
+    def _legal(name: str) -> HTMLResponse:
+        """服務條款、隱私權政策、退款政策：靜態頁面，只把經營者名稱與客服 Email 換成 .env 的設定（沒設定時顯示待填）。"""
+        operator = html.escape(settings.legal_operator_name.strip()) or "[待填：經營者名稱]"
+        email = html.escape(settings.support_email.strip())
+        contact = f'<a href="mailto:{email}">{email}</a>' if email else "[待填：客服 Email]"
+        page = (FRONTEND / name).read_text(encoding="utf-8")
+        return HTMLResponse(page.replace("{{OPERATOR}}", operator).replace("{{CONTACT}}", contact),
+                            headers={"Cache-Control": "no-cache"})
+
+    @app.get("/terms", include_in_schema=False)
+    async def terms():
+        return _legal("terms.html")
+
+    @app.get("/privacy", include_in_schema=False)
+    async def privacy():
+        return _legal("privacy.html")
+
+    @app.get("/refund", include_in_schema=False)
+    async def refund():
+        return _legal("refund.html")

@@ -1,0 +1,28 @@
+/* 服務條款（/terms）、退款政策（/refund）：沿用 landing.css 的紙感配色、logo 與頁尾，這裡只放閱讀版面。 */
+.lg-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px clamp(16px,4vw,40px);border-bottom:1px solid var(--line)}
+.lg-nav nav{display:flex;gap:4px;flex-wrap:wrap}
+.lg-nav nav a{padding:8px 12px;border-radius:8px;font-size:15px;color:var(--ink-2);transition:background .15s,color .15s}
+.lg-nav nav a:hover{background:rgba(30,30,36,.06);color:var(--ink)}
+.lg-nav nav a[aria-current=page]{color:var(--ink);font-weight:600}
+
+.lg{max-width:760px;margin:0 auto;padding:clamp(40px,7vw,80px) clamp(20px,5vw,32px) 72px}
+.lg h1{margin:0;font:800 clamp(34px,5vw,48px)/1.15 var(--display);letter-spacing:-.025em}
+.lg .meta{margin-top:14px;color:var(--ink-3);font-size:14px}
+.lg .lead{margin-top:28px;padding:18px 20px;border-radius:var(--r);background:rgba(255,255,255,.6);box-shadow:0 0 0 1px var(--line);font-size:16px}
+.lg .toc{margin-top:28px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px}
+.lg .toc a{color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
+.lg h2{margin:48px 0 0;font:700 22px/1.35 var(--display);letter-spacing:-.01em;scroll-margin-top:24px}
+.lg p,.lg ul,.lg ol,.lg table{margin:14px 0 0}
+.lg ul,.lg ol{padding-left:1.4em}
+.lg li+li{margin-top:6px}
+.lg strong{font-weight:700}
+.lg a{text-decoration:underline;text-underline-offset:3px}
+.lg a:hover{color:var(--cobalt)}
+.lg table{width:100%;border-collapse:collapse;font-size:15px}
+.lg th,.lg td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.lg th{font-weight:700;background:var(--paper-2)}
+.lg th[scope=row]{width:8em;white-space:nowrap}
+.lg .tw{overflow-x:auto}
+.lg .note{color:var(--ink-3);font-size:14px}
+@media (max-width:560px){.lg-nav nav a{padding:6px 8px;font-size:14px}}
+.lg tbody td:first-child{min-width:6.5em;font-weight:500}
