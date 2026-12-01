@@ -17,6 +17,12 @@ from app.modules.billing import newebpay
 from app.modules.billing.catalog import PRODUCTS, Product, plan_price
 
 log = structlog.get_logger()
+
+
+class NeedsReview(Exception):
+    """付款成功但不能自動處理（例如付款時已經有更貴的方案）：訂單記成已付款、需要人工處理。"""
+
+
 PAID_FOREVER = {"unlimited"}     # 這些方案不會到期，不需要購買
 
 
@@ -117,7 +123,14 @@ async def handle_callback(form: dict, source: str) -> str | None:
             await conn.execute("UPDATE payment_orders SET failure_message = $2, notify_payload = $3 WHERE id = $1",
                                o["id"], f"金額不符：收到 {r.get('Amt')}", safe)
             return order_no
-        expires = await _fulfill(conn, o)
+        try:
+            expires = await _fulfill(conn, o)
+        except NeedsReview as e:
+            await conn.execute(
+                """UPDATE payment_orders SET status = 'paid', paid_at = COALESCE(paid_at, now()), fulfilled_at = now(),
+                          provider_trade_no = $2, payment_type = $3, notify_payload = $4, failure_message = $5 WHERE id = $1""",
+                o["id"], r.get("TradeNo"), r.get("PaymentType"), safe, f"需要人工處理：{e}")
+            return order_no
         await conn.execute(
             """UPDATE payment_orders SET status = 'paid', paid_at = COALESCE(paid_at, now()), fulfilled_at = now(),
                       provider_trade_no = $2, payment_type = $3, plan_expires_at = $4, notify_payload = $5, failure_message = NULL
@@ -143,6 +156,14 @@ async def _fulfill(conn, o) -> dt.datetime | None:
         return None
     u = await conn.fetchrow("SELECT plan, plan_expires_at FROM users WHERE id = $1 FOR UPDATE", uid)
     now = dt.datetime.now(dt.timezone.utc)
+    # 建單後到付款前（最多 10 分鐘），使用者可能已經換成更貴的方案或不會到期的方案：不能被降級，也不能拿便宜的價格延長貴的方案。
+    # 這種訂單標記成需要人工處理（退款或改成延長），不動方案。
+    prices = {r["code"]: r["price_twd"] for r in await conn.fetch("SELECT code, price_twd FROM plans")}
+    active = u["plan"] != "free" and (u["plan_expires_at"] is None or u["plan_expires_at"] > now)
+    if u["plan"] != o["plan_code"] and active and (
+            u["plan_expires_at"] is None or u["plan"] in PAID_FOREVER or prices.get(u["plan"], 0) > prices.get(o["plan_code"], 0)):
+        log.error("payment_needs_manual_review", order_no=o["order_no"], current_plan=u["plan"], bought=o["plan_code"])
+        raise NeedsReview(f"付款時已經是 {u['plan']} 方案（較高或不會到期），需要人工退款或改成延長")
     start = u["plan_expires_at"] if u["plan"] == o["plan_code"] and u["plan_expires_at"] and u["plan_expires_at"] > now else now
     expires = start + dt.timedelta(days=o["days"])
     await conn.execute("UPDATE users SET plan = $2, plan_expires_at = $3 WHERE id = $1", uid, o["plan_code"], expires)
