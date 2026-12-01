@@ -5,7 +5,7 @@ from uuid import UUID
 import structlog
 
 from app.ai import text
-from app.core import db, storage
+from app.core import db, redis, storage
 from app.core.errors import AppError, not_found
 from app.modules.questions import service as questions
 from app.workers.queue import enqueue, tx
@@ -165,6 +165,8 @@ async def add_to_set(user_id: UUID, sid: UUID, ids: list[UUID] | None) -> dict:
 
 
 async def re_evaluate(user_id: UUID, sid: UUID, qid: UUID) -> dict:
+    # 評分是面試收尾工作、不受點數硬上限限制，入口一定要限流（路由另外檢查點數），不然可以無限重新評分
+    await redis.rate_limit("re_evaluate", str(user_id))
     async with tx() as conn:
         await _session(conn, user_id, sid)
         e = await conn.fetchrow(

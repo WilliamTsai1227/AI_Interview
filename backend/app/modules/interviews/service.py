@@ -64,6 +64,7 @@ async def _bump(conn: db.Connection, sid: UUID, **fields) -> db.Record:
     return await conn.fetchrow(f"UPDATE interview_sessions SET {', '.join(sets)} WHERE id = $1 RETURNING *", *args)
 
 
+MAX_ATTEMPTS_PER_QUESTION = 5    # 每題（含追問）最多作答幾次
 LIVE_BILLING_GRACE_SEC = 180     # Live 對談超過時間上限後還能連線 120 秒（live.OVERTIME_SEC），再多留一點收尾
 
 
@@ -431,6 +432,9 @@ async def begin_answer(user_id: UUID, sid: UUID, qid: UUID, expected: int) -> di
             raise state_conflict(s["state_version"])
         q = await conn.fetchrow("SELECT * FROM session_questions WHERE id = $1", qid)
         no = await conn.fetchval("SELECT COALESCE(max(attempt_no), 0) + 1 FROM answer_attempts WHERE session_question_id = $1", qid)
+        # 每次作答都會跑語音轉文字與追問判斷，而且面試中的收尾工作不受點數硬上限限制：限制每題重答次數
+        if no > MAX_ATTEMPTS_PER_QUESTION:
+            raise AppError(409, "TOO_MANY_ATTEMPTS", f"這題已經重答 {MAX_ATTEMPTS_PER_QUESTION} 次了，請送出目前的回答或跳過")
         a = await conn.fetchrow(
             "INSERT INTO answer_attempts (session_id, session_question_id, attempt_no, answer_started_at) VALUES ($1,$2,$3, now()) RETURNING *",
             sid, qid, no)
@@ -545,9 +549,13 @@ async def _finish(conn: db.Connection, s, end_reason: str) -> db.Record:
     s2 = await _bump(conn, s["id"], status=status, phase="done", ended_at=now, end_reason=end_reason,
                      duration_sec=duration, current_attempt_id=None)
     if live and s["realtime_call_id"]:
-        # GPT-Live 按秒計費：依後端記錄的對談時間扣點（不扣暫停的時間；最多到時間上限＋可以超時的部分）
+        # GPT-Live 按秒計費，通話是瀏覽器直連 OpenAI、後端掛不斷：按「暫停」只是停掉計時，改過前端的人可以暫停後繼續聊。
+        # 所以從第一次連上到結束的實際經過時間算（含暫停），最多算到時間上限＋可以超時的部分。
+        first = await conn.fetchval(
+            "SELECT min(created_at) FROM voice_events WHERE session_id = $1 AND event_type = 'live_connected'", s["id"])
+        wall = int((now - first).total_seconds()) if first else duration
         cap = iva.LIVE_MINUTES[s["length_mode"]] * 60 + LIVE_BILLING_GRACE_SEC
-        sec = min(duration, cap)
+        sec = min(max(duration, wall), cap)
         await quota.charge(conn, s["user_id"], purpose="live_billing", model=settings.live_model, session_id=s["id"],
                            usd=pricing.cost_usd(settings.live_model, audio_seconds=sec), audio_seconds=sec)
     if answered:

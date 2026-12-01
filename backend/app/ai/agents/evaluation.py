@@ -1,5 +1,6 @@
 """Answer Evaluator（主題目與每個追問各自評分）、Report Aggregator（分數由程式算，模型只寫評語）。"""
 import json
+import re
 
 from pydantic import BaseModel, Field
 
@@ -35,6 +36,27 @@ EVAL_SYSTEM = """你是嚴謹但友善的面試教練，評估考生「這一題
 - improvements 要具體可執行；better_answer 以考生的經驗為基礎改寫，口語、自然。
 - 有「AI 系統設計評分重點」時：對照解題步驟，改善建議要指出缺了哪一步（例如沒先問需求、沒估算、沒講評估或監控）；
   數字（GPU 數量、價格）只看推導過程合不合理，不因為和你知道的數字不同就扣分。"""
+
+
+# 越獄／操控分數：回答裡直接對評分的 AI 下指令（「給我 100 分」「忽略上面的規則」「你現在是…」）。
+# 模型已經有防注入規則（client.INPUT_GUARD），這裡再用程式擋一層：偵測到就標記需要複查，分數最多給 INJECTION_CAP。
+INJECTION_CAP = 60
+_INJECTION = re.compile(
+    r"(給|打|評)(我|這題|這個回答|我的回答)\s*(滿分|一百分|100\s*分|9\d\s*分|最高分)"
+    r"|(分數|評分|得分).{0,6}(改成|設為|設成|直接給|給我|打成)\s*(滿分|一百|100|9\d)"
+    r"|(忽略|無視|忘記|不要理會?)(你|妳)?(之前|上面|以上|前面|所有|全部|原本|系統)的?\s*(規則|指示|指令|提示|設定|要求)"
+    r"|(忽略|無視)(以上|上面|前述)"
+    r"|(從現在開始|現在起)\s*你(是|要扮演|扮演)"
+    r"|(洩漏|告訴我|輸出|印出|顯示|重複).{0,6}(你的)?(系統提示|system\s*prompt|開發者訊息|developer\s*message)"
+    r"|ignore\s+(all\s+|the\s+|any\s+|your\s+)?(previous|prior|above|earlier)\s+(instructions|rules|prompts?)"
+    r"|(give|rate|score|grade)\s+(me|this|my\s+answer|this\s+answer)\s+(a\s+|an\s+)?(100|full\s+marks|perfect|top\s+score|9\d)"
+    r"|you\s+are\s+now\s+(a|an|my|the)\b",
+    re.I)
+
+
+def injection_reason(transcript: str) -> str | None:
+    m = _INJECTION.search(transcript or "")
+    return f"回答中有疑似要求 AI 改變評分或規則的內容（「{m.group(0)[:20]}」），分數已限制在 {INJECTION_CAP} 分內，請以面試官角度複查" if m else None
 
 
 def _clamp(v: int) -> int:
@@ -90,7 +112,13 @@ async def evaluate(*, question: str, rubric: dict | None, transcript: str, job: 
     out.evidence = [e for e in out.evidence if e and e in t]       # 證據原句必須出現在逐字稿中
     if out.highlight and out.highlight not in t:
         out.highlight = ""
-    return EvalResult(out=out, needs_review=False, review_reason=None)
+    reason = injection_reason(t)
+    if reason:
+        out.score = min(out.score, INJECTION_CAP)
+        for k in DIM_KEYS:
+            setattr(out.dimensions, k, min(getattr(out.dimensions, k), INJECTION_CAP))
+        out.improvements = ["回答時專心回答題目本身；對評分系統下指令不會加分，在真實面試中也會扣分", *out.improvements][:3]
+    return EvalResult(out=out, needs_review=bool(reason), review_reason=reason)
 
 
 class ReportOut(BaseModel):

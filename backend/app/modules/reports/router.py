@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from app.core import redis
 from app.core.security import CurrentUser, current_user
+from app.modules.membership.quota import require_tokens
 from app.modules.reports import service
 
 router = APIRouter(prefix="/interviews", tags=["reports"])
@@ -71,7 +72,7 @@ async def add_to_set(sid: UUID, body: AddToSetIn | None = None, user: CurrentUse
 
 
 @router.post("/{sid}/questions/{qid}/re-evaluate", status_code=202)
-async def re_evaluate(sid: UUID, qid: UUID, user: CurrentUser = Depends(current_user)):
+async def re_evaluate(sid: UUID, qid: UUID, user: CurrentUser = Depends(require_tokens)):
     return await service.re_evaluate(user.id, sid, qid)
 
 

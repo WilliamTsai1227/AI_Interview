@@ -25,6 +25,17 @@ log = structlog.get_logger()
 HISTORY_TURNS = 30          # 暫停後重新連線時帶回的對話段數（GPT-Live input 上限 128 則／8192 tokens）
 HISTORY_CHARS = 600
 OVERTIME_SEC = 120          # 超過時間上限這麼久就不再讓它連線
+# 每次連線都是一條新的、按秒計費的 GPT-Live 通話，而且通話是瀏覽器直連 OpenAI，後端沒辦法掛斷。
+# 限制每場的連線次數與間隔，避免有人用腳本同時開很多條通話（計費只算一條）。
+MAX_CONNECTS = 10           # 重新整理、暫停後繼續、斷線重連都算一次
+MIN_CONNECT_GAP_SEC = 5
+# 逐字稿由前端送來：限制每場的段數、每段字數、總字數與即時回饋次數。
+# 每段回答會排一次即時回饋（快速模型），結束後整份逐字稿送推理模型切題，而且都是面試收尾工作、不受點數硬上限限制。
+# 25 分鐘的深入面試實際約 100～200 段、2 萬字左右。
+MAX_TURNS = 400
+TURN_CHARS = 3000
+MAX_SESSION_CHARS = 60_000
+MAX_FEEDBACK = 40
 
 
 # ---------- 準備 ----------
@@ -73,6 +84,13 @@ async def connect(user_id: UUID, sid: UUID, sdp: str) -> dict:
             raise AppError(409, "STATE_CONFLICT", "這場面試不是 Live 對談")
         if s["status"] != "in_progress":
             raise state_conflict(s["state_version"], "面試不在進行中")
+        prev = await conn.fetchrow(
+            """SELECT count(*) AS n, max(created_at) AS last FROM voice_events
+                WHERE session_id = $1 AND event_type = 'live_connected'""", sid)
+        if prev["n"] >= MAX_CONNECTS:
+            raise AppError(429, "LIVE_CONNECT_LIMIT", "這場對談重新連線太多次了，請結束面試產生報告")
+        if prev["last"] and (service._now() - prev["last"]).total_seconds() < MIN_CONNECT_GAP_SEC:
+            raise AppError(429, "RATE_LIMITED", "連線太頻繁，請稍等幾秒再試", headers={"Retry-After": str(MIN_CONNECT_GAP_SEC)})
         name = await conn.fetchval("SELECT display_name FROM users WHERE id = $1", user_id)
         turns = list(reversed(await conn.fetch(
             "SELECT role, text FROM session_turns WHERE session_id = $1 ORDER BY seq DESC LIMIT $2", sid, HISTORY_TURNS)))
@@ -121,13 +139,18 @@ async def add_turns(user_id: UUID, sid: UUID, turns: list[dict], usage_seconds: 
             raise not_found("找不到這場面試")
         if s["voice_mode"] != "live" or s["status"] not in ("in_progress", "paused"):
             raise AppError(409, "STATE_CONFLICT", "這場面試不能再加入對話")
+        have = await conn.fetchrow(
+            "SELECT count(*) AS n, COALESCE(sum(length(text)), 0) AS chars FROM session_turns WHERE session_id = $1", sid)
+        new = [t for t in turns if (t.get("text") or "").strip()]
+        if have["n"] + len(new) > MAX_TURNS or have["chars"] + sum(min(len(t["text"]), TURN_CHARS) for t in new) > MAX_SESSION_CHARS:
+            raise AppError(409, "TRANSCRIPT_TOO_LONG", "這場對談的逐字稿已經達到上限，請結束面試產生報告")
         for t in turns:
             body = text.to_traditional((t.get("text") or "").strip(), s["language"])
             if body:
                 await conn.execute(
                     """INSERT INTO session_turns (session_id, seq, role, text, started_ms, ended_ms) VALUES ($1,$2,$3,$4,$5,$6)
                        ON CONFLICT (session_id, seq) DO NOTHING""",
-                    sid, t["seq"], t["role"], body[:8000], t.get("started_ms"), t.get("ended_ms"))
+                    sid, t["seq"], t["role"], body[:TURN_CHARS], t.get("started_ms"), t.get("ended_ms"))
         await conn.execute("UPDATE interview_sessions SET last_heartbeat_at = now() WHERE id = $1 AND status = 'in_progress'", sid)
     if any((t.get("text") or "").strip() for t in turns):
         await _queue_feedback(sid)
@@ -142,9 +165,13 @@ async def _queue_feedback(sid: UUID) -> None:
         turns = [dict(t) for t in await conn.fetch(
             "SELECT seq, role, text FROM session_turns WHERE session_id = $1 ORDER BY seq", sid)]
         have = {r["seq"] for r in await conn.fetch("SELECT seq FROM live_feedback WHERE session_id = $1", sid)}
+        budget = MAX_FEEDBACK - len(have)
         for ex in iva.exchanges(turns):
             if ex["seq"] in have:
                 continue
+            if budget <= 0:          # 即時回饋只是參考，超過上限就不再排（正式評分在結束後）
+                break
+            budget -= 1
             ok = await conn.fetchval(
                 """INSERT INTO live_feedback (session_id, seq, answer_seqs, question, answer) VALUES ($1,$2,$3,$4,$5)
                    ON CONFLICT (session_id, seq) DO NOTHING RETURNING seq""",
