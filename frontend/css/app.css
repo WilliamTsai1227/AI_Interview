@@ -1018,4 +1018,5 @@ button.rv-issue:hover{background:var(--surface-2)}
 .pr-pack-i>span:first-child{flex:1;display:flex;flex-direction:column}
 .pr-pack-p{font-weight:600}
 .pr-note{margin-top:12px;font-size:.82rem}
+.pr-note a{text-decoration:underline;text-underline-offset:2px}
 @media (max-width:640px){.pr-grid{grid-template-columns:1fr}.pr-pack-i{flex-wrap:wrap}}
