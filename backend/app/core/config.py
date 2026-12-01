@@ -1,7 +1,11 @@
 """所有設定由環境變數提供（.env），模型名稱、上限都不寫死在程式中。"""
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEV_JWT_SECRET = "dev-secret-change-me"
 
 
 class Settings(BaseSettings):
@@ -26,7 +30,7 @@ class Settings(BaseSettings):
     s3_secret_key: str = "minioadmin"
     s3_bucket: str = "ai-interview"
 
-    jwt_secret: str = "dev-secret-change-me"
+    jwt_secret: str = DEV_JWT_SECRET
     access_token_minutes: int = 15
     refresh_token_days: int = 30
     cookie_secure: bool = False           # 正式環境（HTTPS）設為 true
@@ -131,6 +135,27 @@ class Settings(BaseSettings):
     @property
     def admin_console_enabled(self) -> bool:
         return bool(self.admin_emails and self.admin_console_username and self.admin_console_password)
+
+    @property
+    def is_public(self) -> bool:
+        """不是開發環境，或 BASE_URL 不是本機：視為對外上線（ENV 預設是 dev，正式環境忘了設也要擋得住）。"""
+        host = (urlsplit(self.base_url).hostname or "").lower()
+        return not self.is_dev or host not in ("localhost", "127.0.0.1", "::1")
+
+    def security_problems(self) -> list[str]:
+        """對外上線時不能用的設定；有任何一項，API 拒絕啟動（app.main.lifespan）。"""
+        if not self.is_public:
+            return []
+        out = []
+        if self.jwt_secret == DEV_JWT_SECRET or len(self.jwt_secret) < 32:
+            out.append("JWT_SECRET 還是預設值或太短（至少 32 字元）：任何人都能偽造登入")
+        if self.base_url.startswith("https://") and not self.cookie_secure:
+            out.append("BASE_URL 是 HTTPS 但 COOKIE_SECURE=false：登入 Cookie 可能走明文")
+        if self.newebpay_env == "production" and not self.base_url.startswith("https://"):
+            out.append("藍新正式環境需要 HTTPS 的 BASE_URL（付款通知會送到這裡）")
+        if self.is_dev and self.openai_api_key:
+            out.append("ENV=dev 但 BASE_URL 不是本機：正式環境要設 ENV=prod（開發模式會放寬限流與面試次數）")
+        return out
 
     @property
     def payments_enabled(self) -> bool:
