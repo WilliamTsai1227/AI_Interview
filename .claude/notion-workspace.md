@@ -9,8 +9,8 @@
 | 區塊 | 頁面 | 頁面下的 inline 資料庫 | 對應 skill |
 |---|---|---|---|
 | 產品規劃 | https://app.notion.com/p/4192dbee50808007bbcdeebb491a53b6 | 7 個 | `/notion-product` |
-| 系統設計 | https://app.notion.com/p/3f52dbee508080388c8ef0a08cf657b6 | 7 個 | `/notion-design` |
-| 系統開發 | https://app.notion.com/p/3f62dbee508080f3a37bc4aaee31aed2 | 3 個 | `/notion-dev` |
+| 系統設計 | https://app.notion.com/p/3f52dbee508080388c8ef0a08cf657b6 | 8 個 | `/notion-design` |
+| 系統開發 | https://app.notion.com/p/3f62dbee508080f3a37bc4aaee31aed2 | 4 個 | `/notion-dev` |
 | 系統測試 | https://app.notion.com/p/4192dbee5080805e9df8e02743f4b837 | 4 個 | `/notion-test` |
 
 ## 資料庫快取
@@ -35,9 +35,11 @@
 | 產品規劃 | AI 功能成本 | `collection://4212dbee-5080-816b-b8d6-000bd9e6c367` | `Name` | `模型`（relation → 系統設計「AI 模型」）、`等級`（fast／reasoning／語音／向量）、`產品區塊`、`使用者在等`（是／間接／否）、`觸發時機`、`為什麼用這個模型`、`程式 purpose`、`大約耗時` | 每個會呼叫 AI 的產品功能一列（對應 `client.structured(purpose=…)` 等）；新增 AI 功能或換模型時更新 |
 | 產品規劃 | UIUX 設計 | `collection://4212dbee-5080-8174-9582-000b0620670c` | `Name` | `類型`（Skill／靈感網站／UX 原則／總覽）、`狀態`（已安裝／參考中）、`用途`、`怎麼用`、`連結`（URL） | 改善易用性用的工具與參考：一個 skill、靈感網站或 UX 原則一列，另有一列 `00 總覽`（已安裝 skill 一覽、Claude 建議、下一步） |
 | 系統設計 | AI 模型 | `collection://4212dbee-5080-81a0-89bb-000bac487957` | `Name` | `類型`、`狀態`（使用中／已設定未使用）、`設定變數`、`計價單位`、`輸入價格`、`快取輸入價格`、`輸出價格`、`價格備註`、`價格查詢日期`、`用在哪些功能`（relation 反向） | 一個 OpenAI 模型一列（標題是模型 ID），另有一列 `00 總覽`（兩種文字模型的取捨、價格比較）；價格從 developers.openai.com/api/docs/pricing 查，更新時一併改查詢日期 |
+| 系統設計 | 雲端架構設計 | `collection://4292dbee-5080-80ed-95e8-000b94553297` | `Name` | — | 正式環境（雲端）的架構設計，一個方案或環境一列（例：AWS EC2＋k3s 正式環境架構）；內文：架構圖、元件放置、網路與安全、設定差異、成本、擴充路線、取捨 |
 | 系統開發 | 功能開發 | `collection://4192dbee-5080-802f-91b4-000bebb21179` | `Name` | — | 一個功能或外部服務串接一列（例：Google SSO、藍新金流串接設定），內文是設定步驟、改了什麼、後續待辦 |
 | 系統開發 | API | `collection://4192dbee-5080-805c-9a79-000b5500b778` | 未確認 | 未確認 | 未確認 |
 | 系統開發 | 技術細節 | `collection://3f62dbee-5080-8012-899d-000b8da21e9b` | 未確認 | 未確認 | 未確認 |
+| 系統開發 | 雲端部署 | `collection://4292dbee-5080-8046-b23f-000ba4e374ca` | `Name` | — | 雲端部署的操作 SOP 與每次上線紀錄，一個環境或一次重大部署一列（例：AWS EC2＋k3s 部署 SOP）；架構與取捨寫在系統設計「雲端架構設計」 |
 | 系統測試 | API | `collection://4192dbee-5080-8083-822a-000b66e10284` | `Name` | — | 一個 API 種類一列；每列頁面裡有 inline 資料庫「測試項目」 |
 | 系統測試 | 資安測試 | `collection://4192dbee-5080-8083-99b0-000b7af0109c` | `Name` | — | 一種資安檢測類別一列；每列頁面裡有「測試項目」 |
 | 系統測試 | 附載測試 | `collection://4192dbee-5080-8097-befc-000b48068034` | `Name` | — | 一種效能測試情境一列（smoke／load／stress…）；每列頁面裡有「測試項目」 |
