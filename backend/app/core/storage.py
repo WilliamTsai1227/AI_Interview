@@ -14,8 +14,10 @@ _cfg = Config(signature_version="s3v4", s3={"addressing_style": "path"})
 
 
 def _make(endpoint: str):
+    # 金鑰留空時交給 boto3 自己找憑證（EC2 執行角色、AWS_PROFILE 等），正式環境可以不放長期金鑰
     return boto3.client("s3", endpoint_url=endpoint, region_name=settings.s3_region,
-                        aws_access_key_id=settings.s3_access_key, aws_secret_access_key=settings.s3_secret_key,
+                        aws_access_key_id=settings.s3_access_key or None,
+                        aws_secret_access_key=settings.s3_secret_key or None,
                         config=_cfg)
 
 
@@ -75,7 +77,11 @@ async def ensure_bucket() -> None:
         try:
             _s3.head_bucket(Bucket=B)
         except ClientError:
-            _s3.create_bucket(Bucket=B)
+            # AWS S3 在 us-east-1 以外要指定 region，否則 create_bucket 會失敗；MinIO 不在意
+            kw = {}
+            if settings.s3_region and settings.s3_region != "us-east-1":
+                kw["CreateBucketConfiguration"] = {"LocationConstraint": settings.s3_region}
+            _s3.create_bucket(Bucket=B, **kw)
         # 允許瀏覽器直接 PUT／GET（預簽名網址）
         try:
             _s3.put_bucket_cors(Bucket=B, CORSConfiguration={"CORSRules": [{

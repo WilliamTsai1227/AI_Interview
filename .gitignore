@@ -8,3 +8,7 @@ node_modules/
 
 # Playwright MCP 截圖與操作紀錄
 .playwright-mcp/
+
+# 正式環境（EC2）的金鑰與部署設定，見 deploy/ec2/README.md
+.env.prod
+deploy/ec2/settings.env
