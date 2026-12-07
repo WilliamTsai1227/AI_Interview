@@ -5,6 +5,7 @@
 #   worker：背景工作（解析、出題、TTS、轉錄、評分、報告、排程）
 # 要用 OpenAI／Google 登入：在 backend/.env 填金鑰（沒有這個檔也能跑，會用開發模式）。
 # 只想在本機跑 Python、容器只放基礎設施：docker compose up -d db redis minio（見 README.md）。
+# 所有服務都不自動重啟：Docker 重開後容器不會自己跑起來，要用時再 docker compose up -d。
 
 x-app: &app
   build:
@@ -25,7 +26,7 @@ x-app: &app
     S3_BUCKET: ai-interview
     BASE_URL: http://localhost:8009
     FRONTEND_DIR: /frontend
-  restart: unless-stopped
+  restart: "no"
 
 services:
   db:
@@ -40,7 +41,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U ai -d ai_interview"]
       interval: 3s
       retries: 20
-    restart: unless-stopped
+    restart: "no"
 
   redis:
     image: redis:7-alpine
@@ -51,7 +52,7 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
       retries: 20
-    restart: unless-stopped
+    restart: "no"
 
   minio:
     image: cgr.dev/chainguard/minio:latest
@@ -61,11 +62,10 @@ services:
       MINIO_ROOT_PASSWORD: minioadmin
     ports: ["9100:9000", "9101:9001"]
     volumes: [miniodata:/data]
-    restart: unless-stopped
+    restart: "no"
 
   migrate:
     <<: *app
-    restart: "no"
     command: ["python", "-m", "app.core.migrate"]
     depends_on:
       db: { condition: service_healthy }
