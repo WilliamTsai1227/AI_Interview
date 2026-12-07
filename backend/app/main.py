@@ -42,6 +42,11 @@ log = structlog.get_logger()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    problems = settings.security_problems()
+    if problems:            # 對外上線時用了危險的設定：寧可起不來，也不要帶著漏洞上線
+        for p in problems:
+            log.error("unsafe_config", problem=p)
+        raise RuntimeError("設定不安全，拒絕啟動：" + "；".join(problems))
     await db.init_pool()
     for i in range(15):             # 物件儲存可能比 API 晚一點就緒（docker compose 同時啟動）
         try:

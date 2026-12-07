@@ -16,6 +16,10 @@ data:
   # Traefik（k3s 內建的 Ingress）改到 8009 埠（見 traefik-config.yaml），Lima 轉到 Mac 的 localhost。跟 docker compose 相同
   BASE_URL: http://localhost:8009
   FRONTEND_DIR: /frontend
+  # 請求都經過 Traefik（k3s 內建 Ingress），uvicorn 預設只信任 127.0.0.1 送來的 X-Forwarded-For，
+  # 所有人看起來都是 Traefik 的 IP：登入限流變成全站共用，有人一直試密碼，其他人就都登入不了。
+  # 信任叢集內的 Pod 網段（k3s 預設 10.42.0.0/16；改過 --cluster-cidr 的話這裡要一起改）。API 沒有直接對外，外面偽造不了這個標頭
+  FORWARDED_ALLOW_IPS: "10.42.0.0/16"
 ---
 # 練習用的帳號密碼，跟 docker-compose.yml 相同。正式環境不要把密碼寫進 Git，改用 kubectl create secret 或 Sealed Secrets
 apiVersion: v1
