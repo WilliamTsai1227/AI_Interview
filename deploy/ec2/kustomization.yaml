@@ -1,0 +1,43 @@
+# EC2 正式環境：沿用 deploy/k3s 的所有資源，只改這幾件事
+#   - 拿掉 MinIO（改用 AWS S3）與寫在 Git 的練習帳密 infra-credentials（deploy-ec2.sh 用隨機密碼建立）
+#   - app-config 改成正式網域、S3、ENV=prod、COOKIE_SECURE=true
+#   - Ingress 綁網域、HTTPS（cert-manager 自動申請 Let's Encrypt 憑證）、HTTP 轉 HTTPS
+# 網域、bucket 等值寫在 settings.env（不進 Git），deploy-ec2.sh 把 __DOMAIN__ 這類佔位字換掉後才套用。
+# 不要直接 kubectl apply -k 這個資料夾：佔位字沒換掉就會部署出錯誤的設定。
+# Traefik 用 k3s 預設的 80／443，所以不套用 deploy/k3s/traefik-config.yaml（那份會把對外埠改成 8009）。
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ai-interview
+
+resources:
+  - ../k3s
+  - redirect-https.yaml
+
+patches:
+  # 正式環境的檔案放 AWS S3，不部署 MinIO
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata: { name: minio }
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata: { name: minio-public }
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata: { name: minio }
+  # deploy/k3s/config.yaml 的 infra-credentials 是寫在 Git 的練習帳密，正式環境不能用。
+  # deploy-ec2.sh 第一次部署時用隨機密碼建立（只放資料庫帳密），之後不再改動，資料庫密碼才不會跟磁碟上的資料對不上。
+  # S3 金鑰不放這裡：放在 backend/.env.prod（app-secrets），或留空改用 EC2 執行角色。
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Secret
+      metadata: { name: infra-credentials }
+  - path: app-config.yaml
+  - path: ingress.yaml

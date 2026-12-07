@@ -1,0 +1,9 @@
+# HTTP → HTTPS（Traefik 的 Middleware，k3s 內建 Traefik 已經有這個 CRD）。已經是 HTTPS 的請求不會被轉址
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true

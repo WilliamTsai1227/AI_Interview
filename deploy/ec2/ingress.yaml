@@ -1,0 +1,25 @@
+# 對外入口：綁正式網域，cert-manager 看到 annotation 會自動申請憑證存進 ai-interview-tls；
+# HTTP 進來的請求由 redirect-https middleware 轉成 HTTPS（Let's Encrypt 的驗證路徑由 cert-manager 另建的 Ingress 處理，不受影響）
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    traefik.ingress.kubernetes.io/router.middlewares: ai-interview-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts: [__DOMAIN__]
+      secretName: ai-interview-tls
+  rules:
+    - host: __DOMAIN__
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8009

@@ -30,20 +30,24 @@ def parse(path: Path) -> dict[str, str]:
 def main() -> int:
     check = "--check" in sys.argv
     env = parse(ENV) if ENV.exists() else {}
+    example = EXAMPLE.read_text(encoding="utf-8").splitlines()
+    # 範本裡沒被註解的設定。同一個 key 也出現在註解裡時（例如說明用的「# NEWEBPAY_ENV=test 用測試環境…」），
+    # 那行註解原樣保留，值只寫在沒被註解的那一行，不然 .env 會出現重複的 key
+    active = {m.group(2) for m in map(LINE.match, example) if m and not m.group(1)}
     added, kept = [], set()
     lines = []
-    for line in EXAMPLE.read_text(encoding="utf-8").splitlines():
+    for line in example:
         m = LINE.match(line)
         if not m:
             lines.append(line)
             continue
         key, commented = m.group(2), bool(m.group(1))
-        if key in env:
+        if key in env and key not in kept and not (commented and key in active):
             lines.append(env[key])
             kept.add(key)
         else:
             lines.append(line)
-            if not commented:
+            if not commented and key not in kept:
                 added.append(key)
     extra = [k for k in env if k not in kept]
     if extra:
@@ -56,6 +60,13 @@ def main() -> int:
     if check:
         return 1 if added else 0
 
+    seen, dup = set(), []
+    for m in map(LINE.match, lines):
+        if m and not m.group(1):
+            (dup.append if m.group(2) in seen else seen.add)(m.group(2))
+    if dup:
+        print("錯誤：寫入結果會有重複的設定，沒有寫入：", ", ".join(dup))
+        return 2
     ENV.write_text("\n".join(lines) + "\n", encoding="utf-8")
     after = parse(ENV)
     lost = [k for k, v in env.items() if after.get(k) != v]

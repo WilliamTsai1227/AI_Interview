@@ -1,0 +1,16 @@
+# 正式環境的連線位址與模式。api／worker 用 envFrom 讀，這裡的值會蓋掉 backend/.env.prod 裡同名的設定
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  ENV: prod
+  COOKIE_SECURE: "true"
+  BASE_URL: https://__DOMAIN__
+  REDIS_URL: redis://redis:6379/0
+  # 叢集內和瀏覽器都直接連 AWS S3 的區域端點（預簽名網址也用這個位址簽發）
+  S3_ENDPOINT: https://s3.__S3_REGION__.amazonaws.com
+  S3_PUBLIC_ENDPOINT: https://s3.__S3_REGION__.amazonaws.com
+  S3_REGION: __S3_REGION__
+  S3_BUCKET: __S3_BUCKET__
+  FRONTEND_DIR: /frontend
