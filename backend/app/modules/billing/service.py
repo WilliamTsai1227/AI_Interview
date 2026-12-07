@@ -102,6 +102,9 @@ async def checkout(user_id: UUID, product_code: str) -> dict:
 
 async def handle_callback(form: dict, source: str) -> str | None:
     """處理藍新的 Notify（source=notify）或 Return（source=return）。驗章失敗丟 SignatureError。回傳訂單編號。"""
+    if not settings.payments_enabled:
+        # 沒設定金鑰時 HashKey／HashIV 是空字串，任何人都算得出「正確」的章：一律拒絕
+        raise newebpay.SignatureError("付款功能未啟用")
     data = newebpay.parse_callback(form)
     r = data["result"]
     order_no = str(r.get("MerchantOrderNo") or "")
@@ -118,7 +121,7 @@ async def handle_callback(form: dict, source: str) -> str | None:
                 await conn.execute("""UPDATE payment_orders SET status = 'failed', failure_message = $2, notify_payload = $3
                                        WHERE id = $1""", o["id"], data["message"][:300] or data["status"], safe)
             return order_no
-        if str(r.get("Amt")) != str(o["amount_twd"]):
+        if _amount(r.get("Amt")) != o["amount_twd"]:
             log.error("payment_amount_mismatch", order_no=order_no, paid=r.get("Amt"), expected=o["amount_twd"])
             await conn.execute("UPDATE payment_orders SET failure_message = $2, notify_payload = $3 WHERE id = $1",
                                o["id"], f"金額不符：收到 {r.get('Amt')}", safe)
@@ -139,6 +142,15 @@ async def handle_callback(form: dict, source: str) -> str | None:
             await conn.execute("INSERT INTO app_events (user_id, event_name, properties) VALUES ($1, 'payment.paid', $2)",
                                o["user_id"], {"order_no": order_no, "product": o["product"], "amount_twd": o["amount_twd"]})
     return order_no
+
+
+def _amount(v) -> int | None:
+    """藍新回傳的金額（字串或數字）轉成整數元；格式不對回 None（一定對不上訂單金額）。"""
+    try:
+        d = Decimal(str(v).strip())
+    except Exception:
+        return None
+    return int(d) if d.is_finite() and d == d.to_integral_value() else None
 
 
 async def _fulfill(conn, o) -> dt.datetime | None:

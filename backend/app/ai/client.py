@@ -76,9 +76,12 @@ def _reasoning_kw(model: str, tier: str) -> dict:
 async def _log(purpose: str, model: str, status: str, latency_ms: int, *, user_id=None, session_id=None,
                prompt_version=None, input_tokens=None, output_tokens=None, cached_tokens=None, audio_seconds=None,
                error: str | None = None, provider: str = "openai", charge: bool = True) -> None:
-    """記一筆呼叫紀錄；成功時依模型價格算出成本（cost_usd）並扣點。charge=False：只記錄、不算成本（例如前端回報的用量）。"""
+    """記一筆呼叫紀錄，依模型價格算出成本（cost_usd）並扣點。charge=False：只記錄、不算成本（例如前端回報的用量）。
+    失敗的呼叫只要 OpenAI 回報了用量（例如多輪工具呼叫做到一半逾時、模型拒答導致格式不符）也照樣扣點：
+    OpenAI 一樣會收錢，不扣的話可以故意觸發失敗來白用。"""
+    billable = charge and (status == "ok" or bool(input_tokens or output_tokens))
     usd = pricing.cost_usd(model, input_tokens=input_tokens, output_tokens=output_tokens, cached_tokens=cached_tokens,
-                           audio_seconds=audio_seconds) if status == "ok" and charge else None
+                           audio_seconds=audio_seconds) if billable else None
     try:
         async with db.transaction() as conn:
             await conn.execute(
@@ -90,7 +93,7 @@ async def _log(purpose: str, model: str, status: str, latency_ms: int, *, user_i
                 """,
                 user_id, session_id, purpose, provider, model, prompt_version, input_tokens, output_tokens,
                 cached_tokens, audio_seconds, None if usd is None else round(usd, 6), latency_ms, status, (error or "")[:500] or None)
-            if user_id is not None and status == "ok":
+            if user_id is not None and (status == "ok" or usd):
                 await quota.record(conn, user_id, input_tokens, output_tokens, cached_tokens, pricing.credits(usd or 0))
     except Exception as e:
         log.warning("llm_log_failed", error=str(e))
@@ -126,23 +129,25 @@ async def structured(*, purpose: str, schema: type[T], system: str, user: str, f
         await _log(purpose, "fake", "ok", int((time.monotonic() - t0) * 1000), user_id=user_id,
                    session_id=session_id, prompt_version=prompt_version, provider="fake")
         return out
+    inp = outp = cached = None
     try:
         async with limiter.slot(model, priority):
             resp = await _with_retry(lambda: _openai().responses.parse(
                 model=model, input=[{"role": "system", "content": system + INPUT_GUARD}, {"role": "user", "content": user}],
                 text_format=schema,
                 **_reasoning_kw(model, tier)), attempts=attempts, timeout=timeout)
+        inp, outp, cached = _usage(resp)        # 先記下用量：模型拒答或格式不符時 OpenAI 一樣收費
         out = resp.output_parsed
         if out is None:
             raise AIError("empty structured output")
-        inp, outp, cached = _usage(resp)
         await _log(purpose, model, "ok", int((time.monotonic() - t0) * 1000), user_id=user_id, session_id=session_id,
                    prompt_version=prompt_version, input_tokens=inp, output_tokens=outp, cached_tokens=cached)
         return out
     except Exception as e:
         status = "timeout" if isinstance(e, asyncio.TimeoutError) else "error"
         await _log(purpose, model, status, int((time.monotonic() - t0) * 1000), user_id=user_id,
-                   session_id=session_id, prompt_version=prompt_version, error=repr(e))
+                   session_id=session_id, prompt_version=prompt_version, error=repr(e),
+                   input_tokens=inp, output_tokens=outp, cached_tokens=cached)
         raise AIError(str(e) or type(e).__name__) from e
 
 
@@ -191,7 +196,8 @@ async def tool_chat(*, purpose: str, system: str, messages: list[dict], tools: l
     except Exception as e:
         status = "timeout" if isinstance(e, asyncio.TimeoutError) else "error"
         await _log(purpose, model, status, int((time.monotonic() - t0) * 1000), user_id=user_id,
-                   prompt_version=prompt_version, input_tokens=tot[0] or None, output_tokens=tot[1] or None, error=repr(e))
+                   prompt_version=prompt_version, input_tokens=tot[0] or None, output_tokens=tot[1] or None,
+                   cached_tokens=tot[2] or None, error=repr(e))
         raise AIError(str(e) or type(e).__name__) from e
 
 
