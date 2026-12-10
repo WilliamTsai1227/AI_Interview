@@ -1,0 +1,61 @@
+# 正式環境的 api／worker／migrate 跟 deploy/k3s 不同的地方：
+#   1. image 從 GHCR 的 private package 拉，要用 ghcr-pull-secret（在 EC2 上手動建立，見 README〈GHCR 拉取憑證〉）
+#   2. t4g.medium 只有 4 GiB，扣掉系統、k3s、Traefik、cert-manager 後大約剩 2 GiB 給應用程式：
+#      api 只開 1 個（滾動更新仍是先開新的再關舊的，不會停機），worker 的記憶體上限調低。
+#      requests 合計約 1 GiB（api 256 + worker 192×2 + db 256 + redis 64），更新時多開的新 Pod 也放得下。
+#      實際用量量測後再調（Notion：Application Deployment Step 7）
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  template:
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: api
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 768Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-interactive
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: worker
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-default
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      containers:
+        - name: worker
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+spec:
+  template:
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull-secret
