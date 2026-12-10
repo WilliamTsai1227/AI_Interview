@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# 部署到 AWS EC2 上的 k3s：build image → 經 SSH 匯入 EC2 → 建金鑰 → 裝 cert-manager → 套用設定 → 等 migration 和滾動更新完成
+# 部署到 AWS EC2 上的 k3s：build image 推到 GHCR → 建金鑰 → 裝 cert-manager → 套用設定 → 等 migration 和滾動更新完成
 #   用法（在專案根目錄）：
 #     ./deploy/ec2/deploy-ec2.sh            部署
 #     ./deploy/ec2/deploy-ec2.sh --render   只印出換好值的 manifest，不連 EC2、不改任何東西
-#   需要：deploy/ec2/settings.env（從 settings.env.example 複製）、backend/.env.prod。完整步驟見 deploy/ec2/README.md
+#   需要：deploy/ec2/settings.env（從 settings.env.example 複製）、backend/.env.prod、
+#         Mac 上 docker login ghcr.io（push 權限）、EC2 的 ai-interview 命名空間裡有 ghcr-pull-secret。完整步驟見 deploy/ec2/README.md
 # 本機 Lima 的部署（deploy/k3s/deploy.sh）不受影響。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -20,7 +21,7 @@ die() { echo "錯誤：$*" >&2; exit 1; }
 # ---------- 讀設定 ----------
 [[ -f $SETTINGS ]] || die "找不到 $SETTINGS，先複製 $DIR/settings.env.example 再修改"
 set -a; source "$SETTINGS"; set +a
-for v in DOMAIN ACME_EMAIL ACME_ENV S3_REGION S3_BUCKET EC2_SSH KUBECONFIG_EC2 TUNNEL_PORT; do
+for v in DOMAIN ACME_EMAIL ACME_ENV S3_REGION S3_BUCKET IMAGE_REPO EC2_SSH KUBECONFIG_EC2 TUNNEL_PORT; do
   [[ -n ${!v:-} ]] || die "$SETTINGS 沒有設定 $v"
 done
 [[ $DOMAIN == *example.com || $ACME_EMAIL == *example.com || $S3_BUCKET == *change-me* ]] \
@@ -37,9 +38,10 @@ fill() {
   sed -e "s|__DOMAIN__|$DOMAIN|g" -e "s|__S3_REGION__|$S3_REGION|g" -e "s|__S3_BUCKET__|$S3_BUCKET|g" \
       -e "s|__ACME_EMAIL__|$ACME_EMAIL|g" -e "s|__ACME_SERVER__|$ACME_SERVER|g" -e "s|image: ai-interview-app:dev|image: $IMAGE|"
 }
-TAG=$(git rev-parse --short HEAD)
-git diff --quiet HEAD -- backend frontend || TAG="$TAG-dirty-$(date +%s)"
-IMAGE=ai-interview-app:$TAG
+[[ $IMAGE_REPO == ghcr.io/* && $IMAGE_REPO == "$(tr "[:upper:]" "[:lower:]" <<<"$IMAGE_REPO")" ]] || die "IMAGE_REPO 要是 ghcr.io/ 開頭、全部小寫：$IMAGE_REPO"
+# tag 用 git commit：GHCR 上同一個 tag 不覆寫，看 tag 就知道部署的是哪個版本，回滾也找得到
+TAG=$(git rev-parse --short=12 HEAD)
+IMAGE=$IMAGE_REPO:$TAG
 
 MANIFEST=$(kubectl kustomize $DIR | fill)
 ISSUER=$(fill < $DIR/cluster-issuer.yaml)
@@ -52,6 +54,9 @@ if $RENDER_ONLY; then
 fi
 
 # ---------- 檢查要部署的東西 ----------
+# 正式環境只部署已經 commit 的版本：有沒 commit 的改動時，image 內容跟 tag 對不上
+[[ -z $(git status --porcelain -- backend frontend) ]] \
+  || die "backend／frontend 有還沒 commit 的改動，先 commit 再部署（image 的 tag 是 commit，內容要跟它一致）"
 [[ -f $ENV_FILE ]] || die "找不到 $ENV_FILE（正式環境的金鑰），見 $DIR/README.md"
 git check-ignore -q "$ENV_FILE" || die "$ENV_FILE 沒有被 .gitignore 排除，先加進 .gitignore 避免金鑰進 Git"
 git check-ignore -q "$SETTINGS" || die "$SETTINGS 沒有被 .gitignore 排除"
@@ -83,16 +88,21 @@ if kubectl get helmchartconfig traefik -n kube-system -o jsonpath='{.spec.values
   die "這個叢集套用過 deploy/k3s/traefik-config.yaml（對外埠 8009）。執行 kubectl delete -f deploy/k3s/traefik-config.yaml 後再部署"
 fi
 
-# ---------- image ----------
-echo "==> build $IMAGE（linux/$ARCH）"
-docker build --platform "linux/$ARCH" -f backend/Dockerfile -t "$IMAGE" .
-if ssh "$EC2_SSH" sudo k3s ctr images ls -q | grep -qx "docker.io/library/$IMAGE"; then
-  echo "==> EC2 已經有 $IMAGE，略過匯入"
+# ---------- image：build 後推到 GHCR，k3s 用 ghcr-pull-secret 拉 ----------
+kubectl get secret ghcr-pull-secret -n $NS >/dev/null 2>&1 \
+  || die "$NS 命名空間裡沒有 ghcr-pull-secret，k3s 拉不到 GHCR 的 private image。建立方式見 $DIR/README.md〈GHCR 拉取憑證〉"
+if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+  echo "==> GHCR 已經有 $IMAGE，略過 build"
 else
-  echo "==> 匯入 EC2 的 k3s（docker save | ssh）"
-  # image 不在任何 registry 上，直接送進 k3s 的 containerd。之後接 CI 時改成推 ECR／GHCR
-  docker save "$IMAGE" | gzip -1 | ssh "$EC2_SSH" 'gunzip | sudo k3s ctr images import -'
+  echo "==> build 並推到 GHCR：$IMAGE（linux/$ARCH）"
+  # source 標籤讓 GHCR 把 package 關聯到這個 repo（Package 頁面會顯示 repo，之後 GitHub Actions 也比較好授權）
+  docker buildx build --platform "linux/$ARCH" -f backend/Dockerfile -t "$IMAGE" \
+    --label org.opencontainers.image.source=https://github.com/WilliamTsai1227/AI_Interview \
+    --label org.opencontainers.image.revision="$(git rev-parse HEAD)" \
+    --push . \
+    || die "build 或推送失敗。推送被拒絕時先 docker login ghcr.io（要有 write:packages 的 token）"
 fi
+echo "==> image digest：$(docker buildx imagetools inspect "$IMAGE" --format '{{json .Manifest.Digest}}' 2>/dev/null || echo 查不到)"
 
 # ---------- 命名空間與金鑰 ----------
 kubectl apply -f deploy/k3s/namespace.yaml

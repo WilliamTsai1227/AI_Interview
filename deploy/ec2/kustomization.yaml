@@ -2,6 +2,7 @@
 #   - 拿掉 MinIO（改用 AWS S3）與寫在 Git 的練習帳密 infra-credentials（deploy-ec2.sh 用隨機密碼建立）
 #   - app-config 改成正式網域、S3、ENV=prod、COOKIE_SECURE=true
 #   - Ingress 綁網域、HTTPS（cert-manager 自動申請 Let's Encrypt 憑證）、HTTP 轉 HTTPS
+#   - image 從 GHCR 拉（imagePullSecrets）、api 只開 1 個、worker 記憶體上限調低（t4g.medium 4 GiB），見 workloads.yaml
 # 網域、bucket 等值寫在 settings.env（不進 Git），deploy-ec2.sh 把 __DOMAIN__ 這類佔位字換掉後才套用。
 # 不要直接 kubectl apply -k 這個資料夾：佔位字沒換掉就會部署出錯誤的設定。
 # Traefik 用 k3s 預設的 80／443，所以不套用 deploy/k3s/traefik-config.yaml（那份會把對外埠改成 8009）。
@@ -41,3 +42,4 @@ patches:
       metadata: { name: infra-credentials }
   - path: app-config.yaml
   - path: ingress.yaml
+  - path: workloads.yaml
