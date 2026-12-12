@@ -1146,7 +1146,7 @@ Log 表**刻意不加外鍵**：寫入要快，且刪除使用者時 log 以 `us
 
 | 欄位 | 格式 |
 |---|---|
-| `users.preferences` | `{ "default_length":"standard", "default_persona":"warm", "default_language":"zh", "desired_roles":["資深前端工程師"], "desired_locations":["台北市","可遠端"] }` |
+| `users.preferences` | `{ "default_length":"quick", "default_persona":"real", "default_language":"zh", "default_voice_mode":"live", "desired_roles":["資深前端工程師"], "desired_locations":["台北市","可遠端"] }` |
 | `resumes.parsed_json` | `{ "name", "email", "phone", "summary", "years_experience", "experiences":[{"org","title","start","end","bullets":[]}], "education":[…], "skills":[], "projects":[{"name","role","impact"}], "achievements":["轉換率提升 12%"] }` |
 | `resumes.analysis_json` | `{ "highlights":["成果有量化數字"], "improvements":["補上帶人或 mentor 經驗"] }` |
 | `interview_sessions.job_snapshot` | `{ "job_post_id","company_name","title","about","duties":[],"requirements":[],"tags":[] }` |

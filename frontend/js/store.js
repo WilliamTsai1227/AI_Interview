@@ -40,7 +40,7 @@ export const resumesFull = () => !!S.resumeMax && (S.resumes || []).length >= S.
 
 /** 功能開關（後端 FEATURE_* 環境變數，經 /me 回傳）。 */
 export const feature = (name) => !!S.me?.features?.[name];
-export const prefs = () => ({ default_length: "standard", default_persona: "warm", default_language: "zh", default_voice_mode: "scripted", ...S.me?.preferences });
+export const prefs = () => ({ default_length: "quick", default_persona: "real", default_language: "zh", default_voice_mode: "live", ...S.me?.preferences });
 export const shortName = () => {
   const n = (S.me?.user?.display_name || "").trim();
   return n ? n.slice(-1) : "?";

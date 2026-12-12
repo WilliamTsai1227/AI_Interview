@@ -12,7 +12,7 @@ import { confirmBox, errorToast, openMenu, seg, setHead, toast } from "../ui.js"
 export async function render(view, _arg, ctx) {
   setHead(null, "新面試");
   const p = prefs();
-  const st = { mode: p.default_length, persona: p.default_persona, lang: p.default_language, voice: p.default_voice_mode, questions: null, busy: false };
+  const st = { mode: p.default_length, persona: p.default_persona, lang: p.default_language, voice: p.default_voice_mode, more: true, questions: null, busy: false };
   let poll = null;
   const root = h("div", { class: "setup-wrap" });
   view.append(root);

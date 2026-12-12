@@ -373,7 +373,7 @@ sequenceDiagram
     participant AI as OpenAI
     participant OBJ as 物件儲存
 
-    Note over FE: 預設帶入上次的職缺、履歷、長度、風格、語言
+    Note over FE: 預設帶入上次的職缺、履歷、方式、長度、風格、語言（第一次：Live・快速・真實・中文）
     U->>FE: 按「開始面試」
     alt 有暫停中的面試
         FE->>U: 「回到那場面試／結束它並開始新的」

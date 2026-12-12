@@ -19,7 +19,7 @@ from app.modules.membership import quota
 from app.modules.reports import service as reports
 
 router = APIRouter(prefix="/me", tags=["account"])
-DEFAULT_PREFS = {"default_length": "standard", "default_persona": "warm", "default_language": "zh", "voice_speed": 1.0,
+DEFAULT_PREFS = {"default_length": "quick", "default_persona": "real", "default_language": "zh", "default_voice_mode": "live", "voice_speed": 1.0,
                  "desired_roles": [], "desired_locations": []}
 
 
