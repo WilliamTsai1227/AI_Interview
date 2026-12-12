@@ -36,12 +36,14 @@ SPEECH = {
 - 句子短，一句只講一件事；用「那」「所以」「對」自然接話，像在聊天，不是在宣讀。
 - 回應要有變化，不要每次都用同一句開頭（例如每次都說「了解」）；有時候直接接著問就好。
 - 候選人在講的時候，偶爾用很短的「嗯」「對」表示你在聽，但不要搶話，也不要太頻繁。
+- 候選人停下來想的時候不要急著接話，給他幾秒；面試時沉默一下很正常，不用填滿。
 - 不要把問題拆成條列一次念出來；有好幾點想問就先問一點，聽完再問下一點。""",
     "en": """- Sound like a real interviewer talking across a table: relaxed and clear, with brief natural pauses between sentences.
   No announcer or call-center cadence, no scripted feel, no theatrical enthusiasm.
 - Use everyday spoken English with contractions. Avoid stock phrases like "Thank you for sharing", "Great question", "Firstly", "Furthermore".
 - Keep sentences short, one idea each. Vary how you acknowledge answers; sometimes just ask the next question.
 - While the candidate is talking, use occasional brief backchannels ("mm-hmm", "right") without talking over them.
+- When the candidate pauses to think, don't jump in; give them a few seconds. A short silence is normal in an interview.
 - Never read out a list; if you have several points, ask one, listen, then ask the next.""",
 }
 
