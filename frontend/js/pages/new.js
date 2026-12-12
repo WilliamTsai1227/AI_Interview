@@ -2,6 +2,7 @@
 import { get, post } from "../api.js";
 import { addTargetMenuItems, onAddTargetPick, openJd } from "../components/jd.js";
 import { openSettings } from "../components/settings.js";
+import { requireLogin } from "../guest.js";
 import { tourWelcome } from "../components/tours.js";
 import { h, icon, replace, skel } from "../dom.js";
 import { requestMic } from "../interview/recorder.js";
@@ -122,8 +123,12 @@ export async function render(view, _arg, ctx) {
       h("div", { class: "su-row" }, h("span", { class: "k" }, "語言"), h("div", { class: "v" },
         seg(Object.entries(LANGS).map(([k, v]) => [k, v === "English" ? "英文" : v]), st.lang, (v) => { st.lang = v; draw(); }, "面試語言")))]);
 
-    const go = h("button", { class: "btn pri xl", type: "button", disabled: !has || preparing || st.busy, onclick: () => start(t, resumeSel) },
-      icon("mic"), st.busy ? "準備中⋯" : live ? "開始 Live 面試" : "開始面試");
+    // 訪客：按鈕不反灰（反灰又沒說明會以為壞了），按了直接跳登入框
+    const go = S.guest
+      ? h("button", { class: "btn pri xl", type: "button", onclick: () => requireLogin("登入後貼上職缺、上傳履歷，就能開始跟 Ava 練習面試。") },
+        icon("mic"), "登入後開始練習")
+      : h("button", { class: "btn pri xl", type: "button", disabled: !has || preparing || st.busy, onclick: () => start(t, resumeSel) },
+        icon("mic"), st.busy ? "準備中⋯" : live ? "開始 Live 面試" : "開始面試");
 
     replace(root,
       act ? h("div", { class: "banner" }, h("span", { class: "live-dot" }),

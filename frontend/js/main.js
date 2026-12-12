@@ -118,8 +118,8 @@ async function enterApp() {
   landingJd();
 }
 
-// 從產品介紹頁（/landing）貼了職缺：打開「貼上職缺內容」並預先填好，使用者確認後才建立（訪客按加入時才要登入）
-// 訪客在 app 裡貼好職缺、按了加入才去登入：登入後直接幫他加入，不用再按一次
+// 從產品介紹頁（/landing）貼了職缺：已登入就打開「貼上職缺內容」並預先填好，使用者確認後才建立；
+// 訪客直接跳登入框並先記下內容，登入後自動幫他加入，不用再貼一次
 function landingJd() {
   const pending = S.guest ? null : takePendingJd();
   if (pending) { openJd({ text: pending.text, url: pending.url, submit: true }); return; }
