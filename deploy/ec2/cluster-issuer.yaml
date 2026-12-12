@@ -9,8 +9,10 @@ spec:
   acme:
     server: __ACME_SERVER__
     email: __ACME_EMAIL__
+    # staging 和 prod 各用一把帳號金鑰：共用同一個 Secret 時，從 staging 換成 prod 後
+    # cert-manager 會沿用已註冊在 staging 的帳號，簽出來的仍是 staging 憑證
     privateKeySecretRef:
-      name: letsencrypt-account
+      name: letsencrypt-__ACME_ENV__-account
     solvers:
       - http01:
           ingress:

@@ -132,12 +132,15 @@ cp backend/.env.example backend/.env.prod                       # 填正式環�
 
 | 設定 | 正式環境 |
 |---|---|
-| `JWT_SECRET`、`MCP_CONNECTOR_ENC_KEY` | 重新產生（`openssl rand -hex 32`），不要跟本機共用 |
+| `JWT_SECRET` | 重新產生（`openssl rand -hex 32`），不要跟本機共用 |
+| `MCP_CONNECTOR_ENC_KEY` | 重新產生（`openssl rand -base64 32`，程式要求 32 bytes 的 base64，用 `-hex` 會啟動失敗），不要跟本機共用；上線後不要換 |
 | `OPENAI_API_KEY` | 建議另開一個 OpenAI project 並設用量上限 |
 | `GOOGLE_CLIENT_ID`、`GOOGLE_CLIENT_SECRET` | 重新導向 URI 加 `https://<DOMAIN>/api/v1/auth/google/callback` |
 | `S3_ACCESS_KEY`、`S3_SECRET_KEY` | 用 EC2 執行角色就**留空**；用 IAM 使用者就填它的金鑰 |
 | `ADMIN_*` | 後台帳號，密碼要夠強 |
 | `NEWEBPAY_*` | 先用測試商店，審核通過再換正式 |
+
+`.env.prod` 每行只能是 `KEY=值`，註解要放在獨立一行。deploy-ec2.sh 用 `kubectl create secret --from-env-file` 建 Secret，它不會去掉行尾的 `# …`，整串會變成值（例如 `ADMIN_CONSOLE_MINUTES=30   # …` 會讓所有 Pod 啟動失敗）。腳本部署前會檢查，有行尾註解就停下來。
 | `LEGAL_OPERATOR_NAME`、`SUPPORT_EMAIL` | 條款與隱私權頁面用，金流審核會看 |
 
 `BASE_URL`、`ENV`、`COOKIE_SECURE`、`S3_ENDPOINT`、`S3_REGION`、`S3_BUCKET`、`REDIS_URL`、`DATABASE_URL` 寫在 `.env.prod` **不會生效**，由 `app-config.yaml` 和 infra-credentials 決定。

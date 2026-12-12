@@ -19,7 +19,7 @@ RENDER_ONLY=false
 die() { echo "錯誤：$*" >&2; exit 1; }
 
 # ---------- 讀設定 ----------
-[[ -f $SETTINGS ]] || die "找不到 $SETTINGS，先複製 $DIR/settings.env.example 再修改"
+[[ -f $SETTINGS ]] || die "找不到 ${SETTINGS}，先複製 $DIR/settings.env.example 再修改"
 set -a; source "$SETTINGS"; set +a
 for v in DOMAIN ACME_EMAIL ACME_ENV S3_REGION S3_BUCKET IMAGE_REPO EC2_SSH KUBECONFIG_EC2 TUNNEL_PORT; do
   [[ -n ${!v:-} ]] || die "$SETTINGS 沒有設定 $v"
@@ -36,7 +36,7 @@ CERT_MANAGER_URL=${CERT_MANAGER_URL:-https://github.com/cert-manager/cert-manage
 # 把 manifest 裡的 __DOMAIN__ 這類佔位字換成 settings.env 的值；有漏掉的佔位字就停下來
 fill() {
   sed -e "s|__DOMAIN__|$DOMAIN|g" -e "s|__S3_REGION__|$S3_REGION|g" -e "s|__S3_BUCKET__|$S3_BUCKET|g" \
-      -e "s|__ACME_EMAIL__|$ACME_EMAIL|g" -e "s|__ACME_SERVER__|$ACME_SERVER|g" -e "s|image: ai-interview-app:dev|image: $IMAGE|"
+      -e "s|__ACME_EMAIL__|$ACME_EMAIL|g" -e "s|__ACME_SERVER__|$ACME_SERVER|g" -e "s|__ACME_ENV__|$ACME_ENV|g" -e "s|image: ai-interview-app:dev|image: $IMAGE|"
 }
 [[ $IMAGE_REPO == ghcr.io/* && $IMAGE_REPO == "$(tr "[:upper:]" "[:lower:]" <<<"$IMAGE_REPO")" ]] || die "IMAGE_REPO 要是 ghcr.io/ 開頭、全部小寫：$IMAGE_REPO"
 # tag 用 git commit：GHCR 上同一個 tag 不覆寫，看 tag 就知道部署的是哪個版本，回滾也找得到
@@ -57,16 +57,19 @@ fi
 # 正式環境只部署已經 commit 的版本：有沒 commit 的改動時，image 內容跟 tag 對不上
 [[ -z $(git status --porcelain -- backend frontend) ]] \
   || die "backend／frontend 有還沒 commit 的改動，先 commit 再部署（image 的 tag 是 commit，內容要跟它一致）"
-[[ -f $ENV_FILE ]] || die "找不到 $ENV_FILE（正式環境的金鑰），見 $DIR/README.md"
+[[ -f $ENV_FILE ]] || die "找不到 ${ENV_FILE}（正式環境的金鑰），見 $DIR/README.md"
 git check-ignore -q "$ENV_FILE" || die "$ENV_FILE 沒有被 .gitignore 排除，先加進 .gitignore 避免金鑰進 Git"
+# kubectl --from-env-file 不會去掉行尾的「# …」，整串會變成值、Pod 啟動就失敗；只印行號和變數名稱，不印值
+inline=$(grep -nE '^[A-Za-z_][A-Za-z0-9_]*=.*[[:space:]]#' "$ENV_FILE" | cut -d= -f1 || true)
+[[ -z $inline ]] || die "$ENV_FILE 有行尾註解，註解要放在獨立一行：$(tr '\n' ' ' <<<"$inline")"
 git check-ignore -q "$SETTINGS" || die "$SETTINGS 沒有被 .gitignore 排除"
 
 # ---------- 連上 EC2 的 k3s（SSH tunnel） ----------
 export KUBECONFIG=${KUBECONFIG_EC2/#\~/$HOME}
-[[ -f $KUBECONFIG ]] || die "找不到 $KUBECONFIG，見 $DIR/README.md〈Mac 連上叢集〉"
+[[ -f $KUBECONFIG ]] || die "找不到 ${KUBECONFIG}，見 $DIR/README.md〈Mac 連上叢集〉"
 server=$(kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}')
 [[ $server == "https://127.0.0.1:$TUNNEL_PORT" ]] \
-  || die "$KUBECONFIG 的 server 是 $server，應該是 https://127.0.0.1:$TUNNEL_PORT（經 SSH tunnel 連 EC2）"
+  || die "$KUBECONFIG 的 server 是 ${server}，應該是 https://127.0.0.1:${TUNNEL_PORT}（經 SSH tunnel 連 EC2）"
 
 SOCK=$(mktemp -u "${TMPDIR:-/tmp}/ai-ec2-tunnel.XXXXXX")
 if ! kubectl --request-timeout=5s get --raw=/readyz >/dev/null 2>&1; then
@@ -79,9 +82,9 @@ fi
 # 確認連到的叢集就是 EC2 這台，避免部署到別的叢集
 node=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
 host=$(ssh "$EC2_SSH" hostname)
-[[ $node == "$host" ]] || die "叢集的節點是 $node，但 $EC2_SSH 的主機名稱是 $host，不是同一台"
+[[ $node == "$host" ]] || die "叢集的節點是 ${node}，但 $EC2_SSH 的主機名稱是 ${host}，不是同一台"
 ARCH=$(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.architecture}')
-echo "==> 部署到 $EC2_SSH（節點 $node，$ARCH），網址 https://$DOMAIN"
+echo "==> 部署到 ${EC2_SSH}（節點 ${node}，${ARCH}），網址 https://$DOMAIN"
 
 # Traefik 被改成 8009 時正式環境開不了 80／443（deploy/k3s/traefik-config.yaml 只給本機 Lima 用）
 if kubectl get helmchartconfig traefik -n kube-system -o jsonpath='{.spec.valuesContent}' 2>/dev/null | grep -q 8009; then
@@ -92,9 +95,9 @@ fi
 kubectl get secret ghcr-pull-secret -n $NS >/dev/null 2>&1 \
   || die "$NS 命名空間裡沒有 ghcr-pull-secret，k3s 拉不到 GHCR 的 private image。建立方式見 $DIR/README.md〈GHCR 拉取憑證〉"
 if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
-  echo "==> GHCR 已經有 $IMAGE，略過 build"
+  echo "==> GHCR 已經有 ${IMAGE}，略過 build"
 else
-  echo "==> build 並推到 GHCR：$IMAGE（linux/$ARCH）"
+  echo "==> build 並推到 GHCR：${IMAGE}（linux/${ARCH}）"
   # source 標籤讓 GHCR 把 package 關聯到這個 repo（Package 頁面會顯示 repo，之後 GitHub Actions 也比較好授權）
   docker buildx build --platform "linux/$ARCH" -f backend/Dockerfile -t "$IMAGE" \
     --label org.opencontainers.image.source=https://github.com/WilliamTsai1227/AI_Interview \
@@ -128,7 +131,7 @@ fi
 
 # ---------- HTTPS：cert-manager ----------
 if ! kubectl get namespace cert-manager >/dev/null 2>&1; then
-  echo "==> 安裝 cert-manager（$CERT_MANAGER_URL）"
+  echo "==> 安裝 cert-manager（${CERT_MANAGER_URL}）"
   kubectl apply -f "$CERT_MANAGER_URL"
 fi
 kubectl wait --for=condition=Available deployment --all -n cert-manager --timeout=300s
