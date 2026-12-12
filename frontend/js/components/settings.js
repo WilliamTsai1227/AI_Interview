@@ -45,7 +45,7 @@ function general() {
   ];
 }
 
-// 個人資料：自我介紹、經歷補充、GitHub 帳號、求職意向。填一次，能力落差分析和履歷修改都會帶入
+// 個人資料：自我介紹、經歷補充、GitHub 帳號、求職意向。填一次，能力落差分析和履歷健檢都會帶入
 async function personal(body) {
   replace(body, h("div", { class: "center-load" }, "載入中⋯"));
   const { updated_at: _u, ...p } = await get("/career/profile");
@@ -74,9 +74,9 @@ async function personal(body) {
     saving = false; saveBtn.disabled = false;
   }
   replace(body,
-    h("p", { class: "faint", style: "margin:12px 0 0" }, "填一次就好：能力落差分析、履歷修改都會帶入這些資料，在那些頁面改也會同步回來。"),
+    h("p", { class: "faint", style: "margin:12px 0 0" }, "填一次就好：能力落差分析、履歷健檢都會帶入這些資料，在那些頁面改也會同步回來。"),
     pf.about,
-    field("GitHub 帳號", "記住後，能力落差分析和履歷修改會直接列出你的公開 repo", h("div", { class: "row", style: "flex-wrap:nowrap" }, gh,
+    field("GitHub 帳號", "記住後，能力落差分析和履歷健檢會直接列出你的公開 repo", h("div", { class: "row", style: "flex-wrap:nowrap" }, gh,
       h("button", { class: "btn out", type: "button", onclick: check }, "檢查"))),
     ghNote,
     pf.wish,

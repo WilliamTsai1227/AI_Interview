@@ -149,16 +149,17 @@ Redis 不可用時 fail-open，改用程序內記憶體計數。
 | | GET | `/resumes/{id}/pages/{n}` | PDF 第 n 頁的圖片 | 設定・履歷、求職準備 |
 | | PATCH | `/resumes/{id}` | 設為主要履歷、改名 | 設定・履歷 |
 | | DELETE | `/resumes/{id}` | 刪除履歷 | 設定・履歷 |
-| Resume revisions | POST | `/resume-revisions` | 開始履歷修改（非同步產生問題卡片） | 履歷修改 |
-| | GET | `/resume-revisions` | 歷次修改 | 履歷修改 |
-| | GET | `/resume-revisions/github-repos?owner=` | 列出 GitHub 帳號的公開 repo（勾選要讀哪些） | 履歷修改 |
-| | GET | `/resume-revisions/{id}` | 狀態、卡片、回答、新版履歷 | 履歷修改 |
-| | PUT | `/resume-revisions/{id}/answers` | 存目前的回答（整份取代） | 履歷修改 |
-| | POST | `/resume-revisions/{id}/generate` | 答完 → 產生新版履歷；失敗時重試 | 履歷修改 |
-| | PUT | `/resume-revisions/{id}/decisions` | 逐條接受／還原／編輯 | 履歷修改 |
-| | POST | `/resume-revisions/{id}/review` | 重新做初篩檢查 | 履歷修改 |
-| | GET | `/resume-revisions/{id}/docx` | 下載 Word（套用目前的決定） | 履歷修改 |
-| | POST | `/resume-revisions/{id}/save` | 存成新的一份履歷 | 履歷修改 |
+| Resume revisions | POST | `/resume-revisions` | 開始履歷健檢（非同步：初篩原履歷 → 產生問題卡片） | 履歷健檢 |
+| | GET | `/resume-revisions` | 歷次修改 | 履歷健檢 |
+| | GET | `/resume-revisions/github-repos?owner=` | 列出 GitHub 帳號的公開 repo（勾選要讀哪些） | 履歷健檢 |
+| | GET | `/resume-revisions/{id}` | 狀態、卡片、回答、新版履歷 | 履歷健檢 |
+| | PUT | `/resume-revisions/{id}/answers` | 存目前的回答（整份取代） | 履歷健檢 |
+| | POST | `/resume-revisions/{id}/advise` | 答完 → 產生修改建議清單；失敗時重試 | 履歷健檢 |
+| | POST | `/resume-revisions/{id}/generate` | （選用）看完建議 → 改寫成新版履歷；失敗時重試 | 履歷健檢 |
+| | PUT | `/resume-revisions/{id}/decisions` | 逐條接受／還原／編輯 | 履歷健檢 |
+| | POST | `/resume-revisions/{id}/review` | 重新做初篩檢查 | 履歷健檢 |
+| | GET | `/resume-revisions/{id}/docx` | 下載 Word（套用目前的決定） | 履歷健檢 |
+| | POST | `/resume-revisions/{id}/save` | 存成新的一份履歷 | 履歷健檢 |
 | Targets | GET | `/targets` | 目標職缺列表（含題數、題組狀態、最近練習） | 目標職缺、側欄、題庫生成、面試建議、新面試・職缺選單 |
 | | POST | `/targets` | 加入目標職缺（貼上 JD 或從職缺庫）＋自動出題＋面試建議 | 貼上新職缺、職缺詳情 |
 | | GET | `/targets/{id}` | 目標職缺詳情＋準備進度 | 目標職缺詳情 |
@@ -416,9 +417,9 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 
 回 `204`。已被面試場次引用的履歷仍可刪除（場次保存的是快照），但原檔會從物件儲存刪除。
 
-### 5.2 履歷修改（[resume-revision.md](features/resume-revision.md)）
+### 5.2 履歷健檢（[resume-revision.md](features/resume-revision.md)）
 
-狀態：`carding`（產生問題卡片）→ `answering` → `generating`（產生新版履歷）→ `ready`；任一步失敗為 `failed`。
+狀態：`carding`（初篩原履歷、產生問題卡片）→ `answering` → `advising`（產生修改建議）→ `advised` →（選用）`generating`（改寫新版履歷）→ `ready`；任一步失敗為 `failed`。
 
 #### `POST /resume-revisions` → `202`
 
@@ -452,7 +453,10 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 "keywords": [{"keyword", "present"}], "issues": [{"perspective": "hr|manager|check", "severity": "high|medium|low", "title", "detail", "line_id"}] }`。
 新版產生後自動排一次。
 
-另外有 `stage`（`portfolio`／`cards`／`null`）與 `portfolio`：`[{ "url", "status": "ok|failed|skipped", "error", "name", "files_read", "purpose" }]`（只回摘要，完整審閱不回）。
+原履歷的初篩：`screening`：`{ "verdict", "verdict_reason", "first_impression", "score", "strengths": [], "keywords": [{"keyword", "present"}], "issues": [{"perspective": "hr|manager|check", "severity", "title", "detail", "quote"}] }`（`quote` 一定出自原履歷，否則是空字串；初篩失敗時是 `{}`）。
+修改建議：`advice`：`{ "summary", "items": [{"perspective": "hr|manager", "severity", "title", "quote", "why", "how", "example", "card"}] }`（`card` 是依據的卡片序號，沒有是 -1）。
+
+另外有 `stage`（`portfolio`／`screening`／`cards`／`null`）與 `portfolio`：`[{ "url", "status": "ok|failed|skipped", "error", "name", "files_read", "purpose" }]`（只回摘要，完整審閱不回）。
 
 #### `GET /resume-revisions/github-repos?owner=帳號`
 `owner` 可以是帳號、`@帳號` 或個人頁網址。回 `{ "owner", "repos": [{name, url, description, language, stars, pushed_at}], "max": 5 }`（最近更新的 12 個、不含 fork）。
@@ -461,8 +465,11 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 #### `PUT /resume-revisions/{id}/answers`
 `{ "answers": { "卡片序號": {"choice", "text", "skipped"} } }`，只在 `answering` 可以改（否則 `409`）。不在選項裡的 `choice` 會被清成 `null`。
 
+#### `POST /resume-revisions/{id}/advise` → `202`
+`answering` 或 `failed` 時可以呼叫：產生修改建議（`advising` → `advised`）；卡片沒產生成功的 `failed` 會重產卡片。已經在 `advising`／`advised` 時直接回目前狀態。需要 token 額度；限流 `revision_advice`（每小時 20 次）。
+
 #### `POST /resume-revisions/{id}/generate` → `202`
-`answering` 或 `failed` 時可以呼叫；卡片沒產生成功的 `failed` 會重產卡片。需要 token 額度。
+`advised` 或 `failed` 時可以呼叫：改寫成新版履歷（會參考修改建議）；卡片沒產生成功的 `failed` 會重產卡片。為了相容舊版前端，`answering` 也能直接改寫。需要 token 額度。
 
 #### `PUT /resume-revisions/{id}/decisions`
 `{ "decisions": { "line_id": {"accept": true, "text": "改過的文字"} } }`，整份取代；只存還原或改過的。

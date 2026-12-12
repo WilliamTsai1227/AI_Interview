@@ -1,6 +1,7 @@
-// 履歷修改（spec/features/resume-revision.md）：像語言學習 App 開始前的卡片，一關一關問。
-// #revise：首頁（開始、歷次修改）→ 設定卡片（目的、履歷、確認、職缺、輸出偏好）→ 建立後到 #revise/{id}
-// #revise/{id}：Ava 產生挖掘卡片 → 逐張回答（每答一張就存）→ 產生新版履歷 → 逐條接受／還原／編輯 → Word、複製、存成新履歷
+// 履歷健檢（程式裡叫 revise／revisions，spec/features/resume-revision.md）：先用 HR 和用人主管的角度初篩，再一關一關問、給修改建議。
+// #revise：首頁（開始、歷次健檢）→ 設定卡片（目的、履歷、確認、職缺、GitHub、語言）→ 建立後到 #revise/{id}
+// #revise/{id}：初篩原履歷 → 針對問題的卡片（每答一張就存）→ 修改建議清單
+//   →（選用）幫我改寫成新版履歷 → 逐條接受／還原／編輯 → 再初篩一次 → Word、複製、存成新履歷
 import { get, getBlob, post, put } from "../api.js";
 import { openJd } from "../components/jd.js";
 import { ghParse, ghUrl, listRepos, repoSub } from "../components/profile.js";
@@ -17,7 +18,8 @@ const GOALS = [
   ["first", "第一份工作", "沒什麼工作經歷，想突顯專案和學習"],
 ];
 const GOAL_NAME = Object.fromEntries(GOALS.map(([k, n]) => [k, n]));
-const STATUS = { carding: "Ava 正在準備問題", answering: "回答中", generating: "產生中", ready: "已完成", failed: "沒有成功" };
+const STATUS = { carding: "Ava 正在初篩", answering: "回答中", advising: "整理建議中", advised: "已有修改建議", generating: "改寫中",
+  ready: "已改寫新版", failed: "沒有成功" };
 const MAX_JOBS = 3;
 const POLL_MS = 2000;
 const TAG = { new: "新增", edit: "改寫", remove: "刪除" };
@@ -29,7 +31,7 @@ const answered = (a) => !!a && (a.skipped || !!a.choice || !!(a.text || "").trim
 const PLACEHOLDER = /\[[^[\]\n]{1,40}\]/g;
 
 export async function render(view, id, ctx) {
-  setHead("pencil", "履歷修改");
+  setHead("pencil", "履歷健檢");
   const wrap = h("div", { class: "wrap rv-wrap" }, h("div", { class: "center-load" }, dots()));
   view.append(wrap);
   let poll = 0;
@@ -76,12 +78,12 @@ async function home(wrap, ctx) {
   const doing = items.find((x) => x.status === "answering" || x.status === "carding");
   replace(wrap,
     h("div", { class: "rv-hero" },
-      h("h1", null, "把你做過的事，寫進履歷"),
-      h("p", { class: "muted" }, "Ava 會比對你的履歷和想投的職缺，一題一題問出你做過、但履歷沒寫好的事，最後產生新版履歷。大多點一下就能回答，約 3–5 分鐘。"),
+      h("h1", null, "你的履歷，HR 看了會怎麼想？"),
+      h("p", { class: "muted" }, "Ava 先用 HR 和用人主管的角度初篩你的履歷，告訴你會不會在第一關被刷、問題在哪；再問你幾個問題補上履歷沒寫的事，最後給你一條一條的修改建議。大多點一下就能回答，約 3–5 分鐘。"),
       h("div", { class: "row", style: "justify-content:center;margin-top:22px" },
-        h("button", { class: "btn pri xl", type: "button", onclick: () => setup(wrap, ctx) }, "開始修改", icon("right")),
+        h("button", { class: "btn pri xl", type: "button", onclick: () => setup(wrap, ctx) }, "開始健檢", icon("right")),
         doing ? h("a", { class: "btn out xl", href: `#revise/${doing.id}` }, "繼續上次") : null)),
-    items.length ? h("section", { class: "rv-hist" }, h("h2", null, "歷次修改"),
+    items.length ? h("section", { class: "rv-hist" }, h("h2", null, "歷次健檢"),
       h("div", { class: "rv-list" }, items.map((x) => h("a", { class: "rv-item", href: `#revise/${x.id}` },
         h("span", { class: "bd" },
           h("b", null, x.companies.length ? x.companies.join("、") : GOAL_NAME[x.goal] || "整體更新"),
@@ -120,7 +122,7 @@ async function setup(wrap, ctx) {
         body: h("div", { class: "rv-opts" }, GOALS.map(([k, n, sub]) => option(n, sub, f.goal === k, () => { f.goal = k; setTimeout(() => go(1), 180); draw(); }))) }));
     } else if (step === 1) {
       const list = S.resumes || [];
-      replace(wrap, card({ ...base, question: "要修改哪一份履歷？",
+      replace(wrap, card({ ...base, question: "要檢查哪一份履歷？",
         body: list.length ? h("div", { class: "rv-opts" }, list.map((r) => {
           const ok = r.parse_status === "parsed";
           const b = option(`${r.filename}${r.is_primary ? "（主要）" : ""}`, ok ? null : r.parse_status === "failed" ? "解析失敗，不能使用" : "Ava 還在解析",
@@ -193,11 +195,12 @@ async function setup(wrap, ctx) {
           location.hash = `#revise/${r.id}`;
         } catch (e) { busy = false; errorToast(e); draw(); }
       };
-      replace(wrap, card({ ...base, question: "新版履歷要怎麼呈現？",
+      replace(wrap, card({ ...base, question: "用哪個市場標準檢查？",
+        context: "中文用台灣（104、新創）的標準，英文用外商的標準；篇幅也會一起檢查。之後選擇改寫時，新版也照這個設定。",
         body: h("div", { class: "rv-prefs" },
           h("div", { class: "rv-pref" }, h("span", null, "語言"), seg([["zh", "中文"], ["en", "English"]], f.language, (v) => { f.language = v; draw(); }, "語言")),
           h("div", { class: "rv-pref" }, h("span", null, "篇幅"), seg([["one", "一頁"], ["two", "兩頁"]], f.length, (v) => { f.length = v; draw(); }, "篇幅"))),
-        foot: [h("span"), next(true, busy ? "建立中⋯" : "開始問我問題", start)] }));
+        foot: [h("span"), next(true, busy ? "建立中⋯" : "開始初篩", start)] }));
     }
   }
 
@@ -231,8 +234,8 @@ async function setup(wrap, ctx) {
       b.disabled = !on && full;
       return b;
     };
-    replace(wrap, card({ ...base, question: "有沒有 GitHub 作品要加進履歷？",
-      context: "Ava 會實際讀程式碼（README、架構、主要原始碼），把你做的事寫成專案經歷。只讀公開 repo，每個約 1–3 分鐘。",
+    replace(wrap, card({ ...base, question: "有沒有 GitHub 作品要讓 Ava 一起看？",
+      context: "Ava 會實際讀程式碼（README、架構、主要原始碼），建議你怎麼把它寫成專案經歷。只讀公開 repo，每個約 1–3 分鐘。",
       body: [
         h("div", { class: "rv-opts two" },
           option("有，幫我讀", null, g.want === "yes", () => {
@@ -262,10 +265,11 @@ async function setup(wrap, ctx) {
 async function revision(wrap, id, ctx, later) {
   let r;
   try { r = await get(`/resume-revisions/${id}`); } catch (e) {
-    if (ctx.isCurrent()) replace(wrap, h("h1", null, "找不到這次修改"), h("p", { class: "muted" }, e.message), h("a", { class: "btn out", href: "#revise" }, "回到履歷修改"));
+    if (ctx.isCurrent()) replace(wrap, h("h1", null, "找不到這次健檢"), h("p", { class: "muted" }, e.message), h("a", { class: "btn out", href: "#revise" }, "回到履歷健檢"));
     return;
   }
   let idx = null;        // 目前在第幾張卡；null＝接著第一張還沒答的
+  let seenScreen = false;  // 初篩結果看過了（還沒回答任何一張時，先顯示初篩，再開始問）
 
   const refresh = () => later(async () => {
     if (!ctx.isCurrent()) return;
@@ -279,28 +283,58 @@ async function revision(wrap, id, ctx, later) {
     // 等待中每 2 秒查一次狀態：狀態沒變就不重畫，否則卡片的進場動畫會一直重播、畫面一直跳
     const key = `${r.status}:${r.stage || ""}`;
     if (key === waiting) return refresh();
-    waiting = r.status === "carding" || r.status === "generating" ? key : null;
+    waiting = ["carding", "advising", "generating"].includes(r.status) ? key : null;
     if (r.status === "carding" && r.stage === "portfolio") {
       const names = (r.setup.portfolio_links || []).map((u) => u.split("/").pop());
-      replace(wrap, loadingCard("Ava 正在讀你的 GitHub", `正在讀 ${names.join("、")} 的程式碼，每個約 1–3 分鐘；讀完會接著準備問題。可以先離開，回來會接著進行。`));
+      replace(wrap, loadingCard("Ava 正在讀你的 GitHub", `正在讀 ${names.join("、")} 的程式碼，每個約 1–3 分鐘；讀完會接著初篩你的履歷。可以先離開，回來會接著進行。`));
       return refresh();
     }
-    if (r.status === "carding") { replace(wrap, loadingCard("Ava 正在準備問題", r.jobs.length ? `正在比對你的履歷和 ${r.jobs.map((j) => j.company_name).join("、")} 的職缺要求⋯` : "正在看你的履歷哪裡可以寫得更好⋯")); return refresh(); }
-    if (r.status === "generating") { replace(wrap, loadingCard("Ava 正在寫新版履歷", "依你的回答補進履歷、改寫成果，約 30–60 秒。")); return refresh(); }
+    // 初篩好了、卡片還在準備：先讓使用者看初篩結果，下面顯示「正在準備問題」
+    if (r.status === "carding" && r.screening?.verdict) { drawScreening(true); return refresh(); }
+    if (r.status === "carding") {
+      replace(wrap, loadingCard("Ava 正在用 HR 和用人主管的角度看你的履歷", r.jobs.length
+        ? `就像投遞 ${r.jobs.map((j) => j.company_name).join("、")} 之後的第一關初篩，約 30 秒。` : "就像投遞之後的第一關初篩，約 30 秒。"));
+      return refresh();
+    }
+    if (r.status === "advising") { replace(wrap, loadingCard("Ava 正在整理修改建議", "依初篩找到的問題和你的回答，一條一條告訴你怎麼改，約 30 秒。")); return refresh(); }
+    if (r.status === "generating") { replace(wrap, loadingCard("Ava 正在改寫新版履歷", "照修改建議和你的回答改寫，約 30–60 秒。")); return refresh(); }
     if (r.status === "failed") {
+      const what = !r.cards ? "問題沒有準備成功" : !r.advice ? "修改建議沒有產生成功" : "新版履歷沒有產生成功";
       replace(wrap, h("div", { class: "rv" }, h("div", { class: "rv-card rv-wait" },
-        h("h2", { class: "rv-q" }, r.cards ? "新版履歷沒有產生成功" : "問題沒有準備成功"),
+        h("h2", { class: "rv-q" }, what),
         h("p", { class: "faint" }, r.error || "請再試一次。你的回答都還在。"),
         h("div", { class: "row", style: "justify-content:center;margin-top:16px" },
-          h("button", { class: "btn pri", type: "button", onclick: () => regen() }, icon("redo"), "再試一次")))));
+          h("button", { class: "btn pri", type: "button", onclick: () => (r.cards && !r.advice ? advise() : regen()) }, icon("redo"), "再試一次")))));
       return;
     }
-    if (r.status === "answering") return drawCard();
+    if (r.status === "answering") {
+      const started = Object.keys(r.answers || {}).length > 0;
+      if (r.screening?.verdict && !started && !seenScreen) return drawScreening(false);
+      return drawCard();
+    }
+    if (r.status === "advised") return adviceView(wrap, r, regen);
     return result(wrap, r, ctx, (x) => { r = x; }, later);
   }
 
   async function regen() {
     try { r = await post(`/resume-revisions/${id}/generate`); draw(); } catch (e) { errorToast(e); }
+  }
+  async function advise() {
+    try { r = await post(`/resume-revisions/${id}/advise`); draw(); } catch (e) { errorToast(e); }
+  }
+
+  // ---------- 階段 A：初篩原履歷 ----------
+  function drawScreening(preparing) {
+    const n = (r.cards || []).length;
+    replace(wrap, h("div", { class: "rv-res" },
+      h("div", { class: "rv-res-h" }, h("h1", null, "初篩結果"),
+        h("p", { class: "muted" }, "Ava 用 HR 和用人主管的角度，看了你現在這份履歷。")),
+      screeningPanel(r.screening, r.jobs.length),
+      h("div", { class: "rv-next" },
+        h("div", null, h("b", null, "接下來"),
+          h("p", { class: "faint" }, "有些問題只有你知道答案（例如成果的數字、你負責的部分）。回答幾個問題，Ava 就能給你具體的修改建議。")),
+        preparing ? h("span", { class: "faint" }, dots(), " Ava 正在準備問題⋯")
+          : h("button", { class: "btn pri", type: "button", onclick: () => { seenScreen = true; idx = 0; drawCard(); } }, `回答 ${n} 個問題`, icon("right")))));
   }
 
   // ---------- 階段 B：挖掘卡片 ----------
@@ -365,13 +399,69 @@ async function revision(wrap, id, ctx, later) {
     replace(wrap, card({ step: cards.length, total: cards.length, phase: "完成", question: "都問完了！",
       back: () => { idx = cards.length - 1; drawCard(); },
       body: [
-        h("p", { class: "muted" }, `你回答了 ${said} 題${skipped ? `、跳過 ${skipped} 題` : ""}。Ava 會把你的回答補進履歷、改寫成果、拿掉你選了刪掉的內容；沒給的數字會留成 [待補] 讓你填，不會自己編。寫好之後會再用 HR 和用人主管的角度做一次初篩檢查。`),
-        r.jobs.length ? h("p", { class: "faint" }, `依職缺修改：${r.jobs.map(jobName).join("、")}`) : h("p", { class: "faint" }, "沒有選職缺：做整體改善。"),
+        h("p", { class: "muted" }, `你回答了 ${said} 題${skipped ? `、跳過 ${skipped} 題` : ""}。Ava 會依初篩找到的問題和你的回答，一條一條告訴你哪裡要改、為什麼、怎麼改，並附上範例寫法；沒給的數字會留成 [待補]，不會自己編。`),
+        r.jobs.length ? h("p", { class: "faint" }, `依職缺檢查：${r.jobs.map(jobName).join("、")}`) : h("p", { class: "faint" }, "沒有選職缺：做整體檢查。"),
       ],
-      foot: [h("span"), h("button", { class: "btn pri", type: "button", onclick: () => regen() }, "產生新版履歷", icon("right"))] }));
+      foot: [h("span"), h("button", { class: "btn pri", type: "button", onclick: () => advise() }, "看修改建議", icon("right"))] }));
   }
 
   draw();
+}
+
+// ---------- 初篩結果（原履歷） ----------
+function issueRow(x, extra) {
+  return h("li", null, h("div", { class: "rv-issue" },
+    h("span", { class: `rv-sev ${x.severity}`, "aria-hidden": "true" }),
+    h("span", { class: "bd" }, h("b", null, x.title), h("small", null, x.detail || x.why || ""), extra || null),
+    h("span", { class: "rv-who" }, WHO[x.perspective] || "")));
+}
+
+function screeningPanel(s, hasJobs) {
+  return h("section", { class: "rv-review" },
+    h("div", { class: "rv-verdict", style: "margin-top:0" },
+      h("span", { class: `rv-badge ${s.verdict}` }, VERDICT[s.verdict] || s.verdict),
+      h("span", null, s.verdict_reason)),
+    h("div", { class: "rv-scores" }, h("div", null, h("small", null, "初篩分數"), h("b", { class: "num" }, String(s.score)))),
+    h("p", { class: "rv-impr" }, h("b", null, "HR 前 6 秒的印象："), s.first_impression),
+    s.strengths?.length ? h("p", { class: "rv-impr" }, h("b", null, "最有說服力："), s.strengths.join("；")) : null,
+    s.keywords?.length ? h("div", { class: "rv-kw" }, h("b", null, `職缺關鍵字 ${s.keywords.filter((k) => k.present).length}/${s.keywords.length}`),
+      h("div", { class: "row" }, s.keywords.map((k) => h("span", { class: `rv-chip${k.present ? " on" : ""}`, title: k.present ? "履歷裡有寫" : "履歷裡沒寫到" },
+        k.present ? icon("check", 12) : null, k.keyword)))) : hasJobs ? null : h("p", { class: "faint" }, "沒有選職缺，所以沒有檢查職缺關鍵字。"),
+    s.issues?.length ? h("div", null, h("b", { class: "rv-sub-h" }, "會影響初篩的地方"),
+      h("ul", { class: "rv-issues" }, s.issues.map((x) => issueRow(x, x.quote ? h("q", { class: "rv-iq" }, x.quote) : null))))
+      : h("p", { class: "faint" }, "沒有發現會影響初篩的問題。"));
+}
+
+// ---------- 修改建議（不直接改寫；想要的話最後可以「幫我改寫」） ----------
+function adviceView(wrap, r, rewrite) {
+  const a = r.advice || { summary: "", items: [] };
+  const s = r.screening;
+  const item = (x) => h("li", { class: "rv-adv" },
+    h("div", { class: "rv-adv-h" }, h("span", { class: `rv-sev ${x.severity}`, "aria-hidden": "true" }), h("b", null, x.title),
+      h("span", { class: "rv-who" }, WHO[x.perspective] || "")),
+    x.quote ? h("blockquote", { class: "rv-quote" }, x.quote) : null,
+    x.why ? h("p", null, h("span", { class: "k" }, "為什麼"), x.why) : null,
+    x.how ? h("p", null, h("span", { class: "k" }, "怎麼改"), x.how) : null,
+    x.example ? h("div", { class: "rv-adv-ex" }, h("span", { class: "k" }, "可以這樣寫"), h("p", null, x.example),
+      h("button", { class: "linkb", type: "button", onclick: () => copyText(x.example, "已複製範例") }, icon("copy", 14), "複製")) : null,
+    x.card >= 0 ? h("p", { class: "faint rv-adv-src" }, `來自你在第 ${x.card + 1} 題的回答`) : null);
+  replace(wrap, h("div", { class: "rv-res" },
+    h("div", { class: "rv-res-h" }, h("h1", null, "修改建議"),
+      a.summary ? h("p", { class: "muted" }, a.summary) : null,
+      s?.verdict ? h("div", { class: "rv-legend" },
+        h("span", { class: `rv-badge ${s.verdict}` }, VERDICT[s.verdict] || s.verdict), h("span", { class: "faint" }, `初篩分數 ${s.score}`),
+        r.jobs.length ? h("span", { class: "faint" }, `依職缺：${r.jobs.map((j) => j.company_name).join("、")}`) : h("span", { class: "faint" }, "整體檢查")) : null),
+    a.items.length ? h("ol", { class: "rv-advs" }, a.items.map(item)) : h("p", { class: "faint" }, "沒有需要修改的地方。"),
+    s?.verdict ? h("details", { class: "rv-more" }, h("summary", null, "看完整的初篩結果"), screeningPanel(s, r.jobs.length)) : null,
+    r.portfolio.length ? h("section", { class: "rv-tips" }, h("h2", null, "Ava 讀了你的 GitHub"),
+      h("ul", { class: "rv-gh-read" }, r.portfolio.map((e) => h("li", null,
+        h("a", { href: e.url, target: "_blank", rel: "noopener" }, e.name || e.url.replace("https://github.com/", "")),
+        h("span", { class: "faint" }, e.status === "ok" ? `　讀了 ${e.files_read} 個檔案${e.purpose ? `：${e.purpose}` : ""}` : `　沒有讀到：${e.error || "不支援的網址"}`))))) : null,
+    h("section", { class: "rv-next" },
+      h("div", null, h("b", null, "想直接拿到改好的版本？"),
+        h("p", { class: "faint" }, "Ava 會照這些建議改寫成新版履歷，每一條改動都標出來，可以接受、還原或自己改，改完會再初篩一次。會用掉一些點數，約 30–60 秒。")),
+      h("button", { class: "btn out", type: "button", onclick: rewrite }, icon("pencil", 15), "幫我改寫成新版履歷")),
+    h("div", { class: "row", style: "justify-content:center;margin-top:32px" }, h("a", { class: "linkb", href: "#revise" }, icon("left", 14), "回到履歷健檢"))));
 }
 
 // ---------- 階段 C：新版履歷 ----------
@@ -597,7 +687,9 @@ function result(wrap, r, ctx, setR, later) {
       h("ul", { class: "rv-gh-read" }, r.portfolio.map((e) => h("li", null,
         h("a", { href: e.url, target: "_blank", rel: "noopener" }, e.name || e.url.replace("https://github.com/", "")),
         h("span", { class: "faint" }, e.status === "ok" ? `　讀了 ${e.files_read} 個檔案${e.purpose ? `：${e.purpose}` : ""}` : `　沒有讀到：${e.error || "不支援的網址"}`))))) : null,
-    h("div", { class: "row", style: "justify-content:center;margin-top:32px" }, h("a", { class: "linkb", href: "#revise" }, icon("left", 14), "回到履歷修改")));
+    r.advice?.items?.length ? h("details", { class: "rv-more" }, h("summary", null, `改寫前的修改建議（${r.advice.items.length} 條）`),
+      h("ul", { class: "rv-issues", style: "margin-top:12px" }, r.advice.items.map((x) => issueRow({ ...x, detail: x.how })))) : null,
+    h("div", { class: "row", style: "justify-content:center;margin-top:32px" }, h("a", { class: "linkb", href: "#revise" }, icon("left", 14), "回到履歷健檢")));
   drawHead();
   drawReview();
   drawDoc();

@@ -1,4 +1,6 @@
-"""履歷修改：設定 → Ava 產生挖掘卡片 → 使用者逐張回答 → 產生新版履歷（逐條標出改動）→ 逐條接受／還原／編輯 → Word、存成新履歷。
+"""履歷健檢（程式裡叫 revisions）：
+設定 →（讀 GitHub）→ 用 HR／用人主管的角度初篩原履歷 → 針對初篩問題產生挖掘卡片 → 使用者逐張回答 → 修改建議清單
+→（選用）改寫成新版履歷（逐條標出改動）→ 逐條接受／還原／編輯 → 再初篩一次 → Word、存成新履歷。
 
 選了職缺才依職缺修；沒選就做整體改善（見 spec/features/resume-revision.md）。
 """
@@ -132,6 +134,7 @@ async def _out(conn: db.Connection, r) -> dict:
         "id": str(r["id"]), "status": r["status"], "stage": r["stage"], "setup": r["setup"], "error": r["error"], "portfolio": portfolio,
         "resume": {"id": str(resume["id"]), "filename": resume["filename"]} if resume else None,
         "jobs": [{"company_name": j["company_name"], "title": j["title"]} for j in jobs],
+        "screening": r["screening"], "advice": r["advice"],
         "cards": r["cards"], "answers": r["answers"], "result": r["result"], "decisions": r["decisions"],
         "placeholders": _placeholders(final) if final else 0,
         "review": r["review"], "review_status": r["review_status"],
@@ -144,7 +147,7 @@ async def _out(conn: db.Connection, r) -> dict:
 async def _owned(conn: db.Connection, user_id: UUID, rid: UUID, lock: bool = False) -> db.Record:
     r = await conn.fetchrow(f"SELECT * FROM resume_revisions WHERE id = $1 AND user_id = $2{' FOR UPDATE' if lock else ''}", rid, user_id)
     if not r:
-        raise not_found("找不到這次履歷修改")
+        raise not_found("找不到這次履歷健檢")
     return r
 
 
@@ -189,18 +192,40 @@ async def put_answers(user_id: UUID, rid: UUID, answers: dict[str, dict]) -> dic
         return await _out(conn, r)
 
 
-async def generate(user_id: UUID, rid: UUID) -> dict:
-    """答完卡片 → 產生新版履歷。失敗的可以再按一次：卡片沒產生成功就重產卡片，否則重產履歷。"""
+async def _recard(conn: db.Connection, r) -> None:
+    await conn.execute("UPDATE resume_revisions SET status = 'carding', error = NULL WHERE id = $1", r["id"])
+    await enqueue(conn, "build_revision_cards", {"revision_id": str(r["id"])}, queue=_cards_job_queue(r["setup"]),
+                  dedupe_key=f"revision_cards:{r['id']}")
+
+
+async def advise(user_id: UUID, rid: UUID) -> dict:
+    """答完卡片 → 修改建議清單（不直接改寫）。失敗的可以再按一次。"""
     async with tx() as conn:
         r = await _owned(conn, user_id, rid, lock=True)
-        if r["status"] in ("carding", "generating"):
+        if r["status"] in ("carding", "advising", "advised", "generating"):
             return await _out(conn, r)
         if r["status"] == "ready":
-            raise AppError(409, "STATE_CONFLICT", "這次修改已經完成了")
+            raise AppError(409, "STATE_CONFLICT", "這次健檢已經完成了")
         if r["status"] == "failed" and not r["cards"]:
-            await conn.execute("UPDATE resume_revisions SET status = 'carding', error = NULL WHERE id = $1", rid)
-            await enqueue(conn, "build_revision_cards", {"revision_id": str(rid)}, queue=_cards_job_queue(r["setup"]),
-                          dedupe_key=f"revision_cards:{rid}")
+            await _recard(conn, r)
+        else:
+            await redis.rate_limit("revision_advice", str(user_id))
+            await conn.execute("UPDATE resume_revisions SET status = 'advising', error = NULL WHERE id = $1", rid)
+            await enqueue(conn, "build_revision_advice", {"revision_id": str(rid)}, queue="interactive", dedupe_key=f"revision_advice:{rid}")
+        return await _out(conn, await conn.fetchrow("SELECT * FROM resume_revisions WHERE id = $1", rid))
+
+
+async def generate(user_id: UUID, rid: UUID) -> dict:
+    """看完建議、選擇「幫我改寫」→ 產生新版履歷。失敗的可以再按一次：卡片沒產生成功就重產卡片，否則重產履歷。
+    舊版前端答完卡片會直接呼叫這裡（answering → generating），照樣可以用。"""
+    async with tx() as conn:
+        r = await _owned(conn, user_id, rid, lock=True)
+        if r["status"] in ("carding", "advising", "generating"):
+            return await _out(conn, r)
+        if r["status"] == "ready":
+            raise AppError(409, "STATE_CONFLICT", "新版履歷已經產生了")
+        if r["status"] == "failed" and not r["cards"]:
+            await _recard(conn, r)
         else:
             await conn.execute("UPDATE resume_revisions SET status = 'generating', error = NULL WHERE id = $1", rid)
             await enqueue(conn, "build_revision", {"revision_id": str(rid)}, queue="interactive", dedupe_key=f"revision:{rid}")
@@ -373,10 +398,19 @@ async def handle_cards(payload: dict) -> None:
         portfolio = await career.read_portfolio(links, r["user_id"])
         async with db.connection() as conn:
             await conn.execute("UPDATE resume_revisions SET portfolio = $2 WHERE id = $1", rid, portfolio)
-    async with db.connection() as conn:
-        await conn.execute("UPDATE resume_revisions SET stage = 'cards' WHERE id = $1", rid)
+    screening = r["screening"]
+    if screening is None:                    # 先初篩原履歷，卡片再針對初篩的問題問；重試時不重做
+        async with db.connection() as conn:
+            await conn.execute("UPDATE resume_revisions SET stage = 'screening' WHERE id = $1", rid)
+        screening = await _screen(r, parsed, raw, jobs)
+        async with db.connection() as conn:
+            await conn.execute("UPDATE resume_revisions SET screening = $2, stage = 'cards' WHERE id = $1", rid, screening)
+    else:
+        async with db.connection() as conn:
+            await conn.execute("UPDATE resume_revisions SET stage = 'cards' WHERE id = $1", rid)
     try:
-        out = await rv.build_cards(setup=r["setup"], parsed=parsed, raw=raw, jobs=jobs, portfolio=portfolio, user_id=r["user_id"])
+        out = await rv.build_cards(setup=r["setup"], parsed=parsed, raw=raw, jobs=jobs, portfolio=portfolio,
+                                   screening=screening or None, user_id=r["user_id"])
     except Exception as e:
         return await _fail(rid, e)
     found = []
@@ -402,6 +436,69 @@ async def handle_cards(payload: dict) -> None:
     async with db.connection() as conn:
         await conn.execute("UPDATE resume_revisions SET status = 'answering', stage = NULL, cards = $2 WHERE id = $1 AND status = 'carding'",
                            rid, cards)
+
+
+def original_doc(parsed: dict | None, raw: str | None) -> dict:
+    """原履歷 → 跟新版同樣的結構，給規則檢查用（經歷有沒有日期看解析結果，其他看原文）。"""
+    p = parsed or {}
+    exp = [{"title": "｜".join(x for x in (e.get("title"), e.get("org")) if x), "meta": " – ".join(x for x in (e.get("start"), e.get("end")) if x),
+            "lines": []} for e in p.get("experiences") or []]
+    lines = [x.strip() for x in (raw or "").splitlines() if x.strip()]
+    return {"name": p.get("name") or "", "headline": "", "contact": "",
+            "sections": [{"title": "工作經歷", "entries": exp}, {"title": "原文", "entries": [{"title": "", "meta": "", "lines": lines}]}]}
+
+
+def _quote_original(raw: str | None, quote: str) -> str:
+    """初篩指出的原文：要真的出現在原履歷裡才留著（模型有時會改寫引用）。"""
+    q = quote.strip()[:120]
+    return q if len(re.sub(r"\s+", "", q)) >= 4 and re.sub(r"\s+", "", q) in re.sub(r"\s+", "", raw or "") else ""
+
+
+async def _screen(r, parsed: dict | None, raw: str | None, jobs: list[dict]) -> dict:
+    """初篩原履歷。失敗不擋後面的流程：回傳 {}（卡片照樣產生，畫面上不顯示初篩）。"""
+    setup = r["setup"]
+    rules = [x for x in rs.rule_checks(original_doc(parsed, raw), language=setup.get("language", "zh"), length=setup.get("length", "one"))
+             if "待補" not in x["title"]]           # 原履歷不會有待補標記，方括號多半是原文本來就有的
+    try:
+        out = await rv.screen(setup=setup, parsed=parsed, raw=raw, jobs=jobs, rules=rules, user_id=r["user_id"])
+    except Exception as e:
+        log.warning("revision_screen_failed", revision_id=str(r["id"]), error=repr(e))
+        return {}
+    issues = [{"perspective": i.perspective if i.perspective in ("hr", "manager") else "hr",
+               "severity": i.severity if i.severity in SEVERITY else "medium", "title": i.title.strip()[:40], "detail": i.detail.strip()[:140],
+               "quote": _quote_original(raw, i.quote)} for i in out.issues[:8] if i.title.strip()]
+    issues += [{"perspective": "check", **x, "quote": ""} for x in rules]
+    issues.sort(key=lambda x: SEVERITY[x["severity"]])
+    return {"verdict": out.verdict if out.verdict in rs.VERDICTS else "borderline", "verdict_reason": out.verdict_reason.strip()[:100],
+            "first_impression": out.first_impression.strip()[:120], "score": max(0, min(100, out.score)),
+            "strengths": [x.strip()[:60] for x in out.strengths[:3] if x.strip()], "issues": issues,
+            # 關鍵字比對原文＋解析出的技能（有些履歷的技能在表格或圖片裡，原文抽不到）
+            "keywords": rs.keywords_present(out.keywords[:15], f"{raw or ''}\n{' '.join((parsed or {}).get('skills') or [])}") if jobs else [],
+            "prompt_version": rv.PV_SCREEN}
+
+
+async def handle_advice(payload: dict) -> None:
+    rid = UUID(payload["revision_id"])
+    async with db.connection() as conn:
+        r = await conn.fetchrow("SELECT * FROM resume_revisions WHERE id = $1 AND status = 'advising'", rid)
+        if not r:
+            return
+        parsed, raw, jobs = await _inputs(conn, r)
+    cards = r["cards"] or []
+    try:
+        out = await rv.advise(setup=r["setup"], parsed=parsed, raw=raw, jobs=jobs, cards=cards, answers=r["answers"],
+                              screening=r["screening"] or None, portfolio=r["portfolio"], user_id=r["user_id"])
+    except Exception as e:
+        return await _fail(rid, e)
+    items = [{"perspective": i.perspective if i.perspective in ("hr", "manager") else "hr",
+              "severity": i.severity if i.severity in SEVERITY else "medium", "title": i.title.strip()[:40],
+              "quote": _quote_original(raw, i.quote), "why": i.why.strip()[:140], "how": i.how.strip()[:160],
+              "example": i.example.strip()[:300], "card": i.card if 0 <= i.card < len(cards) else -1}
+             for i in out.items[:10] if i.title.strip()]
+    items.sort(key=lambda x: SEVERITY[x["severity"]])
+    advice = {"summary": out.summary.strip()[:200], "items": items, "prompt_version": rv.PV_ADVICE}
+    async with db.connection() as conn:
+        await conn.execute("UPDATE resume_revisions SET status = 'advised', advice = $2 WHERE id = $1 AND status = 'advising'", rid, advice)
 
 
 def _clean_result(out: rv.RevisionOut, n_cards: int) -> dict:
@@ -435,7 +532,7 @@ async def handle_build(payload: dict) -> None:
         parsed, raw, jobs = await _inputs(conn, r)
     try:
         out = await rv.build_resume(setup=r["setup"], parsed=parsed, raw=raw, jobs=jobs, cards=r["cards"] or [], answers=r["answers"],
-                                    portfolio=r["portfolio"], user_id=r["user_id"])
+                                    portfolio=r["portfolio"], advice=r["advice"], user_id=r["user_id"])
     except Exception as e:
         return await _fail(rid, e)
     async with tx() as conn:
