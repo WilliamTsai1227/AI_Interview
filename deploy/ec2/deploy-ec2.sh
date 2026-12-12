@@ -59,6 +59,9 @@ fi
   || die "backend／frontend 有還沒 commit 的改動，先 commit 再部署（image 的 tag 是 commit，內容要跟它一致）"
 [[ -f $ENV_FILE ]] || die "找不到 ${ENV_FILE}（正式環境的金鑰），見 $DIR/README.md"
 git check-ignore -q "$ENV_FILE" || die "$ENV_FILE 沒有被 .gitignore 排除，先加進 .gitignore 避免金鑰進 Git"
+# kubectl --from-env-file 不會去掉行尾的「# …」，整串會變成值、Pod 啟動就失敗；只印行號和變數名稱，不印值
+inline=$(grep -nE '^[A-Za-z_][A-Za-z0-9_]*=.*[[:space:]]#' "$ENV_FILE" | cut -d= -f1 || true)
+[[ -z $inline ]] || die "$ENV_FILE 有行尾註解，註解要放在獨立一行：$(tr '\n' ' ' <<<"$inline")"
 git check-ignore -q "$SETTINGS" || die "$SETTINGS 沒有被 .gitignore 排除"
 
 # ---------- 連上 EC2 的 k3s（SSH tunnel） ----------
