@@ -49,8 +49,13 @@ export function renderSide() {
   // 職缺
   const tg = recentFirst(S.targets || []);
   const inJob = JOB_ROUTES.has(S.route) ? S.routeArg : null;
-  const add = h("button", { class: "ib sm", type: "button", "aria-label": "新增職缺", onclick: (e) =>
-    import("./components/jd.js").then(({ addTargetMenuItems, onAddTargetPick }) => openMenu(e.currentTarget, addTargetMenuItems(), (v) => { closeDrawer(); onAddTargetPick(v); })) }, icon("plus"));
+  const add = h("button", { class: "ib sm", type: "button", "aria-label": "新增職缺", onclick: (e) => {
+    const anchor = e.currentTarget;
+    import("./components/jd.js").then(({ addTargetMenuItems, guestAddTarget, onAddTargetPick }) => {
+      if (guestAddTarget()) { closeDrawer(); return; }
+      openMenu(anchor, addTargetMenuItems(), (v) => { closeDrawer(); onAddTargetPick(v); });
+    });
+  } }, icon("plus"));
   list.append(h("div", { class: "side-h side-grp" }, h("a", { href: "#targets", onclick: closeDrawer }, "職缺"), add));
   if (!tg.length) list.append(h("button", { class: "nav-i nav-empty", type: "button", onclick: () => { closeDrawer(); import("./components/jd.js").then((m) => m.openJd()); } },
     icon("plus"), h("span", { class: "t" }, "貼上第一個職缺")));
