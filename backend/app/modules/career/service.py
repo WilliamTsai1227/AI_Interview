@@ -24,13 +24,13 @@ LAST_READ_SEC = 30 * 86400   # GitHub 限流時改用最近一次讀到的結果
 READ_LINK_SEC = 200          # 每個連結（下載＋審閱）最多等多久，超過就略過，不拖垮整份分析
 PRIORITY_RANK = {"high": 0, "medium": 1, "low": 2}
 PROFILE_FIELDS = ("self_intro", "experience_note", "portfolio_links", "resume_id", "salary_min", "salary_period",
-                  "industries", "roles", "duties_pref", "work_hours", "locations", "work_modes")
+                  "industries", "roles", "duties_pref", "work_hours", "locations", "work_modes", "github_username")
 
 
 def _profile_out(r) -> dict:
     if not r:
         return {"self_intro": "", "experience_note": "", "portfolio_links": [], "resume_id": None, "salary_min": None, "salary_period": "month", "industries": [],
-                "roles": [], "duties_pref": "", "work_hours": "", "locations": [], "work_modes": [], "updated_at": None}
+                "roles": [], "duties_pref": "", "work_hours": "", "locations": [], "work_modes": [], "github_username": "", "updated_at": None}
     d = {k: r[k] for k in PROFILE_FIELDS}
     d["resume_id"] = str(d["resume_id"]) if d["resume_id"] else None
     return {**d, "updated_at": r["updated_at"]}
@@ -49,13 +49,14 @@ async def put_profile(user_id: UUID, data: dict) -> dict:
         r = await conn.fetchrow(
             """
             INSERT INTO career_profiles (user_id, self_intro, experience_note, portfolio_links, resume_id, salary_min, salary_period,
-                                         industries, roles, duties_pref, work_hours, locations, work_modes)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+                                         industries, roles, duties_pref, work_hours, locations, work_modes, github_username)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
             ON CONFLICT (user_id) DO UPDATE SET self_intro = EXCLUDED.self_intro, experience_note = EXCLUDED.experience_note,
                  portfolio_links = EXCLUDED.portfolio_links, resume_id = EXCLUDED.resume_id,
                  salary_min = EXCLUDED.salary_min, salary_period = EXCLUDED.salary_period, industries = EXCLUDED.industries,
                  roles = EXCLUDED.roles, duties_pref = EXCLUDED.duties_pref, work_hours = EXCLUDED.work_hours,
-                 locations = EXCLUDED.locations, work_modes = EXCLUDED.work_modes, updated_at = now()
+                 locations = EXCLUDED.locations, work_modes = EXCLUDED.work_modes,
+                 github_username = EXCLUDED.github_username, updated_at = now()
             RETURNING *
             """, user_id, *(data[k] for k in PROFILE_FIELDS))
     return _profile_out(r)

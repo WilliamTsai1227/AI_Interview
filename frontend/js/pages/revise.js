@@ -3,10 +3,11 @@
 // #revise/{id}：Ava 產生挖掘卡片 → 逐張回答（每答一張就存）→ 產生新版履歷 → 逐條接受／還原／編輯 → Word、複製、存成新履歷
 import { get, getBlob, post, put } from "../api.js";
 import { openJd } from "../components/jd.js";
+import { ghParse, ghUrl, listRepos, repoSub } from "../components/profile.js";
 import { openSettings } from "../components/settings.js";
 import { tourRevise } from "../components/tours.js";
 import { dots, h, icon, replace } from "../dom.js";
-import { fmtDate, fmtDay, loadResumes, loadTargets, S } from "../store.js";
+import { fmtDate, loadResumes, loadTargets, S } from "../store.js";
 import { copyText, errorToast, openMenu, seg, setHead, toast } from "../ui.js";
 
 const GOALS = [
@@ -95,11 +96,12 @@ async function setup(wrap, ctx) {
   replace(wrap, h("div", { class: "center-load" }, dots()));
   const [, , profile] = await Promise.all([loadResumes().catch(() => {}), loadTargets().catch(() => {}), get("/career/profile").catch(() => null)]);
   if (!ctx.isCurrent()) return;
-  // GitHub：先帶入能力落差分析填過的作品集連結（repo 網址直接勾選、帳號拿來列出 repo）
+  // GitHub：先帶入個人資料的 GitHub 帳號（直接列出 repo），以及能力落差分析填過的作品集連結（repo 網址直接勾選）
   const known = (profile?.portfolio_links || []).map(ghParse).filter(Boolean);
+  const savedOwner = profile?.github_username || "";
   const f = { goal: null, resumeId: (S.resumes || []).find((r) => r.is_primary && r.parse_status === "parsed")?.id || null,
     confirm: null, correction: "", picked: new Set(), language: "zh", length: "one",
-    gh: { want: null, owner: known[0]?.owner || "", repos: null, max: 5, loading: false, error: "", paste: "",
+    gh: { want: null, owner: savedOwner || known[0]?.owner || "", repos: null, max: 5, loading: false, error: "", paste: "",
       picked: new Set(known.filter((x) => x.repo).map((x) => ghUrl(x.owner, x.repo))) } };
   const details = new Map();       // 履歷 id → 解析結果（確認卡用）
   const STEPS = 6;
@@ -206,7 +208,7 @@ async function setup(wrap, ctx) {
     async function list() {
       if (!g.owner.trim() || g.loading) return;
       g.loading = true; g.error = ""; draw();
-      try { const r = await get(`/resume-revisions/github-repos?owner=${encodeURIComponent(g.owner.trim())}`); g.repos = r.repos; g.max = r.max; g.owner = r.owner; }
+      try { const r = await listRepos(g.owner); g.repos = r.repos; g.max = r.max; g.owner = r.owner; }
       catch (e) { g.error = e.message; g.repos = null; }
       g.loading = false; draw();
     }
@@ -233,30 +235,27 @@ async function setup(wrap, ctx) {
       context: "Ava 會實際讀程式碼（README、架構、主要原始碼），把你做的事寫成專案經歷。只讀公開 repo，每個約 1–3 分鐘。",
       body: [
         h("div", { class: "rv-opts two" },
-          option("有，幫我讀", null, g.want === "yes", () => { g.want = "yes"; draw(); setTimeout(() => (g.repos ? null : wrap.querySelector(".rv-gh input")?.focus())); }),
+          option("有，幫我讀", null, g.want === "yes", () => {
+            g.want = "yes"; draw();
+            // 個人資料存了 GitHub 帳號：直接列出 repo，不用再打一次
+            if (savedOwner && !g.repos && !g.error) list(); else setTimeout(() => (g.repos ? null : wrap.querySelector(".rv-gh input")?.focus()));
+          }),
           option("沒有，跳過", null, g.want === "no", () => { g.want = "no"; setTimeout(() => go(5), 180); draw(); })),
         g.want === "yes" ? h("div", { class: "rv-gh" },
           h("div", { class: "rv-gh-row" }, ownerIn,
             h("button", { class: "btn out", type: "button", disabled: g.loading, onclick: list }, g.loading ? dots() : "列出 repo")),
           g.error ? h("p", { class: "rv-err" }, g.error) : null,
+          !savedOwner && !g.repos ? h("p", { class: "faint" }, "在「設定 → 個人資料」存好 GitHub 帳號，下次就會直接列出 repo。") : null,
           g.repos && !g.repos.length ? h("p", { class: "faint" }, "這個帳號沒有公開的 repo（fork 的不算）。") : null,
           g.repos?.length || extra.length ? h("div", { class: "rv-opts rv-repos" },
             extra.map((u) => repoOpt(u, u.replace("https://github.com/", ""), "你貼上的 repo")),
-            (g.repos || []).map((x) => repoOpt(x.url, x.name, [x.description, [x.language, x.stars ? `★ ${x.stars}` : null, x.pushed_at ? `${fmtDay(x.pushed_at)} 更新` : null]
-              .filter(Boolean).join("・")].filter(Boolean).join("　")))) : null,
+            (g.repos || []).map((x) => repoOpt(x.url, x.name, repoSub(x)))) : null,
           h("div", { class: "rv-gh-row" }, pasteIn, h("button", { class: "btn out", type: "button", disabled: full, onclick: addPaste }, icon("plus", 15), "加入"))) : null,
       ],
       foot: [h("span", { class: "faint num" }, g.want === "yes" && g.picked.size ? `已選 ${g.picked.size}/${g.max}` : ""),
         next(g.want === "no" || (g.want === "yes" && g.picked.size > 0))] }));
   }
   draw();
-}
-
-const ghUrl = (owner, repo) => `https://github.com/${owner}/${repo}`;
-/** github.com/owner[/repo] → { owner, repo }；不是 GitHub 網址回傳 null。 */
-function ghParse(text) {
-  const m = String(text || "").trim().match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9-]{1,39})(?:\/([A-Za-z0-9._-]{1,100}?))?(?:\.git)?\/?(?:[?#].*)?$/i);
-  return m ? { owner: m[1], repo: m[2] || null } : null;
 }
 
 // ---------- #revise/{id} ----------

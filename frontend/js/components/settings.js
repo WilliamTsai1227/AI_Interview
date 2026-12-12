@@ -1,17 +1,18 @@
-// 設定：一般／履歷／連接 Notion（MCP 連接器）／帳號。
-import { del, get, patch, post, uploadFile } from "../api.js";
+// 設定：一般／個人資料／履歷／連接 Notion（MCP 連接器）／帳號。
+import { del, get, patch, post, put, uploadFile } from "../api.js";
 import { h, icon, replace } from "../dom.js";
 import { renderSide, setTheme } from "../shell.js";
 import { requireLogin } from "../guest.js";
 import { fmtDay, fmtSize, LANGS, loadMe, loadResumes, MODES, PERSONAS, prefs, resumesFull, S } from "../store.js";
 import { closeModal, confirmBox, errorToast, openModal, toast } from "../ui.js";
 import { chooseNotionPage } from "./notion.js";
+import { field, ghInput, listRepos, profileFields } from "./profile.js";
 import { openResumePreview } from "./resumePreview.js";
 
 const fmtPts = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString();
 
-// 「求職意向」改在「能力落差分析」頁填寫，這裡不再放一個只有跳轉按鈕的分頁
-const TABS = [["general", "一般", "gear"], ["resume", "履歷", "file"], ["mcp", "連接 Notion", "link"], ["account", "帳號", "user"]];
+// 「個人資料」和能力落差分析的補充資料是同一份（/career/profile），兩邊都能改
+const TABS = [["general", "一般", "gear"], ["profile", "個人資料", "brief"], ["resume", "履歷", "file"], ["mcp", "連接 Notion", "link"], ["account", "帳號", "user"]];
 let current = "general";
 let changed = null;
 
@@ -42,6 +43,45 @@ function general() {
       select([["1", "一般（最自然）"], ["1.15", "稍快"], ["1.3", "快"]], String(p.voice_speed ?? 1), (v) => savePrefs({ voice_speed: Number(v) }), "Ava 說話速度")),
     h("div", { class: "srow" }, h("span", null, "回答錄音保留"), h("span", { class: "sv" }, "180 天（逐字稿與評分會保留）")),
   ];
+}
+
+// 個人資料：自我介紹、經歷補充、GitHub 帳號、求職意向。填一次，能力落差分析和履歷修改都會帶入
+async function personal(body) {
+  replace(body, h("div", { class: "center-load" }, "載入中⋯"));
+  const { updated_at: _u, ...p } = await get("/career/profile");
+  const pf = profileFields(p);
+  const gh = ghInput(p.github_username);
+  const ghNote = h("p", { class: "faint", style: "margin:6px 0 0" });
+  const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
+  async function check() {
+    const owner = gh.value.trim();
+    if (!owner) { ghNote.textContent = ""; return; }
+    ghNote.textContent = "正在找這個帳號⋯";
+    try { const r = await listRepos(owner); ghNote.textContent = `找到 ${r.owner}，有 ${r.repos.length} 個公開 repo。`; }
+    catch (e) { ghNote.textContent = e.message; }
+  }
+  let saving = false;
+  const saveBtn = h("button", { class: "btn pri", type: "button", onclick: save }, "儲存");
+  async function save() {
+    if (saving) return;
+    saving = true; saveBtn.disabled = true; err.textContent = "";
+    try {
+      const r = await put("/career/profile", { ...p, ...pf.read(), github_username: gh.value });
+      gh.value = r.github_username;
+      toast("已儲存個人資料");
+      changed?.();
+    } catch (e) { err.textContent = e.message; }
+    saving = false; saveBtn.disabled = false;
+  }
+  replace(body,
+    h("p", { class: "faint", style: "margin:12px 0 0" }, "填一次就好：能力落差分析、履歷修改都會帶入這些資料，在那些頁面改也會同步回來。"),
+    pf.about,
+    field("GitHub 帳號", "記住後，能力落差分析和履歷修改會直接列出你的公開 repo", h("div", { class: "row", style: "flex-wrap:nowrap" }, gh,
+      h("button", { class: "btn out", type: "button", onclick: check }, "檢查"))),
+    ghNote,
+    pf.wish,
+    err,
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:18px" }, saveBtn));
 }
 
 const PARSE = { pending: "等待解析", parsing: "Ava 正在解析", parsed: "AI 已解析", failed: "解析失敗" };
@@ -227,6 +267,7 @@ export function openSettings(tab = "general", { onChanged } = {}) {
   const draw = () => {
     if (tab === "resume") resume(body, () => openSettings("resume")).catch(errorToast);
     else if (tab === "mcp") mcp(body).catch(errorToast);
+    else if (tab === "profile") personal(body).catch(errorToast);
     else replace(body, tab === "account" ? account() : general());
   };
   openModal({ title: "設定", bodyStyle: "padding:0", onClose: () => { current = null; },
