@@ -51,6 +51,7 @@ HANDLERS = {
     "extend_prep": preps.handle_extend,
     "build_career_plan": career.handle_build,
     "build_revision_cards": revisions.handle_cards,
+    "build_revision_advice": revisions.handle_advice,
     "build_revision": revisions.handle_build,
     "review_revision": revisions.handle_review,
     "synthesize_tts": interviews.handle_tts,

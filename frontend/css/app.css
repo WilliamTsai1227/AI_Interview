@@ -858,6 +858,28 @@ button.rv-issue:hover{background:var(--surface-2)}
 .rv-sev.medium{background:var(--chg)}
 .rv-sev.low{background:var(--ink-3)}
 .rv-who{flex:none;font-size:.72rem;color:var(--ink-3);border:1px solid var(--line);padding:0 8px;border-radius:999px;margin-top:2px}
+.rv-iq{display:block;margin-top:4px;font-size:.82rem;color:var(--ink-3);quotes:"「" "」"}
+/* 履歷健檢：初篩結果下面的「接下來」、修改建議清單 */
+.rv-next{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px;padding:18px 20px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.rv-next b{font-weight:600}
+.rv-next p{margin-top:4px;font-size:.88rem;line-height:1.6}
+.rv-next>.btn,.rv-next>span{flex:none}
+.rv-advs{list-style:none;margin:20px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.rv-adv{border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.rv-adv-h{display:flex;align-items:center;gap:10px}
+.rv-adv-h b{flex:1;min-width:0;font-weight:600}
+.rv-adv-h .rv-sev{margin-top:0}
+.rv-adv .rv-quote{margin:12px 0 0;font-size:.9rem}
+.rv-adv p{margin-top:10px;font-size:.92rem;line-height:1.7;color:var(--ink-2)}
+.rv-adv .k{display:inline-block;min-width:4.5em;margin-right:8px;font-size:.8rem;color:var(--ink-3)}
+.rv-adv-ex{margin-top:12px;padding:10px 14px;border-radius:10px;background:var(--add-bg)}
+.rv-adv-ex p{margin-top:2px;color:var(--ink)}
+.rv-adv-ex .linkb{margin-top:4px;font-size:.82rem}
+.rv-adv-src{font-size:.8rem}
+.rv-more{margin-top:24px}
+.rv-more>summary{cursor:pointer;color:var(--ink-2);font-size:.92rem}
+.rv-more .rv-review{margin-top:12px}
+@media (max-width:768px){.rv-next{flex-direction:column;align-items:stretch}}
 @media (max-width:768px){
   .rv-card{padding:22px 18px;border-radius:10px}
   .rv-q{font-size:1.18rem}

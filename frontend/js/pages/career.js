@@ -181,7 +181,7 @@ export async function render(view, _arg, ctx) {
           oninput: (e) => { f.links[i] = e.target.value; } }),
         h("button", { class: "ib", type: "button", "aria-label": "移除連結", onclick: () => { f.links.splice(i, 1); if (!f.links.length) f.links.push(""); drawLinks(); } }, icon("x")))),
       f.links.length < 10 ? h("button", { class: "linkb", type: "button", onclick: () => { f.links.push(""); drawLinks(); setTimeout(() => linkBox.querySelectorAll("input")[f.links.length - 1]?.focus()); } }, icon("plus", 14), "新增連結") : null);
-    // GitHub 帳號：列出公開 repo 勾選，不用一個一個貼網址；帳號存在個人資料，履歷修改也會用
+    // GitHub 帳號：列出公開 repo 勾選，不用一個一個貼網址；帳號存在個人資料，履歷健檢也會用
     const repoBox = h("div", { class: "cjobs" });
     async function loadRepos() {
       const owner = f.gh.value.trim();

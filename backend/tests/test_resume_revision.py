@@ -346,3 +346,61 @@ def test_revision_prune_cards_and_review(client, dev_ai):
     assert rev["review_status"] == "pending"
     _drain(client, since, ("review_revision",))
     assert not client.get(f"{API}/resume-revisions/{rev['id']}", headers=user).json()["review_stale"]
+
+
+def test_screening_first_then_advice_then_optional_rewrite(client, dev_ai):
+    """履歷健檢：先初篩原履歷 → 卡片 → 修改建議；改寫成新版是選用的最後一步。"""
+    since = dt.datetime.now(dt.timezone.utc)
+    user, uid = register(client, f"rev-{uuid.uuid4().hex[:8]}@example.com")
+    rid_resume = _resume(client, uid)
+    tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
+    _drain(client, since)
+    rev = client.post(f"{API}/resume-revisions", headers=user, json={"resume_id": rid_resume, "target_ids": [tid], "goal": "target"}).json()
+    _drain(client, since, ("build_revision_cards",))
+    rev = client.get(f"{API}/resume-revisions/{rev['id']}", headers=user).json()
+    assert rev["status"] == "answering" and rev["cards"] and rev["advice"] is None
+    s = rev["screening"]
+    assert s["verdict"] in ("pass", "borderline", "reject") and 0 <= s["score"] <= 100 and s["issues"]
+    assert all(i["perspective"] in ("hr", "manager", "check") for i in s["issues"])
+    # 引用的原文一定出自原履歷（假 AI 引用「負責訂單 API 開發」，原文沒有就清空）
+    assert all(not i["quote"] or i["quote"] in "負責訂單 API 開發" for i in s["issues"])
+
+    answers = {str(i): {"skipped": True} for i in range(len(rev["cards"]))}
+    missing = next(i for i, c in enumerate(rev["cards"]) if c["kind"] == "missing")
+    answers[str(missing)] = {"text": "做了 AI 模擬面試網站，有 50 位使用者"}
+    client.put(f"{API}/resume-revisions/{rev['id']}/answers", headers=user, json={"answers": answers})
+
+    rev = client.post(f"{API}/resume-revisions/{rev['id']}/advise", headers=user).json()
+    assert rev["status"] == "advising"
+    assert client.post(f"{API}/resume-revisions/{rev['id']}/advise", headers=user).json()["status"] == "advising"     # 重按不重排
+    _drain(client, since, ("build_revision_advice",))
+    rev = client.get(f"{API}/resume-revisions/{rev['id']}", headers=user).json()
+    assert rev["status"] == "advised" and rev["result"] is None
+    items = rev["advice"]["items"]
+    assert items and any("50 位使用者" in i["example"] and i["card"] == missing for i in items)
+    assert client.put(f"{API}/resume-revisions/{rev['id']}/answers", headers=user, json={"answers": {}}).status_code == 409
+
+    # 選擇「幫我改寫」才產生新版履歷
+    rev = client.post(f"{API}/resume-revisions/{rev['id']}/generate", headers=user).json()
+    assert rev["status"] == "generating"
+    _drain(client, since, ("build_revision",))
+    rev = client.get(f"{API}/resume-revisions/{rev['id']}", headers=user).json()
+    assert rev["status"] == "ready" and rev["result"] and rev["advice"]["items"]
+
+
+def test_advice_failure_can_retry(client, dev_ai, monkeypatch):
+    since = dt.datetime.now(dt.timezone.utc)
+    user, uid = register(client, f"rev-{uuid.uuid4().hex[:8]}@example.com")
+    rev = client.post(f"{API}/resume-revisions", headers=user, json={"resume_id": _resume(client, uid), "goal": "refresh"}).json()
+    _drain(client, since, ("build_revision_cards",))
+
+    async def boom(**_):
+        raise RuntimeError("模型逾時")
+    monkeypatch.setattr(service.rv, "advise", boom)
+    client.post(f"{API}/resume-revisions/{rev['id']}/advise", headers=user)
+    _drain(client, since, ("build_revision_advice",))
+    rev = client.get(f"{API}/resume-revisions/{rev['id']}", headers=user).json()
+    assert rev["status"] == "failed" and rev["cards"] and rev["advice"] is None
+    monkeypatch.undo()
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    assert client.post(f"{API}/resume-revisions/{rev['id']}/advise", headers=user).json()["status"] == "advising"
