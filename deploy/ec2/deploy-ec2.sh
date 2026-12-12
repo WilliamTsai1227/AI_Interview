@@ -36,7 +36,7 @@ CERT_MANAGER_URL=${CERT_MANAGER_URL:-https://github.com/cert-manager/cert-manage
 # 把 manifest 裡的 __DOMAIN__ 這類佔位字換成 settings.env 的值；有漏掉的佔位字就停下來
 fill() {
   sed -e "s|__DOMAIN__|$DOMAIN|g" -e "s|__S3_REGION__|$S3_REGION|g" -e "s|__S3_BUCKET__|$S3_BUCKET|g" \
-      -e "s|__ACME_EMAIL__|$ACME_EMAIL|g" -e "s|__ACME_SERVER__|$ACME_SERVER|g" -e "s|image: ai-interview-app:dev|image: $IMAGE|"
+      -e "s|__ACME_EMAIL__|$ACME_EMAIL|g" -e "s|__ACME_SERVER__|$ACME_SERVER|g" -e "s|__ACME_ENV__|$ACME_ENV|g" -e "s|image: ai-interview-app:dev|image: $IMAGE|"
 }
 [[ $IMAGE_REPO == ghcr.io/* && $IMAGE_REPO == "$(tr "[:upper:]" "[:lower:]" <<<"$IMAGE_REPO")" ]] || die "IMAGE_REPO 要是 ghcr.io/ 開頭、全部小寫：$IMAGE_REPO"
 # tag 用 git commit：GHCR 上同一個 tag 不覆寫，看 tag 就知道部署的是哪個版本，回滾也找得到
