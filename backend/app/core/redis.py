@@ -46,6 +46,7 @@ LIMITS: dict[str, tuple[int, int]] = {          # action: (次數, 視窗秒數)
     "resume_revision": (10, 3600) if not settings.is_dev else (100, 3600),
     "github_list": (30, 3600),
     "revision_review": (20, 3600) if not settings.is_dev else (200, 3600),
+    "revision_advice": (20, 3600) if not settings.is_dev else (200, 3600),
     "checkout": (20, 3600),
     "re_evaluate": (10, 3600),                    # 重新評分（每人）                       # 建立付款訂單（每人）
     "interview_create": (10, 86400) if not settings.is_dev else (200, 86400),

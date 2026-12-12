@@ -82,6 +82,11 @@ async def put_answers(rid: UUID, body: AnswersIn, user: CurrentUser = Depends(cu
     return await service.put_answers(user.id, rid, {k: v.model_dump() for k, v in body.answers.items()})
 
 
+@router.post("/{rid}/advise", status_code=202)
+async def advise(rid: UUID, user: CurrentUser = Depends(require_tokens)):
+    return await service.advise(user.id, rid)
+
+
 @router.post("/{rid}/generate", status_code=202)
 async def generate(rid: UUID, user: CurrentUser = Depends(require_tokens)):
     return await service.generate(user.id, rid)
