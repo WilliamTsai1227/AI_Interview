@@ -231,7 +231,8 @@ async def patch(user_id: UUID, target_id: UUID, resume_id: UUID | None, clear_re
                 j = await conn.fetchrow("SELECT company_name, title, tags FROM job_posts WHERE id = $1", t["job_post_id"])
                 await conn.execute("UPDATE job_posts SET search_text = $2 WHERE id = $1", t["job_post_id"],
                                    jobs.search_text(j["company_name"], j["title"], list(j["tags"] or [])))
-                changed = True
+                # 只改名稱（公司、職稱）不用重新分析面試建議，也不扣 AI 次數
+                changed = changed or bool(set(fields) - {"company_name", "title"})
         if changed and t["prep_id"]:
             await redis.rate_limit("prep_gen", str(user_id))     # 這裡會觸發 AI 重新分析，算進面試建議的次數
             running = await conn.fetchval(

@@ -118,6 +118,35 @@ async function detail(view, tid, ctx) {
     inp.focus();
   }
 
+  /** 修改公司名稱與職稱（Ava 抓不到公司名稱時會顯示「未具名公司」）：只改名稱，不會重新出題。 */
+  function editName() {
+    const field = (label, value) => h("input", { class: "inp", maxlength: 120, "aria-label": label, value: value || "" });
+    const co = field("公司名稱", t.job.company_name), ti = field("職稱", t.job.title);
+    const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
+    const save = async () => {
+      const company_name = co.value.trim(), title = ti.value.trim();
+      if (!company_name || !title) { err.textContent = "公司名稱和職稱都要填"; return; }
+      if (company_name === t.job.company_name && title === t.job.title) { closeModal(); return; }
+      try {
+        t = await patch(`/targets/${tid}`, { job: { company_name, title } });
+        closeModal();
+        setHead("target", t.job.company_name);
+        await loadTargets().catch(() => {});
+        renderSide(); draw();
+        toast("已更新職缺名稱");
+      } catch (e) { err.textContent = e.message; }
+    };
+    const lbl = (text, inp) => h("label", { style: "display:block;margin-bottom:12px" }, h("span", { class: "muted", style: "display:block;margin-bottom:4px" }, text), inp);
+    openModal({ title: "編輯職缺名稱", cls: "sm", body: [
+      lbl("公司名稱", co), lbl("職稱", ti), err,
+      h("div", { class: "row", style: "justify-content:flex-end;margin-top:14px" },
+        h("button", { class: "btn ghost", type: "button", onclick: closeModal }, "取消"),
+        h("button", { class: "btn pri", type: "button", onclick: save }, "儲存")),
+    ] });
+    [co, ti].forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) save(); }));
+    co.focus();
+  }
+
   /** 原文已修改、還沒重新出題時的提示。 */
   const outdatedNote = () => t.jd_outdated ? h("div", { class: "err-box", role: "status", style: "margin-top:20px" },
     h("div", { class: "t" }, h("b", null, "原始職缺內容已修改"),
@@ -204,6 +233,7 @@ async function detail(view, tid, ctx) {
     const extra = [tags.length ? h("div", { class: "row", style: "margin-top:8px" }, tags) : null,
       raw ? h("div", { class: "row faint", style: "margin:6px 0 0 -6px;gap:2px 10px" },
         h("button", { class: "linkb", type: "button", style: "text-decoration:underline", onclick: showRaw }, "查看或編輯原文"),
+        h("button", { class: "linkb", type: "button", style: "text-decoration:underline", onclick: editName }, "編輯名稱"),
         h("button", { class: "linkb", type: "button", style: "text-decoration:underline", onclick: editLink },
           j.source_url ? "修改職缺網址" : "加上職缺網址"))
         : h("div", { style: "margin-top:6px" }, sourceLine(j), sourceButton(j))];

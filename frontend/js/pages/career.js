@@ -3,6 +3,7 @@
 import { get, patch, post, put, uploadFile } from "../api.js";
 import { openJd } from "../components/jd.js";
 import { openJob } from "../components/job.js";
+import { field, ghInput, ghParse, listRepos, profileFields, profileFilled, repoSub } from "../components/profile.js";
 import { openResumePreview } from "../components/resumePreview.js";
 import { openSettings } from "../components/settings.js";
 import { tourCareer } from "../components/tours.js";
@@ -11,11 +12,9 @@ import { fmtDate, loadResumes, loadTargets, resumesFull, S } from "../store.js";
 import { closeModal, errorToast, logo, openMenu, openModal, setHead, toast } from "../ui.js";
 
 const SEV = { high: "高", medium: "中", low: "低" };
-const MODES = [["onsite", "進辦公室"], ["hybrid", "混合辦公"], ["remote", "完全遠端"]];
 const PARSE = { pending: "等待解析", parsing: "Ava 解析中", parsed: "已解析", failed: "解析失敗" };
 const STATUS = { pending: "排隊中", running: "分析中", failed: "沒有分析成功" };
 const busy = (p) => p && (p.status === "pending" || p.status === "running");
-const split = (s) => s.split(/[,，、\n]/).map((x) => x.trim()).filter(Boolean);
 const MAX_JOBS = 5;
 const jobName = (j) => `${j.company_name || "未知公司"}｜${j.title || "未命名職缺"}`;
 // 公司簡稱：去掉「股份有限公司」和後面的英文名，清單裡才放得下
@@ -73,9 +72,6 @@ export async function render(view, _arg, ctx) {
     }, 2000);
   }
 
-  // 欄位內有按鈕時不能用 <label>：點擊會被轉給第一個按鈕，造成誤觸（例如工作型態無法複選）
-  const field = (label, hint, el) => h(/^(INPUT|TEXTAREA)$/.test(el.tagName) ? "label" : "div", { class: "cfield" }, h("span", { class: "k" }, label, hint ? h("small", null, hint) : null), el);
-
   // 調整比對條件：在對話框裡改，結果頁留在後面；focus＝打開時捲到哪一區（resume／jobs／more）
   function openConditions(focus) {
     const form = profileForm({ modal: true });
@@ -86,17 +82,11 @@ export async function render(view, _arg, ctx) {
   }
 
   function profileForm({ modal = false } = {}) {
+    const pf = profileFields(profile);
     const f = {
-      intro: h("textarea", { class: "inp", rows: 4, maxlength: 3000, placeholder: "用幾句話介紹你自己：背景、擅長的事、想往哪個方向發展" }, profile.self_intro),
-      exp: h("textarea", { class: "inp", rows: 3, maxlength: 3000, placeholder: "履歷以外的經歷：side project、社群、志工、自學課程⋯" }, profile.experience_note),
-      salary: h("input", { class: "inp", type: "number", inputmode: "numeric", min: 0, step: 1000, placeholder: "例如 70000", "aria-label": "期望薪資（最低）", value: profile.salary_min ?? "" }),
-      period: profile.salary_period,
-      roles: h("input", { class: "inp", placeholder: "例如：後端工程師、資料分析師（用逗號分隔）", value: profile.roles.join("、") }),
-      ind: h("input", { class: "inp", placeholder: "例如：金融科技、電商、遊戲", value: profile.industries.join("、") }),
-      duties: h("textarea", { class: "inp", rows: 2, maxlength: 1000, placeholder: "例如：想做後端 API 與資料處理，少一點行政" }, profile.duties_pref),
-      hours: h("input", { class: "inp", maxlength: 200, placeholder: "例如：彈性上下班、不常加班", value: profile.work_hours }),
-      loc: h("input", { class: "inp", placeholder: "例如：台北市、新北市", value: profile.locations.join("、") }),
-      modes: new Set(profile.work_modes),
+      gh: ghInput(profile.github_username),
+      gs: { repos: null, max: 5, loading: false, error: "" },
+      repoPicked: new Map(),         // 從 GitHub 帳號清單勾選的 repo：小寫網址 → 網址
       links: profile.portfolio_links.length ? [...profile.portfolio_links] : [""],
       resumeId: profile.resume_id || (S.resumes || []).find((r) => r.is_primary)?.id || null,
     };
@@ -191,29 +181,61 @@ export async function render(view, _arg, ctx) {
           oninput: (e) => { f.links[i] = e.target.value; } }),
         h("button", { class: "ib", type: "button", "aria-label": "移除連結", onclick: () => { f.links.splice(i, 1); if (!f.links.length) f.links.push(""); drawLinks(); } }, icon("x")))),
       f.links.length < 10 ? h("button", { class: "linkb", type: "button", onclick: () => { f.links.push(""); drawLinks(); setTimeout(() => linkBox.querySelectorAll("input")[f.links.length - 1]?.focus()); } }, icon("plus", 14), "新增連結") : null);
+    // GitHub 帳號：列出公開 repo 勾選，不用一個一個貼網址；帳號存在個人資料，履歷修改也會用
+    const repoBox = h("div", { class: "cjobs" });
+    async function loadRepos() {
+      const owner = f.gh.value.trim();
+      const gs = f.gs;
+      if (!owner || gs.loading) return;
+      gs.loading = true; gs.error = ""; drawRepos();
+      try {
+        const r = await listRepos(owner);
+        gs.repos = r.repos; gs.max = r.max;
+        // 之前手動貼過、剛好在清單裡的 repo：改成勾選，不在下面的連結欄重複出現
+        const listed = new Map(r.repos.map((x) => [x.url.toLowerCase(), x.url]));
+        const keep = [];
+        for (const u of f.links) {
+          const t = ghParse(u), k = t?.repo ? `https://github.com/${t.owner}/${t.repo}`.toLowerCase() : null;
+          if (k && listed.has(k)) f.repoPicked.set(k, listed.get(k)); else keep.push(u);
+        }
+        f.links = keep.length ? keep : [""];
+        drawLinks();
+      } catch (e) { gs.error = e.message; gs.repos = null; }
+      gs.loading = false; drawRepos();
+    }
+    function drawRepos() {
+      const gs = f.gs;
+      const full = f.repoPicked.size >= gs.max;
+      replace(repoBox,
+        gs.loading ? h("p", { class: "faint" }, dots(), " 正在列出 repo⋯") : null,
+        gs.error ? h("p", { class: "form-err" }, gs.error) : null,
+        gs.repos && !gs.repos.length ? h("p", { class: "faint" }, "這個帳號沒有公開的 repo（fork 的不算）。") : null,
+        (gs.repos || []).map((x) => {
+          const k = x.url.toLowerCase(), on = f.repoPicked.has(k);
+          return h("label", { class: `cjob-pick${on ? " on" : ""}${!on && full ? " off" : ""}` },
+            h("input", { type: "checkbox", checked: on, disabled: !on && full, onchange: (e) => {
+              e.target.checked ? f.repoPicked.set(k, x.url) : f.repoPicked.delete(k); drawRepos();
+            } }),
+            h("span", { class: "bd" }, h("b", null, x.name), h("span", { class: "faint" }, repoSub(x) || " ")));
+        }),
+        gs.repos?.length ? h("span", { class: "faint num" }, `已選 ${f.repoPicked.size}/${gs.max}，Ava 會讀這些 repo 的原始碼`) : null);
+    }
+    f.gh.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); loadRepos(); } });
+    const ghRow = h("div", { class: "row", style: "flex-wrap:nowrap" }, f.gh,
+      h("button", { class: "btn out", type: "button", onclick: loadRepos }, "列出 repo"));
     drawResume();
     drawJobs();
     drawLinks();
+    drawRepos();
     pollResumes();
-    const periodSeg = h("div", { class: "seg" });
-    const drawPeriod = () => replace(periodSeg, [["month", "月薪"], ["year", "年薪"]].map(([k, n]) =>
-      h("button", { type: "button", class: f.period === k ? "on" : "", onclick: () => { f.period = k; drawPeriod(); } }, n)));
-    drawPeriod();
-    const modeRow = h("div", { class: "row" });
-    const drawModes = () => replace(modeRow, MODES.map(([k, n]) =>
-      h("button", { type: "button", class: `pill${f.modes.has(k) ? " on" : ""}`, "aria-pressed": String(f.modes.has(k)),
-        onclick: () => { f.modes.has(k) ? f.modes.delete(k) : f.modes.add(k); drawModes(); } }, n)));
-    drawModes();
 
     async function save(thenStart) {
       if (saving) return;
       saving = true;
       try {
         profile = await put("/career/profile", {
-          self_intro: f.intro.value, experience_note: f.exp.value, portfolio_links: f.links.map((x) => x.trim()).filter(Boolean),
-          resume_id: f.resumeId, salary_min: f.salary.value ? Number(f.salary.value) : null,
-          salary_period: f.period, industries: split(f.ind.value), roles: split(f.roles.value), duties_pref: f.duties.value,
-          work_hours: f.hours.value, locations: split(f.loc.value), work_modes: [...f.modes],
+          ...pf.read(), resume_id: f.resumeId, github_username: f.gh.value,
+          portfolio_links: [...f.repoPicked.values(), ...f.links.map((x) => x.trim()).filter(Boolean)],
         });
         if (thenStart) {
           await post("/career/plans", { target_ids: [...picked] });
@@ -223,33 +245,32 @@ export async function render(view, _arg, ctx) {
           if (modal) closeModal();
           draw();
           watch();
-        } else if (modal) { toast("已儲存，下次分析會用這些條件"); closeModal(); draw(); }
-        else { toast("已儲存"); editing = !!(!plan); draw(); }
+        } else {
+          saving = false;        // 先放開再重畫，不然新畫出來的「只儲存」會一直是灰的
+          if (modal) { toast("已儲存，下次分析會用這些條件"); closeModal(); draw(); }
+          else { toast("已儲存"); editing = !!(!plan); draw(); }
+        }
       } catch (e) { errorToast(e); } finally { saving = false; }
     }
 
     // 補充資料預設收起來；摘要列出已經填了哪些，使用者知道 Ava 會一起參考
-    const filled = [profile.self_intro && "自我介紹", profile.experience_note && "經歷補充",
-      profile.portfolio_links.length && `作品集 ${profile.portfolio_links.length} 個連結`,
-      (profile.roles.length || profile.industries.length || profile.salary_min || profile.locations.length) && "求職意向"].filter(Boolean);
+    const filled = profileFilled(profile);
     return h("div", { class: `cform${modal ? " in-modal" : ""}` },
       h("h2", { "data-sec": "resume" }, h("span", { class: "step" }, "1"), "用哪份履歷"),
       field("履歷", "必填", resumeBox),
       h("h2", { "data-sec": "jobs" }, h("span", { class: "step" }, "2"), "要比對哪些職缺"),
       h("p", { class: "faint", style: "margin:-6px 0 12px" }, `從「我的職缺」選 1–${MAX_JOBS} 個想應徵的。類型相近的放在一起比，缺口會更準。`),
       jobBox,
-      h("details", { class: "cmore", "data-sec": "more" },
+      h("details", { class: "cmore", "data-sec": "more",
+        ontoggle: (e) => { if (e.currentTarget.open && f.gh.value.trim() && !f.gs.repos && !f.gs.error) loadRepos(); } },
         h("summary", null, h("h2", null, h("span", { class: "step" }, "3"), "補充資料", h("small", null, "選填")),
-          h("span", { class: "faint" }, filled.length ? `已填：${filled.join("、")}` : "自我介紹、作品集、求職意向"), icon("chev")),
+          h("span", { class: "faint" }, filled.length ? `已填：${filled.join("、")}` : "自我介紹、GitHub、求職意向"), icon("chev")),
         h("div", { class: "bd" },
-          field("自我介紹", "", f.intro), field("經歷補充", "", f.exp),
-          field("作品集", "GitHub 公開 repo 會實際讀取原始碼，一行一個連結", linkBox),
-          h("div", { class: "sub-h" }, "想找什麼樣的工作"),
-          field("想做的職務", "", f.roles), field("產業", "", f.ind), field("希望的工作內容", "", f.duties),
-          h("div", { class: "cgrid" },
-            field("期望薪資（最低）", "", h("div", { class: "row", style: "flex-wrap:nowrap" }, f.salary, periodSeg)),
-            field("工時偏好", "", f.hours)),
-          field("地點", "", f.loc), field("工作型態", "可複選，不選＝不限", modeRow))),
+          h("p", { class: "faint", style: "margin:0" }, "這些資料存在個人資料，下次分析和「設定 → 個人資料」都會沿用，不用重填。"),
+          pf.about,
+          field("GitHub 帳號", "列出公開 repo 勾選，Ava 會實際讀取原始碼", ghRow), repoBox,
+          field("其他作品連結", "個人網站、作品頁，或清單外的 repo，一行一個", linkBox),
+          pf.wish)),
       actions);
   }
 

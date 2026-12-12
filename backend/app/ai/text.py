@@ -85,7 +85,7 @@ def rough_parse_jd(raw: str) -> dict:
     company = (parts[1] if len(parts) > 1 else "")[:60]
     if not company:
         m = re.search(r"(?:公司|Company)[:：]\s*(\S+)", raw)
-        company = m.group(1)[:60] if m else "自訂職缺"
+        company = m.group(1)[:60] if m else "未具名公司"
     duties, reqs, about, cur = [], [], [], None
     for l in lines[1:]:
         head = l.rstrip("：:")

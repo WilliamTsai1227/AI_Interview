@@ -118,7 +118,7 @@ async def handle_parse_job(payload: dict) -> None:
                    seniority = NULLIF($14,''), category_id = $15, search_text = $16, embedding = $17,
                    parse_status = 'parsed'
              WHERE id = $1
-            """, jid, out.company_name[:120] or "自訂職缺", out.title[:120] or "未命名職缺", out.city, out.location_text,
+            """, jid, out.company_name.strip()[:120] or "未具名公司", out.title[:120] or "未命名職缺", out.city, out.location_text,
             out.employment_type, out.work_mode if out.work_mode in ("onsite", "hybrid", "remote") else "",
             out.salary_text, out.about, out.duties[:10], out.requirements[:10], out.tags[:8],
             out.work_language if out.work_language in ("zh", "en") else "zh",

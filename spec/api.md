@@ -275,7 +275,7 @@ OAuth 2.0 授權碼流程＋PKCE（S256），`scope = openid email profile`。�
 {
   "user": { "id": "…", "email": "pinyu.chen@example.com", "display_name": "陳品妤", "plan": "pro" },
   "preferences": {
-    "default_length": "standard", "default_persona": "warm", "default_language": "zh",
+    "default_length": "quick", "default_persona": "real", "default_language": "zh", "default_voice_mode": "live",
     "desired_roles": ["資深前端工程師", "UI 工程師"], "desired_locations": ["台北市", "可遠端"]
   },
   "usage": { "period": "2026-10", "interviews_used": 12, "interviews_limit": 30 },
@@ -561,7 +561,7 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 { "job": { "title": "Senior Backend Engineer", "company_name": "Acme Cloud" } }
 ```
 
-換預設履歷或修正職缺內容後，系統自動重新分析面試建議（只新增、不刪除）；題組不變（使用者編輯過的題目不被覆蓋）。
+換預設履歷或修正職缺內容後，系統自動重新分析面試建議（只新增、不刪除）；題組不變（使用者編輯過的題目不被覆蓋）。`job` 只改 `title`／`company_name` 時不重新分析、不扣 AI 次數；兩者不能是空白。
 
 ### `DELETE /targets/{id}`
 

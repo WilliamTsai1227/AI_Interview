@@ -49,6 +49,13 @@ class JobFix(BaseModel):
     duties: list[Line] | None = Field(default=None, max_length=20)
     requirements: list[Line] | None = Field(default=None, max_length=20)
 
+    @field_validator("title", "company_name")
+    @classmethod
+    def _not_blank(cls, v: str | None) -> str | None:
+        if v is not None and not v.strip():
+            raise ValueError("職稱和公司名稱不能是空的")
+        return v.strip() if v is not None else None
+
 
 class TargetPatch(BaseModel):
     resume_id: UUID | None = None

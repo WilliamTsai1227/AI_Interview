@@ -2,12 +2,12 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.security import CurrentUser, current_user
 from app.modules.membership.quota import require_tokens
 from app.core.types import Link, Tag
-from app.modules.career import service
+from app.modules.career import github, service
 
 router = APIRouter(prefix="/career", tags=["career"])
 
@@ -40,6 +40,18 @@ class ProfileIn(BaseModel):
     work_hours: str = Field(default="", max_length=200)
     locations: list[Tag] = Field(default_factory=list, max_length=10)
     work_modes: list[Literal["onsite", "hybrid", "remote"]] = Field(default_factory=list, max_length=3)
+    github_username: str = Field(default="", max_length=200)     # 也接受 @帳號 或 github.com/帳號
+
+    @field_validator("github_username")
+    @classmethod
+    def _gh(cls, v: str) -> str:
+        v = v.strip().removeprefix("@")
+        if not v:
+            return ""
+        t = github.parse(v) if "/" in v or "." in v else (v, None)
+        if not t or not github.NAME.match(t[0]):
+            raise ValueError("GitHub 帳號格式不對，例如 octocat 或 github.com/octocat")
+        return t[0]
 
 
 class PlanIn(BaseModel):

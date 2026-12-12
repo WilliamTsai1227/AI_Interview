@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from app.ai import client, text
 
 PV_RESUME = "resume_v1"
-PV_JD = "jd_v1"
+PV_JD = "jd_v2"
 
 
 class Experience(BaseModel):
@@ -57,7 +57,7 @@ async def parse_resume(raw: str, *, user_id=None) -> ResumeOut:
 
 class JDOut(BaseModel):
     is_job_post: bool = Field(description="內容看起來是不是職缺（至少有職稱與工作內容）")
-    company_name: str
+    company_name: str = Field(description="原文寫的公司名稱；沒寫名稱時用原文對公司的描述（例如「亞洲軟體公司」，≤ 12 字）；完全沒線索才給空字串")
     title: str
     city: str = Field(description="台北市等縣市；不知道為空字串")
     location_text: str
@@ -74,6 +74,7 @@ class JDOut(BaseModel):
 
 
 JD_SYSTEM = """你是職缺解析助手。把使用者貼上的職缺內容整理成結構化欄位。只使用原文中的資訊；沒有的欄位給空字串或空陣列。
+獵頭或匿名職缺常不寫公司名稱：company_name 改用原文對公司的描述（例如「亞洲軟體公司」「美商半導體大廠」），不要猜真實公司名。
 duties 與 requirements 每條 ≤ 40 字，保留原意。"""
 
 
