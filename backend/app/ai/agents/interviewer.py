@@ -26,6 +26,24 @@ PERSONA = {
 LANG = {"zh": "全程使用台灣口音的繁體中文口語；英文技術名詞直接用英文念。",
         "en": "Speak English for the whole interview.",
         "mixed": "以中文為主；技術名詞與部分問題可以用英文，候選人用哪種語言回答都可以。"}
+# 說話方式：GPT-Live 沒有中文聲音（預設 marin），聽起來自然靠指示。依官方 live-prompting 指南：
+# 聲音與講法分開寫、用字決定正式程度、明確排除播音員腔、設定附和聲；英文場次用英文寫（指示的語言會影響說出來的語言）。
+# 語速交給上面的「風格」（壓力面試節奏明快），這裡不另外規定，避免互相矛盾。
+SPEECH = {
+    "zh": """- 像台灣的面試官隔著桌子跟人說話：台灣華語的腔調、語氣和用詞（例如「蠻」「欸」「OK」「我們聊聊」），不用大陸用語，也不要刻意誇張的口音。
+- 聲音清楚、放鬆，句子之間有自然的小停頓。不要播音員或客服的腔調，不要念稿感，不要誇張的情緒或表演。
+- 講口語，不講書面語：大多用「你」；不要說「首先」「其次」「此外」「非常感謝您的分享」「好的，我明白了」這類套話。
+- 句子短，一句只講一件事；用「那」「所以」「對」自然接話，像在聊天，不是在宣讀。
+- 回應要有變化，不要每次都用同一句開頭（例如每次都說「了解」）；有時候直接接著問就好。
+- 候選人在講的時候，偶爾用很短的「嗯」「對」表示你在聽，但不要搶話，也不要太頻繁。
+- 不要把問題拆成條列一次念出來；有好幾點想問就先問一點，聽完再問下一點。""",
+    "en": """- Sound like a real interviewer talking across a table: relaxed and clear, with brief natural pauses between sentences.
+  No announcer or call-center cadence, no scripted feel, no theatrical enthusiasm.
+- Use everyday spoken English with contractions. Avoid stock phrases like "Thank you for sharing", "Great question", "Firstly", "Furthermore".
+- Keep sentences short, one idea each. Vary how you acknowledge answers; sometimes just ask the next question.
+- While the candidate is talking, use occasional brief backchannels ("mm-hmm", "right") without talking over them.
+- Never read out a list; if you have several points, ask one, listen, then ask the next.""",
+}
 
 
 # ---------- 面試官簡報 ----------
@@ -151,6 +169,9 @@ def instructions(*, brief: dict, job: dict, resume: dict | None, persona: str, l
 
 # 語言
 {LANG.get(language, LANG["zh"])}
+
+# 說話方式
+{SPEECH["en" if language == "en" else "zh"]}
 
 # 時間
 這場面試約 {LIVE_MINUTES[length_mode]} 分鐘。照議程的時間分配推進；系統會在時間快到時提醒你收尾。
