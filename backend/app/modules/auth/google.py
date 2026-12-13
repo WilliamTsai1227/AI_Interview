@@ -26,6 +26,7 @@ from fastapi.responses import RedirectResponse
 from app.core import db, redis
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.types import strip_angle_brackets
 from app.modules.auth import repository as repo
 from app.modules.auth import service
 
@@ -138,7 +139,7 @@ async def link_or_create(conn: db.Connection, sub: str, email: str, name: str) -
     else:
         u = await conn.fetchrow(
             """INSERT INTO users (email, password_hash, display_name, email_verified_at)
-               VALUES ($1, NULL, $2, now()) RETURNING *""", email, (name.strip() or email.split("@")[0])[:60])
+               VALUES ($1, NULL, $2, now()) RETURNING *""", email, (strip_angle_brackets(name).strip() or email.split("@")[0])[:60])
     await conn.execute(
         "INSERT INTO oauth_identities (user_id, provider, provider_user_id) VALUES ($1, 'google', $2) ON CONFLICT DO NOTHING",
         u["id"], sub)

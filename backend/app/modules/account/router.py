@@ -4,13 +4,13 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core import db, purge
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import CurrentUser, current_user, verify_password
-from app.core.types import Tag
+from app.core.types import Tag, no_angle_brackets
 from app.modules.admin import console
 from app.modules.auth import repository as auth_repo
 from app.modules.auth.service import user_out
@@ -35,6 +35,8 @@ class Prefs(BaseModel):
 class MePatch(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=60)
     preferences: Prefs | None = None
+
+    _name = field_validator("display_name")(no_angle_brackets)
 
 
 class Confirm(BaseModel):
