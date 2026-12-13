@@ -75,7 +75,7 @@ async def create_ticket(user_id: UUID, purpose: str, content_type: str, size_byt
             await redis.client().set(f"{redis.P}upload_name:{tid}", filename[:200], ex=3600)
         except Exception:
             pass
-    return {"upload_id": str(tid), "method": "PUT", "url": storage.presign_put(key, ct),
+    return {"upload_id": str(tid), "method": "PUT", "url": storage.presign_put(key, ct, size_bytes),
             "headers": {"Content-Type": ct}, "object_key": key, "expires_in": 300}
 
 

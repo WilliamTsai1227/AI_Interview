@@ -26,9 +26,10 @@ _s3_public = _make(settings.s3_public_endpoint or settings.s3_endpoint)
 B = settings.s3_bucket
 
 
-def presign_put(key: str, content_type: str, expires: int = 300) -> str:
+def presign_put(key: str, content_type: str, size: int, expires: int = 300) -> str:
+    """Content-Length 也簽進網址：S3 只收大小跟申請時完全一樣的檔案，超過上限的檔案在寫入前就被拒絕。"""
     return _s3_public.generate_presigned_url(
-        "put_object", Params={"Bucket": B, "Key": key, "ContentType": content_type}, ExpiresIn=expires)
+        "put_object", Params={"Bucket": B, "Key": key, "ContentType": content_type, "ContentLength": size}, ExpiresIn=expires)
 
 
 def presign_get(key: str, expires: int = 300, content_type: str | None = None) -> str:
