@@ -19,6 +19,7 @@ class CreateIn(BaseModel):
     persona: Literal["warm", "real", "tough"] = "warm"
     language: Literal["zh", "en", "mixed"] = "zh"
     voice_mode: Literal["scripted", "live"] = "scripted"   # live：GPT-Live 自由對談
+    question_source: Literal["all", "mine"] = "all"        # mine：只問使用者自己加的題目（照原文問、不補 AI 題）
     recording_consent: bool = False
 
 
@@ -74,7 +75,8 @@ class HeartbeatIn(BaseModel):
 @router.post("", status_code=201)
 async def create(body: CreateIn, user: CurrentUser = Depends(require_tokens)):
     return await service.create(user.id, body.target_id, body.resume_id, "resume_id" in body.model_fields_set,
-                                body.length_mode, body.persona, body.language, body.recording_consent, body.voice_mode)
+                                body.length_mode, body.persona, body.language, body.recording_consent, body.voice_mode,
+                                body.question_source)
 
 
 @router.get("/active")

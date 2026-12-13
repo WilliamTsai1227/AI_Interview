@@ -144,7 +144,8 @@ async function bank(view, tid, ctx) {
 
   function addRow() {
     if (!adding) return h("button", { class: "addrow", type: "button", onclick: () => { adding = true; draw(); } }, icon("plus"), "新增題目");
-    const ta = h("textarea", { rows: 3, "aria-label": "題目內容", placeholder: "輸入題目，例如：你會怎麼幫助一位剛加入的初階工程師快速上手？" });
+    const ta = h("textarea", { rows: 4, "aria-label": "題目內容",
+      placeholder: "輸入題目，例如：你會怎麼幫助一位剛加入的初階工程師快速上手？\n已經準備好一串題目？直接貼上，每行一題（最多 20 題），題號和項目符號會自動拿掉。" });
     let cat = "自訂";
     const catBtn = h("button", { class: "pill", type: "button", onclick: (e) => openMenu(e.currentTarget, [{ title: "類型" }, ...["自訂", ...CATS].map((c) => ({ label: c, v: c, checked: c === cat }))],
       (v) => { cat = v; catBtn.firstChild.textContent = v; }) }, h("span", { class: "lbl" }, cat), icon("chev"));
@@ -154,8 +155,17 @@ async function bank(view, tid, ctx) {
         h("button", { class: "btn pri sm", type: "button", onclick: () => {
           const v = ta.value.trim();
           if (!v) { toast("題目內容不能是空的"); return; }
+          const lines = v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
           adding = false;
-          act(() => post(`/targets/${tid}/questions`, { text: v, category: cat }), "已新增，Ava 會補上評分規準");
+          if (lines.length === 1) {
+            act(() => post(`/targets/${tid}/questions`, { text: v, category: cat }), "已新增，排在 Ava 的題目前面");
+            return;
+          }
+          // 一次貼上多題：自己的題目會排在 Ava 出的題目前面，面試時先問
+          let r = null;
+          act(async () => { r = await post(`/targets/${tid}/questions/bulk`, { texts: lines, category: cat }); }).then(() => {
+            if (r) toast(`已新增 ${r.added} 題${r.skipped ? `（${r.skipped} 題重複，已略過）` : ""}，排在 Ava 的題目前面`);
+          });
         } }, "儲存"), catBtn,
         h("button", { class: "btn ghost sm", type: "button", onclick: () => { adding = false; draw(); } }, "取消"))));
   }

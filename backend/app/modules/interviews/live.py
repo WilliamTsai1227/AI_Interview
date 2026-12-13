@@ -47,16 +47,21 @@ async def handle_prepare(payload: dict) -> None:
         return
     seeds = (s["live_brief"] or {}).get("seeds", [])
     job, resume = s["job_snapshot"] or {}, s["resume_snapshot"] or None
+    only_mine = bool((s["live_brief"] or {}).get("only_mine"))
     try:
-        brief = await iva.build_brief(job=job, resume=resume, seeds=seeds, length_mode=s["length_mode"],
-                                      language=s["language"], user_id=s["user_id"], session_id=sid)
+        if only_mine:       # 只練自己的題目：議程直接用使用者的題目原文，不讓 AI 改寫或換題
+            brief = iva.fallback_brief(job, resume, seeds, s["length_mode"])
+        else:
+            brief = await iva.build_brief(job=job, resume=resume, seeds=seeds, length_mode=s["length_mode"],
+                                          language=s["language"], user_id=s["user_id"], session_id=sid)
     except Exception as e:      # 不讓場次卡在準備中：直接用題庫當議程
         log.warning("live_brief_failed", session_id=str(sid), error=str(e))
         brief = iva.fallback_brief(job, resume, seeds, s["length_mode"])
     async with db.connection() as conn:
         await conn.execute(
             """UPDATE interview_sessions SET live_brief = $2, status = 'ready', state_version = state_version + 1
-                WHERE id = $1 AND status = 'preparing'""", sid, {"seeds": seeds, **brief})
+                WHERE id = $1 AND status = 'preparing'""", sid,
+            {"seeds": seeds, **({"only_mine": True} if only_mine else {}), **brief})
 
 
 # ---------- 連線 ----------

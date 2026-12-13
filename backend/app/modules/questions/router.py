@@ -33,6 +33,11 @@ class ItemIn(BaseModel):
     followup: FollowupIn | None = None
 
 
+class BulkIn(BaseModel):
+    texts: list[str] = Field(min_length=1, max_length=50)       # 去掉空行後最多 20 題，見 service.MAX_PASTE
+    category: str = Field(default="自訂", max_length=20)
+
+
 class ItemPatch(BaseModel):
     text: str | None = Field(default=None, max_length=500)
     category: str | None = Field(default=None, max_length=20)
@@ -62,6 +67,12 @@ async def generation(gid: UUID, user: CurrentUser = Depends(current_user)):
 async def add(target_id: UUID, body: ItemIn, user: CurrentUser = Depends(current_user)):
     return await service.add(user.id, target_id, body.text, body.category, body.difficulty,
                              body.followup.model_dump() if body.followup else None)
+
+
+@router.post("/targets/{target_id}/questions/bulk", status_code=201)
+async def add_many(target_id: UUID, body: BulkIn, user: CurrentUser = Depends(current_user)):
+    """一次貼上多題：每行一題。"""
+    return await service.add_many(user.id, target_id, body.texts, body.category)
 
 
 @router.put("/targets/{target_id}/questions/order")
