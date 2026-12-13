@@ -1,5 +1,6 @@
 """FastAPI app：API 掛在 /api/v1，前端靜態檔掛在 /（同網域，Cookie 最省事）。"""
 import asyncio
+import datetime as dt
 import html
 import time
 import uuid
@@ -8,7 +9,7 @@ from pathlib import Path
 
 import structlog
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.core import db, errors, redis, storage
@@ -115,6 +116,22 @@ if FRONTEND.exists():
         page = (FRONTEND / name).read_text(encoding="utf-8")
         return HTMLResponse(page.replace("{{OPERATOR}}", operator).replace("{{CONTACT}}", contact),
                             headers={"Cache-Control": "no-cache"})
+
+    @app.get("/robots.txt", include_in_schema=False)
+    async def robots():
+        """搜尋引擎：產品介紹與法律頁可以收錄，API 不要。"""
+        return PlainTextResponse("User-agent: *\nDisallow: /api/\n", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/.well-known/security.txt", include_in_schema=False)
+    async def security_txt():
+        """回報資安問題的聯絡方式（RFC 9116）；沒設定 SUPPORT_EMAIL 時不提供。"""
+        email = settings.support_email.strip()
+        if not email:
+            raise errors.AppError(404, "NOT_FOUND", "找不到這個項目")
+        expires = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=180)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        body = (f"Contact: mailto:{email}\nExpires: {expires}\nPreferred-Languages: zh-TW, en\n"
+                f"Canonical: {settings.base_url.rstrip('/')}/.well-known/security.txt\n")
+        return PlainTextResponse(body, headers={"Cache-Control": "public, max-age=86400"})
 
     @app.get("/terms", include_in_schema=False)
     async def terms():

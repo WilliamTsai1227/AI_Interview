@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 DEV_JWT_SECRET = "dev-secret-change-me"
+ADMIN_PASSWORD_MIN = 16      # 管理後台密碼最短長度（對外上線時不到就拒絕啟動）
 
 
 class Settings(BaseSettings):
@@ -158,6 +159,9 @@ class Settings(BaseSettings):
             out.append("藍新正式環境需要 HTTPS 的 BASE_URL（付款通知會送到這裡）")
         if self.password_auth_enabled:
             out.append("PASSWORD_AUTH_ENABLED=true：正式環境只能用 Google 登入（密碼註冊不驗證 Email，可被用來大量刷免費點數）")
+        pw = self.admin_console_password
+        if pw and (len(pw) < ADMIN_PASSWORD_MIN or pw == self.admin_console_username):
+            out.append(f"ADMIN_CONSOLE_PASSWORD 太短（至少 {ADMIN_PASSWORD_MIN} 字元）或跟帳號相同：可用 openssl rand -base64 24 產生")
         if self.is_dev and self.openai_api_key:
             out.append("ENV=dev 但 BASE_URL 不是本機：正式環境要設 ENV=prod（開發模式會放寬限流與面試次數）")
         return out

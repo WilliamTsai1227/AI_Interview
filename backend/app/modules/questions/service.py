@@ -1,4 +1,5 @@
 """面試題庫：每個目標職缺一組。生成（附加＋去重）、新增、修改、刪除、排序、追問規則。"""
+import re
 from uuid import UUID
 
 import structlog
@@ -211,6 +212,65 @@ def _check_followup(mode: str, count: int | None, planned: list[str] | None) -> 
     return count or 1, planned
 
 
+MAX_PASTE = 20       # 一次貼上最多幾題（每題都會請 AI 補評分規準）
+# 貼上的清單常帶編號或項目符號：「1. 」「(2)」「3、」「Q4：」「- 」「• 」；只拿掉這些，不動題目本身開頭的數字（例如「5 年後…」）
+_BULLET = re.compile(r"^(?:[-*•・●]\s*|\(?\d{1,2}\s*[.)、．）:：]\s*|[(（]\d{1,2}[)）]\s*|Q\d{1,2}\s*[.、:：]?\s*)", re.I)
+
+
+async def _user_block_end(conn: db.Connection, set_id: UUID) -> int:
+    """題庫最前面連續幾題是使用者自己加的：新加的自訂題目接在它們後面、排在 Ava 出的題目前面。"""
+    rows = await conn.fetch(
+        "SELECT source FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no", set_id)
+    n = 0
+    for r in rows:
+        if r["source"] != "user":
+            break
+        n += 1
+    return n
+
+
+async def _place_user_items(conn: db.Connection, set_id: UUID, new_ids: list[UUID], at: int) -> None:
+    """把剛新增（目前在最後面）的題目移到第 at 題之後，整個題組重新編號（唯一約束是延遲檢查，交易內不會撞號）。"""
+    ids = [r["id"] for r in await conn.fetch(
+        "SELECT id FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no", set_id)]
+    rest = [i for i in ids if i not in set(new_ids)]
+    for no, iid in enumerate(rest[:at] + new_ids + rest[at:], start=1):
+        await conn.execute("UPDATE question_set_items SET order_no = $2 WHERE id = $1", iid, no)
+
+
+def _norm(t: str) -> str:
+    return " ".join(t.split()).lower()
+
+
+async def add_many(user_id: UUID, target_id: UUID, texts: list[str], category: str) -> dict:
+    """一次貼上多題（每行一題）：去掉空行與重複（包含題庫裡已有的），排在 Ava 出的題目前面。"""
+    clean = [_BULLET.sub("", " ".join(t.split())).strip() for t in texts]
+    clean = [t for t in clean if t]
+    if not clean:
+        raise bad_request("沒有可以新增的題目", {"texts": "required"})
+    if len(clean) > MAX_PASTE:
+        raise bad_request(f"一次最多新增 {MAX_PASTE} 題", {"texts": f"≤ {MAX_PASTE}"})
+    if any(len(t) > 500 for t in clean):
+        raise bad_request("每題最多 500 字", {"texts": "≤ 500"})
+    async with tx() as conn:
+        s = await owned_set(conn, user_id, target_id)
+        seen = {_norm(r["text"]) for r in await conn.fetch(
+            "SELECT text FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL", s["id"])}
+        new = []
+        for t in clean:
+            if _norm(t) not in seen:
+                seen.add(_norm(t))
+                new.append(t)
+        at = await _user_block_end(conn, s["id"])
+        ids = await append_items(conn, s["id"], [{"category": category or "自訂", "difficulty": "medium", "text": t,
+                                                  "followup_mode": "adaptive", "followup_count": 1} for t in new], source="user")
+        if ids:
+            await _place_user_items(conn, s["id"], ids, at)
+        for iid in ids:
+            await enqueue(conn, "build_rubric", {"item_id": str(iid)})
+        return {"added": len(ids), "skipped": len(clean) - len(ids), "items": await _items(conn, s["id"])}
+
+
 async def add(user_id: UUID, target_id: UUID, text_: str, category: str, difficulty: str, followup: dict | None) -> dict:
     t = text_.strip()
     if not t:
@@ -219,8 +279,10 @@ async def add(user_id: UUID, target_id: UUID, text_: str, category: str, difficu
         s = await owned_set(conn, user_id, target_id)
         fu = followup or {"mode": "adaptive", "count": 1}
         cnt, planned = _check_followup(fu["mode"], fu.get("count"), fu.get("planned"))
+        at = await _user_block_end(conn, s["id"])
         (iid,) = await append_items(conn, s["id"], [{"category": category or "自訂", "difficulty": difficulty, "text": t,
                                                     "followup_mode": fu["mode"], "followup_count": cnt}], source="user")
+        await _place_user_items(conn, s["id"], [iid], at)
         for i, p in enumerate(planned):
             await conn.execute("INSERT INTO question_set_followups (item_id, order_no, text) VALUES ($1, $2, $3)", iid, i + 1, p)
         await enqueue(conn, "build_rubric", {"item_id": str(iid)})

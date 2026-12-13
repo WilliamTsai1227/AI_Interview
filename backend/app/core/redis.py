@@ -33,6 +33,29 @@ async def close() -> None:
         _client = None
 
 
+# ---------- 登出後讓 access token 立即失效 ----------
+# access token 是無狀態 JWT（15 分鐘）。登出時記下「這個時間點以前簽發的 access token 都不算數」，
+# 保留到最後一張舊 token 自然過期為止。其他裝置的 access token 也會失效，但它們的 refresh token 還在，前端收到 401 會自動換新。
+def _logout_key(user_id) -> str:
+    return f"{P}logout_at:{user_id}"
+
+
+async def mark_logout(user_id) -> None:
+    try:
+        await client().set(_logout_key(user_id), int(time.time() * 1000) + 1, ex=settings.access_token_minutes * 60 + 60)
+    except Exception:
+        pass
+
+
+async def logged_out_at(user_id) -> int | None:
+    """登出的時間（毫秒）；沒有登出紀錄回傳 None。"""
+    try:
+        v = await client().get(_logout_key(user_id))
+        return int(v) if v else None
+    except Exception:       # Redis 掛掉時 fail-open：不因為查不到就讓所有人登不進來
+        return None
+
+
 # ---------- 限流（固定視窗） ----------
 LIMITS: dict[str, tuple[int, int]] = {          # action: (次數, 視窗秒數)
     "register": (10, 3600),

@@ -42,6 +42,9 @@ HEADERS = [
     (b"x-frame-options", b"DENY"),
     (b"referrer-policy", b"strict-origin-when-cross-origin"),
     (b"permissions-policy", b"microphone=(self), camera=(self), geolocation=()"),   # 鏡頭只用在面試畫面的本機預覽
+    # 別的網站開的視窗拿不到我們頁面的 window（Google 登入、付款都是整頁跳轉，不受影響）；我們的回應不能被別的網站嵌入讀取
+    (b"cross-origin-opener-policy", b"same-origin"),
+    (b"cross-origin-resource-policy", b"same-origin"),
 ]
 # HSTS：瀏覽器記住一年內這個網域只走 HTTPS（第一次之後，連打 http:// 都不會送出明文請求）。
 # 只在 BASE_URL 是 HTTPS 時送；不加 includeSubDomains，免得還沒有憑證的子網域（例如 www）被瀏覽器擋掉

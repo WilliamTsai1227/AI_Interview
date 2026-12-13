@@ -13,7 +13,7 @@ from app.core.security import CurrentUser, current_user, verify_password
 from app.core.types import Tag, no_angle_brackets
 from app.modules.admin import console
 from app.modules.auth import repository as auth_repo
-from app.modules.auth.service import user_out
+from app.modules.auth.service import clear_cookie, user_out
 from app.modules.interviews import service as interviews
 from app.modules.membership import quota
 from app.modules.reports import service as reports
@@ -122,5 +122,5 @@ async def delete_me(body: Confirm, user: CurrentUser = Depends(current_user)):
         await conn.execute("DELETE FROM users WHERE id = $1", user.id)
     await purge.flush(keys)
     resp = Response(status_code=202)
-    resp.delete_cookie("refresh_token", path="/api/v1/auth")
+    clear_cookie(resp)
     return resp

@@ -27,6 +27,11 @@ def _client_ip(request: Request) -> str | None:
         return None
 
 
+def clear_cookie(response: Response) -> None:
+    """清除 refresh cookie：屬性要跟設定時一樣（Secure、HttpOnly、SameSite=strict），瀏覽器才會確實覆蓋掉。"""
+    response.delete_cookie(COOKIE, path=COOKIE_PATH, secure=settings.cookie_secure, httponly=True, samesite="strict")
+
+
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(COOKIE, token, max_age=settings.refresh_token_days * 86400, httponly=True,
                         secure=settings.cookie_secure, samesite="strict", path=COOKIE_PATH)
@@ -125,4 +130,6 @@ async def logout(request: Request, response: Response) -> None:
             rt = await repo.get_refresh_for_update(conn, sha256(token))
             if rt:
                 await repo.revoke_refresh(conn, rt["id"])
-    response.delete_cookie(COOKIE, path=COOKIE_PATH)
+        if rt:
+            await redis.mark_logout(rt["user_id"])
+    clear_cookie(response)

@@ -373,6 +373,16 @@ ul.ticks.warn li::before{content:"!";font-weight:700}
 .jhd-t{min-width:0;flex:1}
 .jhd-t h1{font-size:1.6rem}
 .jhd-t .muted{margin-top:2px}
+.jhd-act{display:flex;gap:8px;flex-wrap:wrap}
+/* 應徵進度：已應徵中性、面試中琥珀、錄取綠、未錄取淡灰 */
+.btn.appst svg:last-child{width:14px;height:14px;color:var(--ink-3)}
+.btn.appst.st-interviewing{border-color:color-mix(in srgb,var(--chg) 45%,transparent);background:var(--chg-bg);color:var(--chg)}
+.btn.appst.st-offer{border-color:color-mix(in srgb,var(--add) 45%,transparent);background:var(--add-bg);color:var(--add)}
+.btn.appst.st-rejected{color:var(--ink-3)}
+.nav-job .ap{margin-left:auto;flex:none;display:grid;place-items:center;color:var(--ink-2)}
+.nav-job .ap.st-interviewing{color:var(--chg)}
+.nav-job .ap.st-offer{color:var(--add)}
+.nav-job .ap.st-rejected{color:var(--ink-3)}
 .jtabs{margin-top:18px}
 .jtabs a{padding:10px 12px;font-size:.92rem;color:var(--ink-2);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;border-radius:6px 6px 0 0}
 .jtabs a:hover{color:var(--ink)}
