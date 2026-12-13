@@ -11,6 +11,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Request
 
+from app.core import redis
 from app.core.config import settings
 from app.core.errors import AppError
 
@@ -38,9 +39,13 @@ def _verify(hashed: str, pw: str) -> bool:
         return False
 
 
+ISSUER = "ai-interview"
+AUDIENCE = "ai-interview-api"      # 只有 API 的登入憑證帶這個 aud；管理後台等其他用途的 JWT 沒有，不能拿來冒充
+
+
 def create_access_token(user_id: UUID, amr: str = "password") -> str:
     now = dt.datetime.now(dt.timezone.utc)
-    payload = {"sub": str(user_id), "amr": amr, "iat": now,
+    payload = {"sub": str(user_id), "amr": amr, "iat": now, "ims": int(now.timestamp() * 1000), "iss": ISSUER, "aud": AUDIENCE,
                "exp": now + dt.timedelta(minutes=settings.access_token_minutes)}
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
@@ -60,12 +65,13 @@ class CurrentUser:
     amr: str = "password"     # 登入方式：password / google（管理後台只接受 google）
 
 
-def current_user(request: Request) -> CurrentUser:
+async def current_user(request: Request) -> CurrentUser:
     auth = request.headers.get("authorization", "")
     if not auth.lower().startswith("bearer "):
         raise AppError(401, "UNAUTHENTICATED", "請先登入")
     try:
-        data = jwt.decode(auth[7:], settings.jwt_secret, algorithms=["HS256"])
+        data = jwt.decode(auth[7:], settings.jwt_secret, algorithms=["HS256"], audience=AUDIENCE, issuer=ISSUER,
+                          options={"require": ["exp", "iat", "sub", "iss", "aud"]})
     except jwt.ExpiredSignatureError:
         raise AppError(401, "TOKEN_EXPIRED", "登入已過期")
     except jwt.PyJWTError:
@@ -75,5 +81,9 @@ def current_user(request: Request) -> CurrentUser:
     user = CurrentUser(UUID(data["sub"]), data.get("amr", "password"))
     if user.amr == "password" and not settings.password_auth_enabled:     # 已關閉密碼登入：舊的密碼登入憑證不再有效
         raise AppError(401, "UNAUTHENTICATED", "請改用 Google 登入")
+    cutoff = await redis.logged_out_at(user.id)
+    issued_ms = data.get("ims") or int(data["iat"]) * 1000   # ims：毫秒精度的簽發時間，同一秒內登出也分得出先後
+    if cutoff is not None and issued_ms < cutoff:            # 登出前簽發的 token；前端收到 401 會用 refresh token 換新
+        raise AppError(401, "TOKEN_EXPIRED", "登入已過期")
     request.state.user_id = user.id
     return user
