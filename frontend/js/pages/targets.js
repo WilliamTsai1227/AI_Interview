@@ -6,9 +6,9 @@ import { jobType, sourceButton, sourceLine } from "../components/job.js";
 import { jobHead } from "../components/jobhead.js";
 import { reportRow } from "./report.js";
 import { dots, h, icon, replace } from "../dom.js";
-import { renderSide } from "../shell.js";
+import { hiddenJobs, renderSide, showAllJobs } from "../shell.js";
 import { APP_STATUS, feature, fmtDate, fmtDay, loadMe, loadTargets, pickTarget, S } from "../store.js";
-import { setLeaveGuard } from "../router.js";
+import { rerender, setLeaveGuard } from "../router.js";
 import { closeModal, confirmBox, copyText, errorToast, logo, openMenu, openModal, setHead, toast } from "../ui.js";
 
 export async function render(view, tid, ctx) {
@@ -22,6 +22,8 @@ async function list(view, ctx) {
   await loadTargets().catch(() => {});
   if (!ctx.isCurrent()) return;
   const tg = S.targets || [];
+  const hid = hiddenJobs();
+  const nHidden = tg.filter((t) => hid.has(t.id)).length;
   replace(wrap, h("h1", null, "我的職缺"),
     h("p", { class: "muted", style: "margin-top:6px" }, "你正在準備的職缺。每個職缺都有自己的題庫、面試建議和面試報告。"),
     h("div", { style: "margin-top:20px" },
@@ -29,8 +31,11 @@ async function list(view, ctx) {
         h("span", { class: "bd" }, h("b", null, `${t.job.company_name}・${t.job.title}`),
           h("span", { class: "m" }, [APP_STATUS[t.application?.status] ? `${APP_STATUS[t.application.status].name} ${fmtDay(t.application.updated_at)}` : null, t.match_score != null ? `契合度 ${t.match_score}%` : null,
             t.question_set.status === "preparing" ? "Ava 出題中⋯" : `${t.question_set.item_count} 題`,
-            t.last_report ? `最近練習 ${fmtDate(t.last_report.ended_at)}・${t.last_report.overall_score} 分` : "還沒練習"].filter(Boolean).join("・"))),
+            t.last_report ? `最近練習 ${fmtDate(t.last_report.ended_at)}・${t.last_report.overall_score} 分` : "還沒練習",
+            hid.has(t.id) ? "不在側欄" : null].filter(Boolean).join("・"))),
         h("span", { class: "ch" }, icon("right")))),
+      nHidden ? h("p", { class: "faint", style: "margin:12px 10px 0" }, `有 ${nHidden} 個職缺從側欄隱藏了。`,
+        h("button", { class: "linkb", type: "button", onclick: () => { showAllJobs(); rerender(); } }, "全部顯示在側欄")) : null,
       tg.length ? h("button", { class: "addrow", type: "button", onclick: (e) => openMenu(e.currentTarget, addTargetMenuItems(), onAddTargetPick) }, icon("plus"), "新增職缺")
         : h("div", { class: "empty-note" }, h("p", null, feature("job_search") ? "還沒有職缺。貼上你想應徵的職缺，或到「職缺搜尋」挑一個。" : "還沒有職缺。貼上你想應徵的職缺就能開始準備。"),
           h("button", { class: "btn pri", type: "button", onclick: () => openJd() }, icon("plus"), "貼上職缺內容"))));
@@ -60,7 +65,15 @@ async function detail(view, tid, ctx) {
     timer = setTimeout(async () => {
       if (!ctx.isCurrent()) return;
       if (editing) { poll(); return; }
-      try { t = await get(`/targets/${tid}`); draw(); } catch { /* 下一輪再試 */ }
+      try {
+        const was = t.job.parse_status;
+        t = await get(`/targets/${tid}`);
+        if (was !== t.job.parse_status) {     // Ava 解析完：頁首和側欄換成真正的公司名稱、職稱
+          setHead("target", t.job.company_name);
+          loadTargets().then(renderSide).catch(() => {});
+        }
+        draw();
+      } catch { /* 下一輪再試 */ }
       poll();
     }, 4000);
   };
