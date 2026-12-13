@@ -26,9 +26,10 @@ _s3_public = _make(settings.s3_public_endpoint or settings.s3_endpoint)
 B = settings.s3_bucket
 
 
-def presign_put(key: str, content_type: str, expires: int = 300) -> str:
+def presign_put(key: str, content_type: str, size: int, expires: int = 300) -> str:
+    """Content-Length 也簽進網址：S3 只收大小跟申請時完全一樣的檔案，超過上限的檔案在寫入前就被拒絕。"""
     return _s3_public.generate_presigned_url(
-        "put_object", Params={"Bucket": B, "Key": key, "ContentType": content_type}, ExpiresIn=expires)
+        "put_object", Params={"Bucket": B, "Key": key, "ContentType": content_type, "ContentLength": size}, ExpiresIn=expires)
 
 
 def presign_get(key: str, expires: int = 300, content_type: str | None = None) -> str:
@@ -64,12 +65,17 @@ async def copy(src: str, dst: str) -> None:
     await anyio.to_thread.run_sync(lambda: _s3.copy_object(Bucket=B, Key=dst, CopySource={"Bucket": B, "Key": src}))
 
 
-async def delete(*keys: str) -> None:
-    keys = tuple(k for k in keys if k)
+async def delete(*keys: str) -> dict[str, str]:
+    """一次刪最多 1000 個物件；回傳刪失敗的 {key: 原因}（不存在的物件算刪成功）。整批呼叫失敗時直接丟例外。
+
+    要確定檔案真的刪掉，請用 app.core.purge，不要直接呼叫這裡。
+    """
+    keys = tuple(dict.fromkeys(k for k in keys if k))
     if not keys:
-        return
-    await anyio.to_thread.run_sync(
+        return {}
+    r = await anyio.to_thread.run_sync(
         lambda: _s3.delete_objects(Bucket=B, Delete={"Objects": [{"Key": k} for k in keys], "Quiet": True}))
+    return {e.get("Key", ""): f"{e.get('Code', '')}: {e.get('Message', '')}"[:300] for e in r.get("Errors") or []}
 
 
 async def ensure_bucket() -> None:
