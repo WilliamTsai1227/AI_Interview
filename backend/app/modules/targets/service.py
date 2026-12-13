@@ -153,7 +153,7 @@ async def after_job_ready(conn: db.Connection, target_id: UUID, replace: bool = 
 
 
 async def create(user_id: UUID, raw_text: str | None, job_post_id: UUID | None, resume_id: UUID | None,
-                 source_url: str | None = None) -> tuple[int, dict]:
+                 source_url: str | None = None, title: str | None = None, company_name: str | None = None) -> tuple[int, dict]:
     await redis.rate_limit("target_create", str(user_id))
     async with tx() as conn:
         if resume_id:
@@ -180,13 +180,14 @@ async def create(user_id: UUID, raw_text: str | None, job_post_id: UUID | None, 
         else:
             raw = _check_raw(raw_text or "")
             p = text.rough_parse_jd(raw)
+            company, ttl = (company_name or p["company_name"])[:120], (title or p["title"])[:120]
             jid = await conn.fetchval(
                 """
                 INSERT INTO job_posts (source, owner_user_id, company_name, title, raw_text, parse_status, tags, search_text,
-                                       source_url)
-                VALUES ('user', $1, $2, $3, $4, 'pending', $5, $6, $7) RETURNING id
-                """, user_id, p["company_name"][:120], p["title"][:120], raw[:20000], p["tags"],
-                jobs.search_text(p["company_name"], p["title"], p["tags"]), source_url or None)
+                                       source_url, title_locked, company_locked)
+                VALUES ('user', $1, $2, $3, $4, 'pending', $5, $6, $7, $8, $9) RETURNING id
+                """, user_id, company, ttl, raw[:20000], p["tags"],
+                jobs.search_text(company, ttl, p["tags"]), source_url or None, bool(title), bool(company_name))
             tid = await conn.fetchval(
                 "INSERT INTO target_jobs (user_id, job_post_id, resume_id) VALUES ($1, $2, $3) RETURNING id",
                 user_id, jid, resume_id)
@@ -241,6 +242,8 @@ async def patch(user_id: UUID, target_id: UUID, resume_id: UUID | None, clear_re
                 for k, v in fields.items():
                     args.append(v)
                     sets.append(f"{k} = ${len(args)}")
+                    if k in ("title", "company_name"):     # 自己改過的名稱：之後重新出題、重新解析都不覆蓋
+                        sets.append(f"{'title' if k == 'title' else 'company'}_locked = true")
                 await conn.execute(f"UPDATE job_posts SET {', '.join(sets)} WHERE id = $1", *args)
                 j = await conn.fetchrow("SELECT company_name, title, tags FROM job_posts WHERE id = $1", t["job_post_id"])
                 await conn.execute("UPDATE job_posts SET search_text = $2 WHERE id = $1", t["job_post_id"],

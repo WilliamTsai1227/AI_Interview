@@ -17,20 +17,25 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
     openLogin({ reason: text?.trim() ? "登入後就會把這個職缺加入「我的職缺」，Ava 會馬上開始出題。" : JD_LOGIN });
     return;
   }
-  const ta = h("textarea", { class: "inp", rows: 9, style: "min-height:200px", "aria-label": "職缺內容", value: text || undefined,
-    placeholder: "例如：\nSenior Frontend Engineer｜Acme Inc.\n工作內容：…\n條件要求：…" });
+  // 職缺名稱、公司名稱選填（沒填 Ava 會從內容整理）；有填就照填的，Ava 不會改
+  const title = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Senior Frontend Engineer" });
+  const company = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Acme Inc." });
+  const ta = h("textarea", { class: "inp", rows: 8, style: "min-height:170px", value: text || undefined,
+    placeholder: "工作內容、條件要求、加分條件⋯⋯從職缺頁面整段複製貼上就好" });
   const url = h("input", { class: "inp", type: "url", maxlength: 1000, "aria-label": "職缺網址",
-    placeholder: "https://www.104.com.tw/job/…", style: "margin-top:6px", value: link0 || undefined });
+    placeholder: "https://www.104.com.tw/job/…", value: link0 || undefined });
   const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
   const go = h("button", { class: "btn pri", type: "button", onclick: async () => {
     const t = ta.value.trim();
-    if (t.length < 20) { err.textContent = "內容太短，至少要有職稱和工作內容"; return; }
+    if (t.length < 20) { err.textContent = "職缺描述內容太短，至少要有工作內容"; ta.focus(); return; }
+    if (/[<>]/.test(title.value + company.value)) { err.textContent = "職缺名稱和公司名稱不能包含 < 或 >"; return; }
     const link = url.value.trim();
     if (link && !/^https?:\/\/\S+$/i.test(link)) { err.textContent = "職缺網址要以 http:// 或 https:// 開頭"; return; }
     go.disabled = true;
     go.textContent = "加入中⋯";
     try {
-      const target = await post("/targets", { raw_text: t, source_url: link || null });
+      const target = await post("/targets", { raw_text: t, source_url: link || null,
+        title: title.value.trim() || null, company_name: company.value.trim() || null });
       pickTarget(target.id);
       await Promise.all([loadTargets(), loadMe()]);
       closeModal();
@@ -46,13 +51,16 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
     }
   } }, "加入我的職缺");
   openModal({ title: "貼上新職缺", cls: "sm", body: [
-    h("p", { class: "muted", style: "margin-bottom:12px" }, "把職缺內容整段貼上就好。Ava 會整理出公司、職稱、工作內容與條件，加入「我的職缺」，並自動出第一組題目。"),
-    ta,
-    h("label", { class: "sub-h", style: "display:block;margin-top:14px" }, "職缺網址（選填）"), url, err,
+    h("p", { class: "muted" }, "加入「我的職缺」後，Ava 會整理工作內容與條件，並自動出第一組題目。"),
+    h("div", { class: "jd-names" },
+      h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺名稱", h("small", null, "選填")), title),
+      h("label", { class: "cfield" }, h("span", { class: "k" }, "公司名稱", h("small", null, "選填")), company)),
+    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺描述內容", h("small", null, "名稱沒填的話，Ava 會從這裡整理出來")), ta),
+    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺網址", h("small", null, "選填")), url), err,
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:14px" },
       h("button", { class: "btn ghost", type: "button", onclick: closeModal }, "取消"), go),
   ] });
-  ta.focus();
+  title.focus();
   if (submit) go.click();
 }
 

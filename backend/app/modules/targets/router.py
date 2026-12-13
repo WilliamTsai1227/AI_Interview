@@ -26,8 +26,17 @@ class TargetIn(BaseModel):
     job_post_id: UUID | None = None
     resume_id: UUID | None = None
     source_url: str | None = Field(default=None, max_length=1000)
+    # 貼上職缺時自己填的職稱、公司名稱（選填）：有填就直接用，Ava 解析時不會覆蓋
+    title: str | None = Field(default=None, max_length=120)
+    company_name: str | None = Field(default=None, max_length=120)
 
     _url = field_validator("source_url")(_check_url)
+
+    @field_validator("title", "company_name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        v = (v or "").strip()
+        return no_angle_brackets(v) if v else None
 
     @model_validator(mode="after")
     def one_source(self):
@@ -72,7 +81,8 @@ async def list_(user: CurrentUser = Depends(current_user)):
 
 @router.post("")
 async def create(body: TargetIn, response: Response, user: CurrentUser = Depends(require_tokens)):
-    status, data = await service.create(user.id, body.raw_text, body.job_post_id, body.resume_id, body.source_url)
+    status, data = await service.create(user.id, body.raw_text, body.job_post_id, body.resume_id, body.source_url,
+                                        title=body.title, company_name=body.company_name)
     response.status_code = status
     return data
 

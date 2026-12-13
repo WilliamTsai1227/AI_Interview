@@ -74,11 +74,52 @@ async function bank(view, tid, ctx) {
     try { await fn(); await load(); if (ok) toast(ok); draw(); } catch (e) { errorToast(e); }
   }
 
+  const saveOrder = (ids, focusId) => act(() => put(`/targets/${tid}/questions/order`, { item_ids: ids }))
+    .then(() => wrap.querySelector(`.qrow[data-qid="${focusId}"] .qgrip`)?.focus());
+  // 鍵盤：在把手上按 ↑／↓ 移動一格
   const move = (i, d) => {
     const ids = items().map((q) => q.id);
+    if (!ids[i + d]) return;
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
-    act(() => put(`/targets/${tid}/questions/order`, { item_ids: ids }));
+    saveOrder(ids, ids[i + d]);
   };
+
+  // 拖曳排序：按住題目左邊的把手上下拖（滑鼠、觸控都可以），放開後儲存新順序
+  function startDrag(e, q) {
+    if (e.button > 0 || editing) return;
+    e.preventDefault();
+    const el = e.currentTarget.closest(".qrow");
+    const list = el.parentElement;
+    const before = items().map((x) => x.id);
+    el.classList.add("dragging");
+    document.body.classList.add("qdragging");
+        const rows = () => [...list.querySelectorAll(".qrow[data-qid]")];
+    const renumber = () => rows().forEach((r, k) => { r.querySelector(".no").textContent = k + 1; });
+    const onMove = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      // 靠近視窗上下緣時自動捲動
+      if (ev.clientY < 70) scrollBy(0, -12); else if (ev.clientY > innerHeight - 70) scrollBy(0, 12);
+      const others = rows().filter((r) => r !== el);
+      const next = others.find((r) => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+      const last = others[others.length - 1];
+      if (next && el.nextElementSibling !== next) { list.insertBefore(el, next); renumber(); }
+      else if (!next && last && last.nextElementSibling !== el) { last.after(el); renumber(); }
+    };
+    // 監聽 window 而不是把手：拖曳中這一列會在 DOM 裡移動位置，瀏覽器會因此取消把手的 pointer capture
+    const onUp = (ev) => {
+      if (ev.pointerId !== e.pointerId) return;
+      removeEventListener("pointermove", onMove);
+      removeEventListener("pointerup", onUp);
+      removeEventListener("pointercancel", onUp);
+      el.classList.remove("dragging");
+      document.body.classList.remove("qdragging");
+      const ids = rows().map((r) => r.dataset.qid);
+      if (ids.join() !== before.join()) saveOrder(ids, q.id).then(() => toast("已更新順序"));
+    };
+    addEventListener("pointermove", onMove);
+    addEventListener("pointerup", onUp);
+    addEventListener("pointercancel", onUp);
+  }
 
   function followupMenu(anchor, q) {
     const f = q.followup;
@@ -105,7 +146,7 @@ async function bank(view, tid, ctx) {
     if (editing === q.id) {
       const ta = h("textarea", { rows: 3, "aria-label": "題目內容", value: q.text, dataset: { orig: q.text } });
       setTimeout(() => ta.focus());
-      return h("div", { class: "qrow" }, h("span", { class: "no" }, i + 1), h("div", { class: "bd" }, ta,
+      return h("div", { class: "qrow" }, h("span", { class: "qgrip-sp" }), h("span", { class: "no" }, i + 1), h("div", { class: "bd" }, ta,
         h("div", { class: "row", style: "margin-top:8px" },
           h("button", { class: "btn pri sm", type: "button", onclick: () => {
             const v = ta.value.trim();
@@ -126,14 +167,16 @@ async function bank(view, tid, ctx) {
           if (!v) return;
           savePlanned(q, [...f.planned.map((x) => x.text), v]).then(() => wrap.querySelector(`[data-fuin="${q.id}"]`)?.focus());
         }, { allowShift: false }) })) : null) : null;
-    return h("div", { class: "qrow" }, h("span", { class: "no" }, i + 1),
+    return h("div", { class: "qrow", dataset: { qid: q.id } },
+      editing ? h("span", { class: "qgrip-sp" }) : h("button", { class: "qgrip", type: "button", "aria-label": `第 ${i + 1} 題，拖曳或按上下鍵調整順序`, title: "拖曳調整順序",
+        onpointerdown: (e) => startDrag(e, q),
+        onkeydown: (e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); move(i, e.key === "ArrowUp" ? -1 : 1); } } }, icon("grip", 16)),
+      h("span", { class: "no" }, i + 1),
       h("div", { class: "bd" }, h("div", { class: "qt" }, q.text),
         h("div", { class: "meta" }, `${q.category}・${DIFF[q.difficulty]}`,
           h("button", { class: "fu-pill", type: "button", onclick: (e) => followupMenu(e.currentTarget, q) }, icon("chat"), `追問：${fuLabel(f)}`, icon("chev"))),
         planned),
       h("div", { class: "ops" },
-        h("button", { class: "ib sm", type: "button", "aria-label": "上移", disabled: i === 0, onclick: () => move(i, -1) }, icon("arrUp")),
-        h("button", { class: "ib sm", type: "button", "aria-label": "下移", disabled: i === items().length - 1, onclick: () => move(i, 1) }, icon("arrDn")),
         h("button", { class: "ib sm", type: "button", "aria-label": "編輯", onclick: () => { editing = q.id; draw(); } }, icon("pencil")),
         h("button", { class: "ib sm", type: "button", "aria-label": "刪除", onclick: async () => {
           const ok = await confirmBox({ title: "刪除這一題？", text: `「${q.text.slice(0, 40)}${q.text.length > 40 ? "⋯" : ""}」和它的預設追問都會從題庫刪除，無法復原。過去的面試報告不受影響。`,
@@ -150,7 +193,7 @@ async function bank(view, tid, ctx) {
     const catBtn = h("button", { class: "pill", type: "button", onclick: (e) => openMenu(e.currentTarget, [{ title: "類型" }, ...["自訂", ...CATS].map((c) => ({ label: c, v: c, checked: c === cat }))],
       (v) => { cat = v; catBtn.firstChild.textContent = v; }) }, h("span", { class: "lbl" }, cat), icon("chev"));
     setTimeout(() => { ta.focus(); ta.scrollIntoView({ block: "center" }); });
-    return h("div", { class: "qrow" }, h("span", { class: "no" }, items().length + 1), h("div", { class: "bd" }, ta,
+    return h("div", { class: "qrow" }, h("span", { class: "qgrip-sp" }), h("span", { class: "no" }, items().length + 1), h("div", { class: "bd" }, ta,
       h("div", { class: "row", style: "margin-top:8px" },
         h("button", { class: "btn pri sm", type: "button", onclick: () => {
           const v = ta.value.trim();
@@ -179,7 +222,8 @@ async function bank(view, tid, ctx) {
     const loading = g.gen || data.pending_generation;
     replace(wrap,
       jobHead({ ...target, question_set: { ...target.question_set, item_count: items().length } }, "questions"),
-      h("p", { class: "muted" }, "練習這個職缺時，Ava 會照這個順序提問。想加強什麼就告訴她，她會依你的履歷和這個職缺再出幾題。"),
+      h("p", { class: "muted" }, "練習這個職缺時，Ava 會照這個順序提問。想加強什麼就告訴她，她會依你的履歷和這個職缺再出幾題。",
+        items().length > 1 ? h("span", { class: "qtip" }, icon("grip", 14), "按住題目左邊的把手上下拖曳，就能調整順序") : null),
       h("div", { class: "composer", style: "margin-top:16px" }, note,
         h("div", { class: "c-bar" },
           h("button", { class: "pill", type: "button", id: "gCat", onclick: (e) => catMenu(e.currentTarget) }, icon("sliders"), h("span", { class: "lbl" }, catLbl), icon("chev")),

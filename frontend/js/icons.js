@@ -57,3 +57,5 @@ ICONS.expand = { w: 1.75, fill: null, els: [["path", { d: "M4 9V4h5M20 9V4h-5M4 
 ICONS.shrink = { w: 1.75, fill: null, els: [["path", { d: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" }]] };
 ICONS.camera = { w: 1.75, fill: null, els: [["rect", { x: "3", y: "6", width: "13", height: "12", rx: "2" }], ["path", { d: "m16 10 5-3v10l-5-3" }]] };
 ICONS.link = { w: 1.75, fill: null, els: [["path", { d: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" }], ["path", { d: "M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" }]] };
+ICONS.grip = { w: null, fill: "currentColor", els: [["circle", { cx: "9", cy: "6", r: "1.6" }], ["circle", { cx: "15", cy: "6", r: "1.6" }], ["circle", { cx: "9", cy: "12", r: "1.6" }], ["circle", { cx: "15", cy: "12", r: "1.6" }], ["circle", { cx: "9", cy: "18", r: "1.6" }], ["circle", { cx: "15", cy: "18", r: "1.6" }]] };
+ICONS.eyeOff = { w: 1.75, fill: null, els: [["path", { d: "M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.4M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6" }], ["path", { d: "M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" }]] };
