@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 
-from app.core import db, storage
+from app.core import db, purge
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import CurrentUser, current_user, verify_password
@@ -108,21 +108,17 @@ async def delete_me(body: Confirm, user: CurrentUser = Depends(current_user)):
             raise AppError(400, "VALIDATION_ERROR", "密碼不正確", {"fields": {"password": "密碼不正確"}})
     elif body.confirm != "DELETE":
         raise AppError(400, "VALIDATION_ERROR", "請確認要刪除")
-    async with db.connection() as conn:
-        keys = [r["k"] for r in await conn.fetch(
+    async with db.transaction() as conn:
+        # 待刪檔案跟刪帳號同一個交易寫入：帳號刪掉了，檔案就一定會被刪（刪失敗由 worker 重試）
+        keys = await purge.enqueue(conn, [r["k"] for r in await conn.fetch(
             """SELECT a.audio_key AS k FROM answer_attempts a JOIN interview_sessions s ON s.id = a.session_id
                 WHERE s.user_id = $1 AND a.audio_key IS NOT NULL
                UNION ALL SELECT file_key FROM resumes WHERE user_id = $1
-               UNION ALL SELECT object_key FROM upload_tickets WHERE user_id = $1""", user.id)]
-    async with db.transaction() as conn:
+               UNION ALL SELECT object_key FROM upload_tickets WHERE user_id = $1""", user.id)])
         await auth_repo.revoke_all_for_user(conn, user.id)
         await conn.execute("DELETE FROM interview_sessions WHERE user_id = $1", user.id)
         await conn.execute("DELETE FROM users WHERE id = $1", user.id)
-    for i in range(0, len(keys), 500):
-        try:
-            await storage.delete(*keys[i:i + 500])
-        except Exception:
-            pass
+    await purge.flush(keys)
     resp = Response(status_code=202)
     resp.delete_cookie("refresh_token", path="/api/v1/auth")
     return resp

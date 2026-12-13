@@ -65,12 +65,17 @@ async def copy(src: str, dst: str) -> None:
     await anyio.to_thread.run_sync(lambda: _s3.copy_object(Bucket=B, Key=dst, CopySource={"Bucket": B, "Key": src}))
 
 
-async def delete(*keys: str) -> None:
-    keys = tuple(k for k in keys if k)
+async def delete(*keys: str) -> dict[str, str]:
+    """一次刪最多 1000 個物件；回傳刪失敗的 {key: 原因}（不存在的物件算刪成功）。整批呼叫失敗時直接丟例外。
+
+    要確定檔案真的刪掉，請用 app.core.purge，不要直接呼叫這裡。
+    """
+    keys = tuple(dict.fromkeys(k for k in keys if k))
     if not keys:
-        return
-    await anyio.to_thread.run_sync(
+        return {}
+    r = await anyio.to_thread.run_sync(
         lambda: _s3.delete_objects(Bucket=B, Delete={"Objects": [{"Key": k} for k in keys], "Quiet": True}))
+    return {e.get("Key", ""): f"{e.get('Code', '')}: {e.get('Message', '')}"[:300] for e in r.get("Errors") or []}
 
 
 async def ensure_bucket() -> None:

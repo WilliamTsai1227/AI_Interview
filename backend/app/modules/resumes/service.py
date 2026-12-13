@@ -8,7 +8,7 @@ import structlog
 
 from app.ai import client as ai
 from app.ai.agents import parsing
-from app.core import db, redis, storage
+from app.core import db, purge, redis, storage
 from app.core.config import settings
 from app.core.errors import AppError, not_found
 from app.modules.uploads import service as uploads
@@ -107,10 +107,8 @@ async def delete(user_id: UUID, resume_id: UUID) -> None:
                   SELECT id FROM resumes WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 1)
                 """, user_id)
         await conn.execute("UPDATE target_jobs SET resume_id = NULL WHERE resume_id = $1", resume_id)
-    try:
-        await storage.delete(r["file_key"])
-    except Exception as e:
-        log.warning("resume_file_delete_failed", error=str(e))
+        keys = await purge.enqueue(conn, [r["file_key"]])
+    await purge.flush(keys)
 
 
 # ---------- 預覽 ----------

@@ -5,7 +5,7 @@ from uuid import UUID
 import structlog
 
 from app.ai import text
-from app.core import db, redis, storage
+from app.core import db, purge, redis, storage
 from app.core.errors import AppError, not_found
 from app.modules.questions import service as questions
 from app.workers.queue import enqueue, tx
@@ -186,13 +186,11 @@ async def delete(user_id: UUID, sid: UUID) -> None:
         s = await _session(conn, user_id, sid)
         if s["status"] in ("preparing", "ready", "in_progress", "paused"):
             raise AppError(409, "ACTIVE_SESSION_EXISTS", "面試還沒結束，先結束再刪除", {"session_id": str(sid)})
-        keys = [r["audio_key"] for r in await conn.fetch("SELECT audio_key FROM answer_attempts WHERE session_id = $1 AND audio_key IS NOT NULL", sid)]
+        keys = await purge.enqueue(conn, [r["audio_key"] for r in await conn.fetch(
+            "SELECT audio_key FROM answer_attempts WHERE session_id = $1 AND audio_key IS NOT NULL", sid)])
         await conn.execute("UPDATE upload_tickets SET attempt_id = NULL WHERE attempt_id IN (SELECT id FROM answer_attempts WHERE session_id = $1)", sid)
         await conn.execute("DELETE FROM interview_sessions WHERE id = $1", sid)
-    try:
-        await storage.delete(*keys)
-    except Exception as e:
-        log.warning("audio_delete_failed", error=str(e))
+    await purge.flush(keys)
 
 
 async def delete_all(user_id: UUID) -> int:

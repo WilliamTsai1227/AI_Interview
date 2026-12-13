@@ -8,7 +8,7 @@ from uuid import UUID
 import structlog
 
 from app.ai import text
-from app.core import db, redis, storage
+from app.core import db, purge, redis
 from app.core.errors import AppError, not_found
 from app.modules.jobs import insight
 from app.modules.jobs import service as jobs
@@ -285,9 +285,9 @@ async def delete(user_id: UUID, target_id: UUID) -> None:
             target_id)
         if active:
             raise AppError(409, "ACTIVE_SESSION_EXISTS", "這個職缺還有未結束的面試", {"session_id": str(active)})
-        keys = [r["audio_key"] for r in await conn.fetch(
+        keys = await purge.enqueue(conn, [r["audio_key"] for r in await conn.fetch(
             """SELECT a.audio_key FROM answer_attempts a JOIN interview_sessions s ON s.id = a.session_id
-                WHERE s.target_job_id = $1 AND a.audio_key IS NOT NULL""", target_id)]
+                WHERE s.target_job_id = $1 AND a.audio_key IS NOT NULL""", target_id)])
         await conn.execute(
             """UPDATE upload_tickets SET attempt_id = NULL WHERE attempt_id IN
                  (SELECT a.id FROM answer_attempts a JOIN interview_sessions s ON s.id = a.session_id
@@ -297,8 +297,4 @@ async def delete(user_id: UUID, target_id: UUID) -> None:
         await conn.execute("DELETE FROM target_jobs WHERE id = $1", target_id)
         await conn.execute("DELETE FROM job_posts WHERE id = $1 AND source = 'user' AND owner_user_id = $2",
                            t["job_post_id"], user_id)
-    for i in range(0, len(keys), 500):
-        try:
-            await storage.delete(*keys[i:i + 500])
-        except Exception as e:
-            log.warning("audio_delete_failed", error=str(e))
+    await purge.flush(keys)

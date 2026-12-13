@@ -14,7 +14,7 @@ import structlog
 
 from app.ai.agents import revision as rv
 from app.ai.knowledge import resume_screening as rs
-from app.core import db, redis, storage
+from app.core import db, purge, redis, storage
 from app.core.config import settings
 from app.core.errors import AppError, not_found
 from app.modules.career import github
@@ -341,10 +341,7 @@ async def save(user_id: UUID, rid: UUID, set_primary: bool) -> dict:
             await conn.execute("UPDATE resume_revisions SET saved_resume_id = $2 WHERE id = $1", rid, new_id)
             await enqueue(conn, "parse_resume", {"resume_id": str(new_id)}, dedupe_key=f"parse_resume:{new_id}")
     except Exception:
-        try:
-            await storage.delete(key)
-        except Exception as e:
-            log.warning("revision_file_cleanup_failed", error=str(e))
+        await purge.later([key])
         raise
     return await get(user_id, rid)
 
