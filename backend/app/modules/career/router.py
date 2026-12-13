@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, field_validator
 
+from app.core import urls
 from app.core.security import CurrentUser, current_user
 from app.modules.membership.quota import require_tokens
 from app.core.types import Link, Tag
@@ -13,13 +14,15 @@ router = APIRouter(prefix="/career", tags=["career"])
 
 
 def _links(xs: list[str]) -> list[str]:
+    """作品集連結：只收公開的 http(s) 網址，沒寫 scheme 補 https://；javascript:、data:、內網位址直接拒絕（規則見 app.core.urls）。"""
     out = []
     for x in xs:
-        x = x.strip()[:500]
-        if x and not x.lower().startswith(("http://", "https://")):
-            x = "https://" + x
+        x = x.strip()
         if x:
-            out.append(x)
+            try:
+                out.append(urls.public_url(x, assume_https=True))
+            except urls.UnsafeUrl as e:
+                raise ValueError(f"{x[:80]}：{e}") from None
     return list(dict.fromkeys(out))[:10]
 
 
@@ -41,6 +44,8 @@ class ProfileIn(BaseModel):
     locations: list[Tag] = Field(default_factory=list, max_length=10)
     work_modes: list[Literal["onsite", "hybrid", "remote"]] = Field(default_factory=list, max_length=3)
     github_username: str = Field(default="", max_length=200)     # 也接受 @帳號 或 github.com/帳號
+
+    _portfolio = field_validator("portfolio_links")(_links)
 
     @field_validator("github_username")
     @classmethod
@@ -71,7 +76,7 @@ async def get_profile(user: CurrentUser = Depends(current_user)):
 async def put_profile(body: ProfileIn, user: CurrentUser = Depends(current_user)):
     d = body.model_dump()
     d.update(self_intro=body.self_intro.strip(), experience_note=body.experience_note.strip(), duties_pref=body.duties_pref.strip(),
-             work_hours=body.work_hours.strip(), portfolio_links=_links(body.portfolio_links), industries=_clean(body.industries), roles=_clean(body.roles),
+             work_hours=body.work_hours.strip(), portfolio_links=body.portfolio_links, industries=_clean(body.industries), roles=_clean(body.roles),
              locations=_clean(body.locations), work_modes=list(dict.fromkeys(body.work_modes)))
     return await service.put_profile(user.id, d)
 
