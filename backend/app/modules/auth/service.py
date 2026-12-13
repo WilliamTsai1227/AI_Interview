@@ -88,20 +88,24 @@ async def refresh(request: Request, response: Response) -> dict:
     token = request.cookies.get(COOKIE)
     if not token:
         raise AppError(401, "UNAUTHENTICATED", "請先登入")
+    reused = False
     async with db.transaction() as conn:
         rt = await repo.get_refresh_for_update(conn, sha256(token))
         if not rt:
             raise AppError(401, "UNAUTHENTICATED", "請重新登入")
         if rt["revoked_at"] is not None:            # 已撤銷的 token 被重用 → 撤銷整個 family
             await repo.revoke_family(conn, rt["family_id"])
-            raise AppError(401, "UNAUTHENTICATED", "請重新登入")
-        if rt["expires_at"] < dt.datetime.now(dt.timezone.utc):
-            raise AppError(401, "UNAUTHENTICATED", "登入已過期，請重新登入")
-        user = await repo.get_user(conn, rt["user_id"])
-        if not user:
-            raise AppError(401, "UNAUTHENTICATED", "請重新登入")
-        await repo.revoke_refresh(conn, rt["id"])
-        access = await _issue(conn, user, request, response, family_id=rt["family_id"], auth_method=rt["auth_method"])
+            reused = True                           # 例外要等交易提交後才丟，否則撤銷會被回滾
+        else:
+            if rt["expires_at"] < dt.datetime.now(dt.timezone.utc):
+                raise AppError(401, "UNAUTHENTICATED", "登入已過期，請重新登入")
+            user = await repo.get_user(conn, rt["user_id"])
+            if not user:
+                raise AppError(401, "UNAUTHENTICATED", "請重新登入")
+            await repo.revoke_refresh(conn, rt["id"])
+            access = await _issue(conn, user, request, response, family_id=rt["family_id"], auth_method=rt["auth_method"])
+    if reused:
+        raise AppError(401, "UNAUTHENTICATED", "請重新登入")
     return {"access_token": access, "user": user_out(user)}
 
 
