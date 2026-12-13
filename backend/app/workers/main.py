@@ -19,7 +19,7 @@ from arq import cron
 from arq.worker import Worker
 
 from app.ai.client import QuotaExceeded
-from app.core import db, redis, storage
+from app.core import db, purge, redis
 from app.core.config import settings
 from app.core.migrate import ensure_partitions
 from app.modules.career import service as career
@@ -139,7 +139,9 @@ async def daily_maintenance(ctx):
     async with db.connection() as conn:
         await ensure_partitions(conn)
         await conn.execute("DELETE FROM background_jobs WHERE status = 'succeeded' AND finished_at < now() - interval '30 days'")
-        # 沒被使用的上傳物件（1 小時）、被重錄丟掉的錄音（24 小時）
+    # 沒被使用的上傳物件（1 小時）、被重錄丟掉的錄音（24 小時）、超過 180 天的錄音：
+    # 清掉資料庫參照與記下待刪檔案在同一個交易，刪檔失敗由 purge_storage 重試
+    async with db.transaction() as conn:
         tickets = await conn.fetch(
             """UPDATE upload_tickets SET status = 'expired' WHERE status IN ('issued','uploaded') AND expires_at < now()
                RETURNING object_key""")
@@ -149,12 +151,14 @@ async def daily_maintenance(ctx):
         old_audio = await conn.fetch(
             """UPDATE answer_attempts SET audio_key = NULL WHERE audio_key IS NOT NULL AND created_at < now() - interval '180 days'
                RETURNING audio_key""")
-    keys = [r[0] for r in tickets] + [r[0] for r in discarded] + [r[0] for r in old_audio]
-    for i in range(0, len(keys), 500):
-        try:
-            await storage.delete(*keys[i:i + 500])
-        except Exception as e:
-            log.warning("purge_failed", error=str(e))
+        keys = await purge.enqueue(conn, [r[0] for r in tickets] + [r[0] for r in discarded] + [r[0] for r in old_audio])
+    await purge.flush(keys)
+
+
+async def purge_storage(ctx):
+    done, failed = await purge.run_due()
+    if done or failed:
+        log.info("storage_purge", deleted=done, failed=failed)
 
 
 async def startup(ctx):
@@ -171,7 +175,8 @@ def make_worker(name: str, with_cron: bool) -> Worker:
     crons = [cron(sweep_outbox, second={0, 15, 30, 45}, run_at_startup=True),
              cron(pause_lost, second={5}),
              cron(expire_paused, minute=set(range(0, 60, 10)), second={10}),
-             cron(daily_maintenance, hour={3}, minute={30}, run_at_startup=True)] if with_cron else []
+             cron(daily_maintenance, hour={3}, minute={30}, run_at_startup=True),
+             cron(purge_storage, minute=set(range(2, 60, 5)), second={20})] if with_cron else []
     return Worker(functions=[run_job], cron_jobs=crons, queue_name=queue.QUEUES[name],
                   redis_settings=queue.redis_settings(), on_startup=startup, on_shutdown=shutdown,
                   max_jobs=8 if name == "interactive" else 6, keep_result=60, job_timeout=JOB_TIMEOUT[name],

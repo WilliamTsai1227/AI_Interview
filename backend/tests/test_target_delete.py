@@ -1,7 +1,7 @@
 """刪除目標職缺：題庫、面試建議、這個職缺的面試紀錄與錄音都一起刪；使用者貼上的職缺連 job_posts 也刪。"""
 import uuid
 
-from app.core import db
+from app.core import db, storage
 from app.modules.targets import service
 from tests.conftest import API, register
 
@@ -40,7 +40,7 @@ def test_delete_target_removes_everything(client, monkeypatch):
 
     async def fake_delete(*keys):
         deleted.extend(keys)
-    monkeypatch.setattr(service.storage, "delete", fake_delete)
+    monkeypatch.setattr(storage, "delete", fake_delete)
 
     user, uid = register(client, f"del-{uuid.uuid4().hex[:8]}@example.com")
     t = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()
