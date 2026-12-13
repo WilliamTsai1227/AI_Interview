@@ -43,6 +43,10 @@ HEADERS = [
     (b"referrer-policy", b"strict-origin-when-cross-origin"),
     (b"permissions-policy", b"microphone=(self), camera=(self), geolocation=()"),   # 鏡頭只用在面試畫面的本機預覽
 ]
+# HSTS：瀏覽器記住一年內這個網域只走 HTTPS（第一次之後，連打 http:// 都不會送出明文請求）。
+# 只在 BASE_URL 是 HTTPS 時送；不加 includeSubDomains，免得還沒有憑證的子網域（例如 www）被瀏覽器擋掉
+if settings.base_url.startswith("https://"):
+    HEADERS.append((b"strict-transport-security", b"max-age=31536000"))
 
 
 class HttpGuard:
