@@ -15,6 +15,7 @@ CONSOLE_USER, CONSOLE_PW = "boss", "console-pass-123"
 @pytest.fixture()
 def client(monkeypatch):
     monkeypatch.setattr(settings, "rate_limits_enabled", False)
+    monkeypatch.setattr(settings, "password_auth_enabled", True)     # 測試用密碼帳號；只用 Google 的情境見 test_google_only_auth.py
     with TestClient(app, base_url="http://localhost:8009") as c:
         yield c
 

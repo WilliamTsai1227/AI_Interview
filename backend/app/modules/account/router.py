@@ -58,7 +58,7 @@ async def me_out(user_id: UUID, user: CurrentUser | None = None) -> dict:
     prefs = {**DEFAULT_PREFS, **(u["preferences"] or {})}
     async with db.connection() as conn:
         providers = [r["provider"] for r in await conn.fetch("SELECT provider FROM oauth_identities WHERE user_id = $1", user_id)]
-    return {"user": {**user_out(u), "has_password": u["password_hash"] is not None, "providers": providers},
+    return {"user": {**user_out(u), "has_password": u["password_hash"] is not None and settings.password_auth_enabled, "providers": providers},
             "preferences": prefs,
             "membership": q.out() if q else None,
             "usage": {"period": dt.date.today().strftime("%Y-%m"), "interviews_used": used,
@@ -103,7 +103,7 @@ async def delete_interviews(body: Confirm, user: CurrentUser = Depends(current_u
 async def delete_me(body: Confirm, user: CurrentUser = Depends(current_user)):
     async with db.connection() as conn:
         u = await conn.fetchrow("SELECT * FROM users WHERE id = $1", user.id)
-    if u["password_hash"]:
+    if u["password_hash"] and settings.password_auth_enabled:
         if not await verify_password(u["password_hash"], body.password or ""):
             raise AppError(400, "VALIDATION_ERROR", "密碼不正確", {"fields": {"password": "密碼不正確"}})
     elif body.confirm != "DELETE":
