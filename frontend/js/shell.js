@@ -64,7 +64,8 @@ export function renderSide() {
     list.append(h("a", { class: `nav-i nav-job${on ? " on" : ""}`, href: `#targets/${t.id}`, "aria-current": on ? "page" : null, onclick: closeDrawer,
       title: `${t.job.company_name}・${t.job.title}` },
       h("span", { class: "jl", "aria-hidden": "true" }, (t.job.company_name || "?").slice(0, 1).toUpperCase()),
-      h("span", { class: "t" }, h("span", null, t.job.company_name), h("small", null, t.job.title))));
+      h("span", { class: "t" }, h("span", null, t.job.company_name), h("small", null, t.job.title)),
+      t.applied_at ? h("span", { class: "ap", title: "已應徵", "aria-label": "已應徵" }, icon("check", 13)) : null));
   }
   if (tg.length > MAX_JOBS) list.append(navItem("targets", `全部職缺（${tg.length}）`, "target", S.route === "targets" && !S.routeArg));
 

@@ -7,7 +7,7 @@ import { jobHead } from "../components/jobhead.js";
 import { reportRow } from "./report.js";
 import { dots, h, icon, replace } from "../dom.js";
 import { renderSide } from "../shell.js";
-import { feature, fmtDate, loadMe, loadTargets, pickTarget, S } from "../store.js";
+import { feature, fmtDate, fmtDay, loadMe, loadTargets, pickTarget, S } from "../store.js";
 import { setLeaveGuard } from "../router.js";
 import { closeModal, confirmBox, copyText, errorToast, logo, openMenu, openModal, setHead, toast } from "../ui.js";
 
@@ -27,7 +27,7 @@ async function list(view, ctx) {
     h("div", { style: "margin-top:20px" },
       tg.map((t) => h("a", { class: "hrow", href: `#targets/${t.id}` }, logo(t.job.company_name.slice(0, 1).toUpperCase()),
         h("span", { class: "bd" }, h("b", null, `${t.job.company_name}・${t.job.title}`),
-          h("span", { class: "m" }, [t.match_score != null ? `契合度 ${t.match_score}%` : null,
+          h("span", { class: "m" }, [t.applied_at ? `已應徵 ${fmtDay(t.applied_at)}` : null, t.match_score != null ? `契合度 ${t.match_score}%` : null,
             t.question_set.status === "preparing" ? "Ava 出題中⋯" : `${t.question_set.item_count} 題`,
             t.last_report ? `最近練習 ${fmtDate(t.last_report.ended_at)}・${t.last_report.overall_score} 分` : "還沒練習"].filter(Boolean).join("・"))),
         h("span", { class: "ch" }, icon("right")))),

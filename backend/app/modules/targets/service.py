@@ -75,6 +75,7 @@ def target_out(r, detail: bool = False) -> dict:
         "last_report": {"session_id": str(r["last_session_id"]), "overall_score": r["last_score"],
                         "ended_at": r["last_ended_at"]} if r["last_session_id"] else None,
         "jd_outdated": r["jd_outdated"], "last_practiced_at": r["last_practiced_at"], "created_at": r["created_at"],
+        "applied_at": r["applied_at"],
     }
 
 
@@ -195,11 +196,16 @@ async def create(user_id: UUID, raw_text: str | None, job_post_id: UUID | None, 
 
 
 async def patch(user_id: UUID, target_id: UUID, resume_id: UUID | None, clear_resume: bool, job: dict | None,
-                raw_text: str | None = None, source_url: str | None = None) -> dict:
+                raw_text: str | None = None, source_url: str | None = None, applied: bool | None = None) -> dict:
     from app.modules.preps import service as preps
     async with tx() as conn:
         t = await fetch(conn, user_id, target_id, active_only=True)
         changed = False
+        if applied is not None:
+            # 已經標過就保留原本的應徵日期；取消標記清掉日期。平台職缺也可以標（這是使用者自己的紀錄）
+            await conn.execute(
+                "UPDATE target_jobs SET applied_at = CASE WHEN $2 THEN COALESCE(applied_at, now()) END WHERE id = $1",
+                target_id, applied)
         if source_url is not None:
             if t["source"] != "user":
                 raise AppError(400, "VALIDATION_ERROR", "平台職缺的網址不能修改")
