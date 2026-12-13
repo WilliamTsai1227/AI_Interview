@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
@@ -58,7 +59,8 @@ class TargetPatch(BaseModel):
     job: JobFix | None = None
     raw_text: str | None = Field(default=None, max_length=20000)     # 只存文字，不會重新出題
     source_url: str | None = Field(default=None, max_length=1000)    # 空字串＝清除；不會重新出題
-    applied: bool | None = None                                      # 標記／取消「已應徵」
+    # 應徵進度：none 未應徵／applied 已應徵／interviewing 面試中／offer 錄取／rejected 未錄取
+    application_status: Literal["none", "applied", "interviewing", "offer", "rejected"] | None = None
 
     _url = field_validator("source_url")(_check_url)
 
@@ -84,7 +86,7 @@ async def get(target_id: UUID, user: CurrentUser = Depends(current_user)):
 async def patch(target_id: UUID, body: TargetPatch, user: CurrentUser = Depends(current_user)):
     return await service.patch(user.id, target_id, body.resume_id, body.clear_resume,
                                body.job.model_dump() if body.job else None, body.raw_text, body.source_url,
-                               body.applied)
+                               body.application_status)
 
 
 @router.post("/{target_id}/regenerate", status_code=202)

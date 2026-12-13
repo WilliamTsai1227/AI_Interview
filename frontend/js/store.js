@@ -6,6 +6,13 @@ export const MODES = { quick: { n: 3, min: 8, name: "快速", sub: "3 題・約 
 export const VOICE_MODES = { scripted: { name: "依題目", sub: "照題庫一題一題問，按麥克風作答" }, live: { name: "Live 對談", sub: "像真人面試一樣自由對談、即時追問，可以隨時插話" } };
 export const PERSONAS = { warm: { name: "溫和引導", sub: "適合第一次練習" }, real: { name: "真實模擬", sub: "像正式面試一樣" }, tough: { name: "壓力面試", sub: "會追問細節" } };
 export const LANGS = { zh: "中文", en: "English", mixed: "中英混合" };
+// 職缺的應徵進度（使用者自己記錄）；沒有狀態＝未應徵
+export const APP_STATUS = {
+  applied: { name: "已應徵", sub: "已經投遞履歷", icon: "check" },
+  interviewing: { name: "面試中", sub: "收到面試邀請或正在面試", icon: "chat" },
+  offer: { name: "錄取", sub: "拿到 offer", icon: "heart" },
+  rejected: { name: "未錄取", sub: "沒有通過或已結束", icon: "x" },
+};
 export const CATS = ["自我介紹", "技術深度", "系統設計", "團隊合作", "情境題", "動機與規劃"];
 export const DIFF = { basic: "基礎", medium: "中等", advanced: "進階" };
 export const EST = { basic: 2, medium: 3, advanced: 4 };

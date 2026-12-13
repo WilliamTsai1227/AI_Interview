@@ -1,6 +1,6 @@
 // 外框：主題、側欄。給各頁面共用（避免頁面與 main.js 循環匯入）。
 import { $, append, clear, h, icon, replace } from "./dom.js";
-import { feature, S } from "./store.js";
+import { APP_STATUS, feature, S } from "./store.js";
 import { openMenu } from "./ui.js";
 
 // ---------- 主題 ----------
@@ -65,7 +65,8 @@ export function renderSide() {
       title: `${t.job.company_name}・${t.job.title}` },
       h("span", { class: "jl", "aria-hidden": "true" }, (t.job.company_name || "?").slice(0, 1).toUpperCase()),
       h("span", { class: "t" }, h("span", null, t.job.company_name), h("small", null, t.job.title)),
-      t.applied_at ? h("span", { class: "ap", title: "已應徵", "aria-label": "已應徵" }, icon("check", 13)) : null));
+      APP_STATUS[t.application?.status] ? h("span", { class: `ap st-${t.application.status}`, title: APP_STATUS[t.application.status].name,
+        "aria-label": APP_STATUS[t.application.status].name }, icon(APP_STATUS[t.application.status].icon, 13)) : null));
   }
   if (tg.length > MAX_JOBS) list.append(navItem("targets", `全部職缺（${tg.length}）`, "target", S.route === "targets" && !S.routeArg));
 
