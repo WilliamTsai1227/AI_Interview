@@ -108,7 +108,7 @@ def _fake_brief(job: dict, resume: dict | None, seeds: list[dict], minutes: int)
         must_haves=[MustHave(skill=str(r)[:40], signal="能舉出實際做過的例子與結果") for r in reqs],
         highlights=[Highlight(item=p, dig="他負責的部分、遇到的困難與量化結果") for p in projects],
         concerns=[],
-        topics=[Topic(seed_no=i + 1, category=s["category"], title=s["category"], opening=s["text"][:120],
+        topics=[Topic(seed_no=i + 1, category=s["category"], title=s["category"], opening=s["text"][:200],
                       dig_into=["具體情境", "你的做法", "結果與數字"], minutes=per) for i, s in enumerate(seeds)])
 
 
@@ -155,6 +155,11 @@ def _bullets(rows: list[str]) -> str:
     return "\n".join(f"- {r}" for r in rows) if rows else "- （無）"
 
 
+OPENING_FREE = "先用開場問法（可以依前面的對話自然改寫）"
+# 使用者自己準備的題目：他想練的就是這幾題，要照原文問、照順序問完，不能換題或跳過
+OPENING_MINE = "這些是候選人自己準備、指定要練的題目：照議程順序、用開場問法的原文發問（可以加一句自然的轉場，但題目本身不要改寫、合併或跳過）"
+
+
 def instructions(*, brief: dict, job: dict, resume: dict | None, persona: str, language: str, length_mode: str,
                  candidate: str) -> str:
     tone, stuck = PERSONA.get(persona, PERSONA["real"])
@@ -180,7 +185,7 @@ def instructions(*, brief: dict, job: dict, resume: dict | None, persona: str, l
 
 # 流程
 1. 開場：一句話打招呼並介紹自己，請候選人做 1–2 分鐘的自我介紹。
-2. 依「面試議程」逐一聊每個主題：先用開場問法（可以依前面的對話自然改寫），再依回答追問 1–2 次——
+2. 依「面試議程」逐一聊每個主題：{OPENING_MINE if brief.get("only_mine") else OPENING_FREE}，再依回答追問 1–2 次——
    問具體情境、他「自己」做了什麼、結果與數字、做了哪些取捨。答得完整就不用硬追問，直接換下一個主題。
 3. 議程聊完或系統提醒時間到：問候選人有沒有想問的問題，簡短回答；不知道的公司細節就說之後由 HR 補充，不要編造。
 4. 結語：謝謝候選人，告訴他稍後會收到逐題評分與建議，然後停止發問。

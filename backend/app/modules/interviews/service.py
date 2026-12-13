@@ -213,7 +213,7 @@ def _fb_status(status: str | None) -> str:
 
 # ---------- 建立場次 ----------
 async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_given: bool, length_mode: str,
-                 persona: str, language: str, consent: bool, voice_mode: str = "scripted") -> dict:
+                 persona: str, language: str, consent: bool, voice_mode: str = "scripted", question_source: str = "all") -> dict:
     if not consent:
         raise bad_request("開始面試前需要同意錄音", {"recording_consent": "required"})
     await redis.rate_limit("interview_create", str(user_id))
@@ -246,11 +246,20 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
             target_id, user_id)
         if not t:
             raise not_found("找不到這個目標職缺")
-        if t["set_status"] != "ready":
-            raise AppError(409, "RESOURCE_NOT_READY", "Ava 還在出題，完成後就能開始")
+        mine = question_source == "mine"
         n = LENGTH[length_mode]
-        items = await conn.fetch(
-            "SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no LIMIT $2", t["set_id"], n)
+        if mine:
+            # 只問自己加的題目：照題庫順序取前 n 題，題目不夠也不補 AI 題（面試就短一點）；不用等 Ava 出完題
+            items = await conn.fetch(
+                """SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL AND source = 'user'
+                    ORDER BY order_no LIMIT $2""", t["set_id"], n)
+            if not items:
+                raise AppError(400, "NO_CUSTOM_QUESTIONS", "這個職缺還沒有你自己加的題目，先到題庫新增")
+        else:
+            if t["set_status"] != "ready":
+                raise AppError(409, "RESOURCE_NOT_READY", "Ava 還在出題，完成後就能開始")
+            items = await conn.fetch(
+                "SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no LIMIT $2", t["set_id"], n)
         job = await conn.fetchrow("SELECT * FROM job_posts WHERE id = $1", t["job_post_id"])
         rid = resume_id if resume_given else t["resume_id"]
         r = await resumes.owned(conn, user_id, rid) if rid else None
@@ -260,7 +269,7 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
     resume_snap = resumes.snapshot(r)
     # 題組不夠：自動補題並寫回題組（不讓使用者卡在「題數不足」）
     fill: list[dict] = []
-    if len(items) < n:
+    if len(items) < n and not mine:
         fill = await qa.plan_questions(job=job_snap, resume=resume_snap, categories=[], difficulty="medium",
                                        count=n - len(items), note="", existing=[i["text"] for i in items],
                                        language="en" if language == "en" else "zh", user_id=user_id)
@@ -284,7 +293,8 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
                        recording_consent_at, last_heartbeat_at, live_brief)
                 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now(), now(), $13) RETURNING *
                 """, user_id, target_id, job["id"], r["id"] if r else None, t["set_id"], length_mode, persona, language,
-                voice_mode, job_snap, resume_snap or {}, len(items), {"seeds": [_seed(it) for it in items]} if live else None)
+                voice_mode, job_snap, resume_snap or {}, len(items),
+                {"seeds": [_seed(it) for it in items], **({"only_mine": True} if mine else {})} if live else None)
             # live：題庫只當「種子」交給面試官簡報，題目等對談結束後才從逐字稿切出來
             for i, it in enumerate([] if live else items):
                 mode, cnt = it["followup_mode"], it["followup_count"]
@@ -308,7 +318,8 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
             await enqueue(conn, "prepare_live" if live else "synthesize_tts", {"session_id": str(s["id"])}, queue="interactive")
             await conn.execute(
                 "INSERT INTO app_events (user_id, event_name, properties) VALUES ($1, 'interview.created', $2)",
-                user_id, {"session_id": str(s["id"]), "length": length_mode, "persona": persona, "voice_mode": voice_mode})
+                user_id, {"session_id": str(s["id"]), "length": length_mode, "persona": persona, "voice_mode": voice_mode,
+                          "question_source": question_source})
             qs = await conn.fetch("SELECT id, order_no, category FROM session_questions WHERE session_id = $1 ORDER BY order_no", s["id"])
             out = await session_out(conn, s)
     except asyncpg.UniqueViolationError:
