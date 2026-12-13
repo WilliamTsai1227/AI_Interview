@@ -1,7 +1,8 @@
 // 外框：主題、側欄。給各頁面共用（避免頁面與 main.js 循環匯入）。
 import { $, append, clear, h, icon, replace } from "./dom.js";
-import { APP_STATUS, feature, S } from "./store.js";
-import { openMenu } from "./ui.js";
+import { patch } from "./api.js";
+import { APP_STATUS, feature, loadTargets, S } from "./store.js";
+import { closeModal, errorToast, openMenu, openModal, toast } from "./ui.js";
 
 // ---------- 主題 ----------
 // 預設淺色；「跟隨系統」要使用者自己選
@@ -29,6 +30,87 @@ export const closeDrawer = () => $("#app").classList.remove("open");
 const navItem = (id, label, ic, on) =>
   h("a", { class: `nav-i${on ? " on" : ""}`, href: `#${id}`, "aria-current": on ? "page" : null, onclick: closeDrawer }, icon(ic), h("span", { class: "t" }, label));
 
+// 側欄偏好（只存在這台裝置）：職缺區收合、從側欄隱藏的職缺
+const SIDE_KEY = "ai-side";
+function sidePrefs() {
+  try { return { folded: false, hidden: [], ...JSON.parse(localStorage.getItem(SIDE_KEY) || "{}") }; } catch { return { folded: false, hidden: [] }; }
+}
+// 正在看「全部職缺」：側欄的職缺有變（解析完、隱藏）時，列表頁也要跟著重畫
+const refreshJobList = () => { if (S.route === "targets" && !S.routeArg) import("./router.js").then((m) => m.rerender()); };
+function saveSidePrefs(p, { list = false } = {}) {
+  try { localStorage.setItem(SIDE_KEY, JSON.stringify(p)); } catch { /* 無痕模式 */ }
+  renderSide();
+  if (list) refreshJobList();
+}
+/** 從側欄隱藏的職缺 id（職缺頁的「全部職缺」用來顯示與還原）。 */
+export const hiddenJobs = () => new Set(sidePrefs().hidden);
+export function showAllJobs() { saveSidePrefs({ ...sidePrefs(), hidden: [] }); }
+
+// Ava 還在解析使用者貼上的職缺時，側欄每 4 秒更新一次，解析完就換成真正的公司名稱和職稱
+let parseTimer = null, parseTries = 0;
+const parsing = (t) => t.job.source === "user" && ["pending", "parsing"].includes(t.job.parse_status);
+function watchParsing() {
+  if (S.guest || parseTimer || !(S.targets || []).some(parsing)) { if (!parseTimer) parseTries = 0; return; }
+  if (++parseTries > 75) return;     // 約 5 分鐘還沒好就不再自動更新（背景工作可能卡住）
+  parseTimer = setTimeout(async () => {
+    parseTimer = null;
+    const sig = () => (S.targets || []).map((t) => `${t.id}:${t.job.parse_status}`).join();
+    const before = sig();
+    try { await loadTargets(); } catch { /* 下一輪再試 */ }
+    renderSide();
+    if (sig() !== before) refreshJobList();
+  }, 4000);
+}
+
+function renameJob(t) {
+  const company = h("input", { class: "inp", value: t.job.company_name || "", maxlength: 120, "aria-label": "公司名稱" });
+  const title = h("input", { class: "inp", value: t.job.title || "", maxlength: 120, "aria-label": "職稱" });
+  const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
+  let saving = false;
+  const save = async () => {
+    const c = company.value.trim(), ti = title.value.trim();
+    if (!c || !ti) { err.textContent = "公司名稱和職稱都要填"; return; }
+    if (saving) return;
+    saving = true;
+    try {
+      await patch(`/targets/${t.id}`, { job: { company_name: c, title: ti } });
+      await loadTargets();
+      closeModal();
+      renderSide();
+      toast("已重新命名");
+      if (JOB_ROUTES.has(S.route) && S.routeArg === t.id) import("./router.js").then((m) => m.rerender());
+      else refreshJobList();
+    } catch (e) { err.textContent = e.message; }
+    saving = false;
+  };
+  const enter = (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); save(); } };
+  company.addEventListener("keydown", enter);
+  title.addEventListener("keydown", enter);
+  openModal({ title: "重新命名職缺", cls: "sm", body: [
+    h("label", { class: "cfield", style: "margin-top:0" }, h("span", { class: "k" }, "公司名稱"), company),
+    h("label", { class: "cfield" }, h("span", { class: "k" }, "職稱"), title), err,
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:18px" },
+      h("button", { class: "btn out", type: "button", onclick: () => closeModal() }, "取消"),
+      h("button", { class: "btn pri", type: "button", onclick: save }, "儲存")),
+  ] });
+  company.focus();
+  company.select();
+}
+
+function jobMenu(anchor, t) {
+  const items = [];
+  if (t.job.source === "user") items.push({ label: "重新命名", sub: "修改公司名稱和職稱", v: "rename", icon: "pencil" });
+  items.push({ label: "從側欄隱藏", sub: "還是可以在「全部職缺」找到", v: "hide", icon: "eyeOff" });
+  openMenu(anchor, items, (v) => {
+    if (v === "rename") renameJob(t);
+    else {
+      const p = sidePrefs();
+      saveSidePrefs({ ...p, hidden: [...new Set([...p.hidden, t.id])] }, { list: true });
+      toast("已從側欄隱藏，可以到「全部職缺」重新顯示");
+    }
+  });
+}
+
 function recentFirst(tg) {
   const at = (t) => t.last_report?.ended_at || t.created_at || "";
   return [...tg].sort((a, b) => (at(b) > at(a) ? 1 : at(b) < at(a) ? -1 : 0));
@@ -46,9 +128,14 @@ export function renderSide() {
   }
   list.append(navItem("new", "新面試", "edit", S.route === "new" || S.route === "chat"));
 
-  // 職缺
-  const tg = recentFirst(S.targets || []);
+  // 職缺：可以收合整區、或把個別職缺從側欄隱藏（目前打開的職缺一定會顯示）
+  const all = recentFirst(S.targets || []);
   const inJob = JOB_ROUTES.has(S.route) ? S.routeArg : null;
+  const sp = sidePrefs();
+  const hidden = new Set(sp.hidden.filter((id) => all.some((t) => t.id === id)));
+  const tg = all.filter((t) => !hidden.has(t.id) || t.id === inJob);
+  const shown = sp.folded ? tg.filter((t) => t.id === inJob) : tg.slice(0, MAX_JOBS);
+  if (inJob && !shown.some((t) => t.id === inJob)) shown.push(...tg.filter((t) => t.id === inJob));
   const add = h("button", { class: "ib sm", type: "button", "aria-label": "新增職缺", onclick: (e) => {
     const anchor = e.currentTarget;
     import("./components/jd.js").then(({ addTargetMenuItems, guestAddTarget, onAddTargetPick }) => {
@@ -56,19 +143,27 @@ export function renderSide() {
       openMenu(anchor, addTargetMenuItems(), (v) => { closeDrawer(); onAddTargetPick(v); });
     });
   } }, icon("plus"));
-  list.append(h("div", { class: "side-h side-grp" }, h("a", { href: "#targets", onclick: closeDrawer }, "職缺"), add));
-  if (!tg.length) list.append(h("button", { class: "nav-i nav-empty", type: "button", onclick: () => { closeDrawer(); import("./components/jd.js").then((m) => m.openJd()); } },
+  const fold = h("button", { class: "side-fold", type: "button", "aria-expanded": String(!sp.folded), "aria-controls": "sideJobs",
+    title: sp.folded ? "展開職缺" : "收合職缺", onclick: () => saveSidePrefs({ ...sp, folded: !sp.folded }) },
+    "職缺", icon("chev", 14));
+  list.append(h("div", { class: `side-h side-grp${sp.folded ? " folded" : ""}` }, fold, add));
+  if (!all.length) list.append(h("button", { class: "nav-i nav-empty", type: "button", onclick: () => { closeDrawer(); import("./components/jd.js").then((m) => m.openJd()); } },
     icon("plus"), h("span", { class: "t" }, "貼上第一個職缺")));
-  for (const t of tg.slice(0, MAX_JOBS)) {
+  const jobs = h("div", { id: "sideJobs" });
+  list.append(jobs);
+  for (const t of shown) {
     const on = inJob === t.id;
-    list.append(h("a", { class: `nav-i nav-job${on ? " on" : ""}`, href: `#targets/${t.id}`, "aria-current": on ? "page" : null, onclick: closeDrawer,
-      title: `${t.job.company_name}・${t.job.title}` },
+    const more = h("button", { class: "ib sm nav-more", type: "button", "aria-label": `${t.job.company_name} 的更多動作`, title: "重新命名、隱藏",
+      onclick: (e) => jobMenu(e.currentTarget, t) }, icon("more", 16));
+    jobs.append(h("div", { class: "nav-row" }, h("a", { class: `nav-i nav-job${on ? " on" : ""}`, href: `#targets/${t.id}`, "aria-current": on ? "page" : null, onclick: closeDrawer,
+      title: `${t.job.company_name}・${t.job.title}`, oncontextmenu: (e) => { e.preventDefault(); jobMenu(more, t); } },
       h("span", { class: "jl", "aria-hidden": "true" }, (t.job.company_name || "?").slice(0, 1).toUpperCase()),
       h("span", { class: "t" }, h("span", null, t.job.company_name), h("small", null, t.job.title)),
       APP_STATUS[t.application?.status] ? h("span", { class: `ap st-${t.application.status}`, title: APP_STATUS[t.application.status].name,
-        "aria-label": APP_STATUS[t.application.status].name }, icon(APP_STATUS[t.application.status].icon, 13)) : null));
+        "aria-label": APP_STATUS[t.application.status].name }, icon(APP_STATUS[t.application.status].icon, 13)) : null), more));
   }
-  if (tg.length > MAX_JOBS) list.append(navItem("targets", `全部職缺（${tg.length}）`, "target", S.route === "targets" && !S.routeArg));
+  if (all.length > shown.length) list.append(navItem("targets", `全部職缺（${all.length}）`, "target", S.route === "targets" && !S.routeArg));
+  watchParsing();
 
   list.append(h("div", { class: "side-h", "aria-hidden": "true" }));
   list.append(navItem("report", "面試報告", "report", S.route === "report"));

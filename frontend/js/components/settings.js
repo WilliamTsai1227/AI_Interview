@@ -47,7 +47,6 @@ function general() {
 
 // 個人資料：自我介紹、經歷補充、GitHub 帳號、求職意向。填一次，能力落差分析和履歷健檢都會帶入
 async function personal(body) {
-  replace(body, h("div", { class: "center-load" }, "載入中⋯"));
   const { updated_at: _u, ...p } = await get("/career/profile");
   const pf = profileFields(p);
   const gh = ghInput(p.github_username);
@@ -87,7 +86,6 @@ async function personal(body) {
 const PARSE = { pending: "等待解析", parsing: "Ava 正在解析", parsed: "AI 已解析", failed: "解析失敗" };
 
 async function resume(body, rerender) {
-  replace(body, h("div", { class: "center-load" }, "載入中⋯"));
   const list = await loadResumes();
   const primary = list.find((r) => r.is_primary);
   let detail = null;
@@ -168,7 +166,6 @@ function pollParse(id, rerender, n = 0) {
 const MCP_DESC = { notion: "把面試報告匯出到你的 Notion，存成「AI Interview」頁面裡的資料庫。" };
 
 async function mcp(body) {
-  replace(body, h("div", { class: "center-load" }, "載入中⋯"));
   const res = await get("/mcp-connectors");
   if (!res.enabled) {
     replace(body, h("p", { class: "faint", style: "padding-top:12px" }, "連接功能尚未開放。"));
@@ -262,20 +259,36 @@ function deleteAccount() {
 export function openSettings(tab = "general", { onChanged } = {}) {
   if (requireLogin(tab === "resume" ? "登入後就能上傳履歷，Ava 會針對你寫的專案追問細節。" : "")) return;
   if (onChanged) changed = onChanged;
-  current = tab;
+  // 設定已經開著：只換分頁內容，不重開對話框（重開會重播淡入動畫，切換時整個閃一下）
+  const open = document.getElementById("scrim");
+  if (open?._settings) { open._settings(tab); return; }
+
   const body = h("div", { class: "set-body" });
-  const draw = () => {
-    if (tab === "resume") resume(body, () => openSettings("resume")).catch(errorToast);
-    else if (tab === "mcp") mcp(body).catch(errorToast);
-    else if (tab === "profile") personal(body).catch(errorToast);
-    else replace(body, tab === "account" ? account() : general());
-  };
-  openModal({ title: "設定", bodyStyle: "padding:0", onClose: () => { current = null; },
-    body: [h("div", { class: "set" },
-      h("nav", { class: "set-tabs", "aria-label": "設定分類" }, TABS.map(([k, n, ic]) =>
-        h("button", { type: "button", class: tab === k ? "on" : "", "aria-current": tab === k ? "page" : null, onclick: () => openSettings(k) }, icon(ic), n))),
-      body)] });
-  draw();
+  const tabs = TABS.map(([k, n, ic]) => h("button", { type: "button", dataset: { tab: k }, onclick: () => show(k) }, icon(ic), n));
+  let seq = 0;
+  function show(k) {
+    current = k;
+    for (const b of tabs) {
+      const on = b.dataset.tab === k;
+      b.classList.toggle("on", on);
+      on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    }
+    const my = ++seq;
+    const fill = { resume: (box) => resume(box, () => openSettings("resume")), mcp, profile: personal }[k];
+    if (!fill) { replace(body, k === "account" ? account() : general()); body.scrollTop = 0; return; }
+    // 要等伺服器的分頁：先畫在畫面外，好了再一次換上；超過 200ms 才顯示「載入中」，快的時候就不會閃
+    const box = h("div");
+    const slow = setTimeout(() => { if (my === seq) replace(body, h("div", { class: "center-load" }, "載入中⋯")); }, 200);
+    fill(box).then(() => {
+      if (my !== seq) return;     // 等待期間又換了分頁
+      replace(body, ...box.childNodes);
+      body.scrollTop = 0;
+    }).catch((e) => { if (my === seq) errorToast(e); }).finally(() => clearTimeout(slow));
+  }
+  const s = openModal({ title: "設定", bodyStyle: "padding:0", onClose: () => { current = null; },
+    body: [h("div", { class: "set" }, h("nav", { class: "set-tabs", "aria-label": "設定分類" }, tabs), body)] });
+  s._settings = show;
+  show(tab);
 }
 
 export function setSettingsListener(fn) { changed = fn; }
