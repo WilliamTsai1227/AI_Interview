@@ -552,6 +552,9 @@ audio.hidden-audio{display:none}
 .cfield{display:block;margin-top:14px}
 .cfield .k{display:block;font-size:.88rem;color:var(--ink-2);margin-bottom:6px}
 .cfield .k small{margin-left:8px;color:var(--ink-3)}
+/* 貼上職缺：職缺名稱、公司名稱並排，手機上改成上下 */
+.jd-names{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media (max-width:560px){.jd-names{grid-template-columns:1fr}}
 .cgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}
 .cform .pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .cform .pill.on svg{color:inherit}

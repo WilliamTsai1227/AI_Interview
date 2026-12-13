@@ -102,17 +102,21 @@ async def handle_parse_job(payload: dict) -> None:
         j = await conn.fetchrow("UPDATE job_posts SET parse_status = 'parsing' WHERE id = $1 RETURNING *", jid)
     if not j:
         return
+    # 使用者自己填的職稱、公司名稱放在原文前面，讓 Ava 解析時有正確的脈絡
+    hint = "\n".join(x for x in (j["title"] if j["title_locked"] else "", j["company_name"] if j["company_locked"] else "") if x)
+    raw = f"{hint}\n{j['raw_text'] or ''}" if hint else (j["raw_text"] or "")
     try:
-        out = await parsing.parse_jd(j["raw_text"] or "", user_id=j["owner_user_id"])
+        out = await parsing.parse_jd(raw, user_id=j["owner_user_id"])
     except Exception:
-        out = parsing.rough_jd(j["raw_text"] or "")    # AI 失敗：改用規則粗解析，出題照常進行
+        out = parsing.rough_jd(raw)    # AI 失敗：改用規則粗解析，出題照常進行
     emb = await ai.embed(f"{out.title}\n{out.company_name}\n" + "\n".join(out.duties + out.requirements),
                          user_id=j["owner_user_id"])
     async with tx() as conn:
         cat = await conn.fetchval("SELECT id FROM job_categories WHERE code = $1", out.category_code)
         await conn.execute(
             """
-            UPDATE job_posts SET company_name = $2, title = $3, city = NULLIF($4,''), location_text = NULLIF($5,''),
+            UPDATE job_posts SET company_name = CASE WHEN company_locked THEN company_name ELSE $2 END,
+                   title = CASE WHEN title_locked THEN title ELSE $3 END, city = NULLIF($4,''), location_text = NULLIF($5,''),
                    employment_type = NULLIF($6,''), work_mode = NULLIF($7,''), salary_text = NULLIF($8,''),
                    about = NULLIF($9,''), duties = $10, requirements = $11, tags = $12, work_language = $13,
                    seniority = NULLIF($14,''), category_id = $15, search_text = $16, embedding = $17,
@@ -123,7 +127,8 @@ async def handle_parse_job(payload: dict) -> None:
             out.salary_text, out.about, out.duties[:10], out.requirements[:10], out.tags[:8],
             out.work_language if out.work_language in ("zh", "en") else "zh",
             out.seniority if out.seniority in ("junior", "mid", "senior", "lead") else "",
-            cat, search_text(out.company_name, out.title, out.tags), emb)
+            cat, search_text(j["company_name"] if j["company_locked"] else out.company_name,
+                             j["title"] if j["title_locked"] else out.title, out.tags), emb)
         from app.modules.targets import service as targets
         await targets.after_job_ready(conn, target_id, replace=bool(payload.get("replace")))
 
