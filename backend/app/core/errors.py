@@ -41,8 +41,12 @@ def install(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(request: Request, exc: RequestValidationError):
-        fields = {".".join(str(p) for p in e["loc"][1:]) or "body": e["msg"] for e in exc.errors()}
-        return JSONResponse(_body(request, "VALIDATION_ERROR", "有欄位格式不正確", {"fields": fields}), status_code=400)
+        errs = exc.errors()
+        fields = {".".join(str(p) for p in e["loc"][1:]) or "body": e["msg"].removeprefix("Value error, ") for e in errs}
+        # 自訂驗證（ValueError）的訊息是寫給使用者看的中文，直接顯示；其他（型別、長度）用通用訊息
+        own = [e["msg"].removeprefix("Value error, ") for e in errs if e.get("type") == "value_error"]
+        return JSONResponse(_body(request, "VALIDATION_ERROR", own[0] if own else "有欄位格式不正確", {"fields": fields}),
+                            status_code=400)
 
     @app.exception_handler(asyncpg.CharacterNotInRepertoireError)
     @app.exception_handler(asyncpg.UntranslatableCharacterError)

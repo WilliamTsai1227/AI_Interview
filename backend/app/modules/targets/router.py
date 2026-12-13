@@ -1,28 +1,23 @@
-from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.core import urls
 from app.core.security import CurrentUser, current_user
 from app.modules.membership.quota import require_tokens
-from app.core.types import Line
+from app.core.types import Line, no_angle_brackets
 from app.modules.targets import service
 
 router = APIRouter(prefix="/targets", tags=["targets"])
 
 
 def _check_url(v: str | None) -> str | None:
-    """職缺網址（選填）：只接受 http(s)，避免 javascript: 之類的連結被放進 href。空字串＝清除。"""
+    """職缺網址（選填）：只接受公開的 http(s) 網址（規則見 app.core.urls）。空字串＝清除。"""
     if v is None:
         return None
     v = v.strip()
-    if not v:
-        return ""
-    u = urlsplit(v)
-    if u.scheme not in ("http", "https") or not u.netloc:
-        raise ValueError("職缺網址要以 http:// 或 https:// 開頭")
-    return v
+    return urls.public_url(v) if v else ""
 
 
 class TargetIn(BaseModel):
@@ -54,7 +49,7 @@ class JobFix(BaseModel):
     def _not_blank(cls, v: str | None) -> str | None:
         if v is not None and not v.strip():
             raise ValueError("職稱和公司名稱不能是空的")
-        return v.strip() if v is not None else None
+        return no_angle_brackets(v.strip()) if v is not None else None
 
 
 class TargetPatch(BaseModel):

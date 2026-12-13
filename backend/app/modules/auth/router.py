@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.core.config import settings
+from app.core.types import no_angle_brackets
 from app.modules.auth import google, service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -11,6 +12,8 @@ class RegisterIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=200)
     display_name: str = Field(default="", max_length=60)
+
+    _name = field_validator("display_name")(no_angle_brackets)
 
 
 class LoginIn(BaseModel):
