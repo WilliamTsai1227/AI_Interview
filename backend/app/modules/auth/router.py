@@ -43,7 +43,7 @@ async def logout(request: Request, response: Response):
 @router.get("/providers")
 async def providers():
     """登入頁用：有哪些第三方登入可以用。"""
-    return {"password": True, "google": settings.google_enabled}
+    return {"password": settings.password_auth_enabled, "google": settings.google_enabled}
 
 
 @router.get("/google/start", include_in_schema=True)

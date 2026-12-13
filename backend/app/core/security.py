@@ -73,5 +73,7 @@ def current_user(request: Request) -> CurrentUser:
     if data.get("typ"):          # 其他用途的 JWT（例如管理後台的工作階段）不能拿來當登入憑證
         raise AppError(401, "UNAUTHENTICATED", "請先登入")
     user = CurrentUser(UUID(data["sub"]), data.get("amr", "password"))
+    if user.amr == "password" and not settings.password_auth_enabled:     # 已關閉密碼登入：舊的密碼登入憑證不再有效
+        raise AppError(401, "UNAUTHENTICATED", "請改用 Google 登入")
     request.state.user_id = user.id
     return user

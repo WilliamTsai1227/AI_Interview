@@ -49,7 +49,13 @@ async def _event(conn, name: str, user_id, request: Request) -> None:
         (request.headers.get("user-agent") or "")[:300])
 
 
+def _require_password_auth() -> None:
+    if not settings.password_auth_enabled:
+        raise AppError(403, "PASSWORD_AUTH_DISABLED", "請使用 Google 登入")
+
+
 async def register(email: str, password: str, display_name: str, request: Request, response: Response) -> dict:
+    _require_password_auth()
     await redis.rate_limit("register", _client_ip(request) or "unknown")
     if len(password) < 8:
         raise AppError(400, "VALIDATION_ERROR", "密碼至少要 8 碼", {"fields": {"password": "至少 8 碼"}})
@@ -64,6 +70,7 @@ async def register(email: str, password: str, display_name: str, request: Reques
 
 
 async def login(email: str, password: str, request: Request, response: Response) -> dict:
+    _require_password_auth()
     await redis.rate_limit("login", _client_ip(request) or "unknown")
     eh = sha256(email.lower())
     if await redis.login_fail_count(eh) >= 5:
@@ -99,6 +106,8 @@ async def refresh(request: Request, response: Response) -> dict:
         else:
             if rt["expires_at"] < dt.datetime.now(dt.timezone.utc):
                 raise AppError(401, "UNAUTHENTICATED", "登入已過期，請重新登入")
+            if rt["auth_method"] == "password" and not settings.password_auth_enabled:
+                raise AppError(401, "UNAUTHENTICATED", "請改用 Google 登入")
             user = await repo.get_user(conn, rt["user_id"])
             if not user:
                 raise AppError(401, "UNAUTHENTICATED", "請重新登入")

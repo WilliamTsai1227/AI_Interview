@@ -17,8 +17,24 @@ export async function renderLogin(root, onDone, { modal = false, reason = "", mo
   const params = new URLSearchParams(location.search);
   let firstError = AUTH_ERRORS[params.get("auth_error")] || "";
   if (params.has("auth_error")) history.replaceState(null, "", location.pathname + location.hash);
-  let google = false;
-  try { google = (await fetch("/api/v1/auth/providers").then((r) => r.json())).google; } catch { /* 只顯示密碼登入 */ }
+  let google = false, password = false;
+  try { ({ google, password } = await fetch("/api/v1/auth/providers").then((r) => r.json())); } catch { /* 顯示無法登入 */ }
+  const terms = (lead) => h("div", { class: "switch-auth" }, lead,
+    h("a", { href: "/terms", target: "_blank", rel: "noopener", style: "text-decoration:underline" }, "服務條款"), "與",
+    h("a", { href: "/privacy", target: "_blank", rel: "noopener", style: "text-decoration:underline" }, "隱私權政策"));
+  const back = () => h("div", { class: "switch-auth" }, h("a", { href: "/landing", style: "text-decoration:underline" }, "回到產品介紹"));
+  // 正式環境只用 Google 登入：第一次登入就會建立帳號，不需要另外註冊
+  const drawGoogleOnly = () => {
+    const card = h("div", { class: "login-card" },
+      h("div", { class: "brand" }, icon("brand"), "AI Interview"),
+      h("h1", null, "登入或建立帳號"),
+      h("p", { class: "sub" }, reason || "針對你想應徵的職缺，一題一題練習語音面試。"),
+      google ? h("a", { class: "btn google", href: "/api/v1/auth/google/start" }, icon("google"), "使用 Google 繼續") : null,
+      h("div", { class: "form-err", role: "alert" }, firstError || (google ? "" : "目前無法登入，請稍後再試")),
+      terms("繼續即表示你同意"), back());
+    replace(root, modal ? card : h("div", { class: "login" }, card));
+  };
+  if (!password) { drawGoogleOnly(); return; }
   const draw = () => {
     const err = h("div", { class: "form-err", role: "alert" }, firstError);
     firstError = "";
@@ -52,13 +68,11 @@ export async function renderLogin(root, onDone, { modal = false, reason = "", mo
       google ? [h("a", { class: "btn google", href: "/api/v1/auth/google/start" }, icon("google"), "使用 Google 繼續"),
         h("div", { class: "or" }, "或使用 Email")] : null,
       mode === "register" ? name : null, email, pw, err, btn,
-      mode === "register" ? h("div", { class: "switch-auth" }, "建立帳號即表示你同意",
-        h("a", { href: "/terms", target: "_blank", rel: "noopener", style: "text-decoration:underline" }, "服務條款"), "與",
-        h("a", { href: "/privacy", target: "_blank", rel: "noopener", style: "text-decoration:underline" }, "隱私權政策")) : null,
+      mode === "register" ? terms("建立帳號即表示你同意") : null,
       h("div", { class: "switch-auth" }, mode === "login" ? "還沒有帳號？" : "已經有帳號？",
         h("button", { type: "button", onclick: () => { mode = mode === "login" ? "register" : "login"; draw(); } },
           mode === "login" ? "註冊" : "登入")),
-      h("div", { class: "switch-auth" }, h("a", { href: "/landing", style: "text-decoration:underline" }, "回到產品介紹")));
+      back());
     replace(root, modal ? form : h("div", { class: "login" }, form));
     (mode === "register" ? name : email).focus();
   };
