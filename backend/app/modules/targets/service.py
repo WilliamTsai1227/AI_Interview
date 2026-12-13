@@ -75,6 +75,8 @@ def target_out(r, detail: bool = False) -> dict:
         "last_report": {"session_id": str(r["last_session_id"]), "overall_score": r["last_score"],
                         "ended_at": r["last_ended_at"]} if r["last_session_id"] else None,
         "jd_outdated": r["jd_outdated"], "last_practiced_at": r["last_practiced_at"], "created_at": r["created_at"],
+        "application": {"status": r["application_status"], "applied_at": r["applied_at"],
+                        "updated_at": r["application_updated_at"]},
     }
 
 
@@ -195,11 +197,22 @@ async def create(user_id: UUID, raw_text: str | None, job_post_id: UUID | None, 
 
 
 async def patch(user_id: UUID, target_id: UUID, resume_id: UUID | None, clear_resume: bool, job: dict | None,
-                raw_text: str | None = None, source_url: str | None = None) -> dict:
+                raw_text: str | None = None, source_url: str | None = None, application_status: str | None = None) -> dict:
     from app.modules.preps import service as preps
     async with tx() as conn:
         t = await fetch(conn, user_id, target_id, active_only=True)
         changed = False
+        if application_status is not None:
+            # 應徵進度（使用者自己的紀錄，平台職缺也可以標）："none" 清除。
+            # applied_at 記第一次應徵的日期，之後改成面試中、錄取都保留；狀態有變才更新 application_updated_at
+            st = None if application_status == "none" else application_status
+            await conn.execute(
+                """UPDATE target_jobs SET application_status = $2::text,
+                          applied_at = CASE WHEN $2::text IS NULL THEN NULL ELSE COALESCE(applied_at, now()) END,
+                          application_updated_at = CASE WHEN $2::text IS NULL THEN NULL
+                                                        WHEN application_status IS DISTINCT FROM $2::text THEN now()
+                                                        ELSE application_updated_at END
+                    WHERE id = $1""", target_id, st)
         if source_url is not None:
             if t["source"] != "user":
                 raise AppError(400, "VALIDATION_ERROR", "平台職缺的網址不能修改")
