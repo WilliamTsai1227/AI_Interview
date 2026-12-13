@@ -1,0 +1,151 @@
+# 部署到 AWS EC2（正式環境）：PROD 分支有新 commit 就跑 deploy/ec2/deploy-ec2.sh，也可以手動觸發
+#   流程：功能分支 → main（穩定版）→ PROD（部署）
+#   - production 環境設了必要審核者：每次部署要在 Actions 頁面按核准，金鑰才會交給這個 job
+#   - EC2 的 22 埠平常只對自己開；部署前用 OIDC 換到的 AWS 角色把這台 runner 的 IP 臨時加進安全群組，結束一定移除
+#   - repo 是公開的，log 誰都看得到：不要印出 secret 的值
+#   需要的 secret（放在 production 環境）：
+#     SETTINGS_ENV      deploy/ec2/settings.env 的完整內容
+#     ENV_PROD          backend/.env.prod 的完整內容
+#     KUBECONFIG_EC2    ~/.kube/ec2.yaml 的完整內容（server 是 https://127.0.0.1:<TUNNEL_PORT>）
+#     EC2_SSH_KEY       登入 EC2 的 SSH 私鑰（.pem 內容）
+#     EC2_HOST          EC2 的 Elastic IP
+#     EC2_KNOWN_HOSTS   EC2 的 host key（ssh-keyscan 的輸出，主機名稱要是 EC2_HOST）
+#     AWS_ROLE_ARN      給 GitHub OIDC 用的 IAM Role（只能改這個安全群組的 22 埠規則）
+#     AWS_REGION        EC2 所在 region（ap-southeast-1）
+#     EC2_SG_ID         EC2 的安全群組 ID
+name: Deploy to EC2
+
+on:
+  push:
+    branches: [PROD]
+  workflow_dispatch:
+
+# 同一時間只跑一個部署；新的部署排隊等前一個跑完，不中途取消（取消會留下跑到一半的 migration／滾動更新）
+concurrency:
+  group: deploy-ec2
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write   # 用 GITHUB_TOKEN 推 image 到 GHCR
+  id-token: write   # 用 OIDC 換 AWS 臨時憑證
+
+jobs:
+  deploy:
+    # 手動觸發時也只允許從 PROD 部署
+    if: github.ref == 'refs/heads/PROD'
+    # EC2 是 t4g（arm64）：用 arm64 runner 原生 build，不用 QEMU 模擬
+    runs-on: ubuntu-24.04-arm
+    environment: production
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: 登入 GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: azure/setup-kubectl@v4
+
+      - name: 確認有 shasum
+        run: command -v shasum >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq libdigest-sha-perl; }
+
+      - name: 準備設定檔、SSH、kubeconfig
+        env:
+          SETTINGS_ENV: ${{ secrets.SETTINGS_ENV }}
+          ENV_PROD: ${{ secrets.ENV_PROD }}
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG_EC2 }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          for v in SETTINGS_ENV ENV_PROD KUBECONFIG_CONTENT EC2_SSH_KEY EC2_HOST EC2_KNOWN_HOSTS; do
+            [[ -n ${!v} ]] || { echo "::error::production 環境缺少 secret：$v"; exit 1; }
+          done
+          printf '%s\n' "$SETTINGS_ENV" > deploy/ec2/settings.env
+          printf '%s\n' "$ENV_PROD" > backend/.env.prod
+
+          # 從 settings.env 讀 Host 名稱、kubeconfig 路徑、網域，寫成跟 Mac 上一樣的環境
+          set -a; source deploy/ec2/settings.env; set +a
+          echo "EC2_SSH=$EC2_SSH" >> "$GITHUB_ENV"
+          echo "DOMAIN=$DOMAIN" >> "$GITHUB_ENV"
+          echo "ACME_ENV=$ACME_ENV" >> "$GITHUB_ENV"
+
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/ec2_key
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host $EC2_SSH
+            HostName $EC2_HOST
+            User ubuntu
+            IdentityFile ~/.ssh/ec2_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ConnectTimeout 10
+            ServerAliveInterval 30
+          EOF
+
+          kc=${KUBECONFIG_EC2/#\~/$HOME}
+          mkdir -p "$(dirname "$kc")"
+          printf '%s\n' "$KUBECONFIG_CONTENT" > "$kc"
+
+      - name: 取得 AWS 臨時憑證（OIDC）
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ secrets.AWS_REGION }}
+
+      - name: 臨時開放這台 runner 連 EC2 的 22 埠
+        env:
+          SG_ID: ${{ secrets.EC2_SG_ID }}
+        run: |
+          ip=$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')
+          [[ $ip =~ ^[0-9]+(\.[0-9]+){3}$ ]] || { echo "::error::拿不到 runner 的 IPv4"; exit 1; }
+          echo "::add-mask::$ip"
+          echo "RUNNER_IP=$ip" >> "$GITHUB_ENV"
+          aws ec2 authorize-security-group-ingress --group-id "$SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$ip/32,Description=github-actions-${{ github.run_id }}}]" \
+            >/dev/null
+          # 安全群組規則要幾秒才生效
+          for i in $(seq 1 12); do
+            ssh "$EC2_SSH" true 2>/dev/null && { echo "SSH 連線成功"; exit 0; }
+            sleep 5
+          done
+          echo "::error::60 秒內 SSH 連不上 EC2"; exit 1
+
+      - name: 部署
+        run: ./deploy/ec2/deploy-ec2.sh
+
+      - name: Health check
+        run: |
+          # staging 憑證不被信任，只在 staging 時略過憑證檢查
+          insecure=(); [[ $ACME_ENV == staging ]] && insecure=(-k)
+          for i in $(seq 1 12); do
+            code=$(curl -s "${insecure[@]}" -o /dev/null -w '%{http_code}' "https://$DOMAIN/api/v1/health" || true)
+            [[ $code == 200 ]] && { echo "health check 200"; exit 0; }
+            echo "health check 回 $code，10 秒後重試"; sleep 10
+          done
+          echo "::error::health check 2 分鐘內沒有回 200"; exit 1
+
+      - name: 移除 22 埠的臨時規則
+        if: always() && env.RUNNER_IP != ''
+        env:
+          SG_ID: ${{ secrets.EC2_SG_ID }}
+        run: |
+          aws ec2 revoke-security-group-ingress --group-id "$SG_ID" \
+            --ip-permissions "IpProtocol=tcp,FromPort=22,ToPort=22,IpRanges=[{CidrIp=$RUNNER_IP/32}]" \
+            >/dev/null
+
+      - name: 清掉金鑰檔
+        if: always()
+        run: rm -f ~/.ssh/ec2_key backend/.env.prod deploy/ec2/settings.env
