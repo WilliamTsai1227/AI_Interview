@@ -295,4 +295,4 @@ def test_unsafe_production_config_refuses_to_start():
     assert Settings(env="prod", base_url="https://ai.example.com", jwt_secret=ok_secret, cookie_secure=False).security_problems()
     assert Settings(env="prod", base_url="http://ai.example.com", jwt_secret=ok_secret, newebpay_env="production").security_problems()
     assert Settings(env="prod", base_url="https://ai.example.com", jwt_secret=ok_secret, cookie_secure=True,
-                    password_auth_enabled=False).security_problems() == []    # 本機 .env 開著密碼登入，這裡明確關掉
+                    password_auth_enabled=False, admin_console_password="").security_problems() == []    # 本機 .env 開著密碼登入，這裡明確關掉

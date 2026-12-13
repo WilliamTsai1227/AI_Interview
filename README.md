@@ -102,7 +102,7 @@ docker compose up -d api worker     # 只用 restart 不會讀到新的 .env
 | `GOOGLE_CLIENT_SECRET` | 空白 | Google 登入的用戶端密鑰（`GOCSPX-` 開頭）。要跟上面的 Client ID 是同一組；對不起來時 Google 會回 `invalid_client`。 |
 | `ADMIN_GOOGLE_EMAILS` | 空白 | 可以進管理後台（`/#admin`）的帳號 Email，逗號分隔。還要「這次是用 Google 登入」並輸入下面的後台帳密才進得去；同一個帳號用密碼登入看不到後台。三個管理後台變數任一留白 → 後台關閉。 |
 | `ADMIN_CONSOLE_USERNAME` | 空白 | 管理後台的帳號（Google 登入後還要再輸入一次）。 |
-| `ADMIN_CONSOLE_PASSWORD` | 空白 | 管理後台的密碼。用長一點的隨機字串（`openssl rand -base64 24`）。換掉後，已經進後台的人會立刻被登出。密碼錯 5 次鎖 15 分鐘。 |
+| `ADMIN_CONSOLE_PASSWORD` | 空白 | 管理後台的密碼。用長一點的隨機字串（`openssl rand -base64 24`）；對外上線時少於 16 字元或跟帳號相同，API 會拒絕啟動。換掉後，已經進後台的人會立刻被登出。密碼錯 5 次鎖 15 分鐘。 |
 | `ADMIN_CONSOLE_MINUTES` | `30` | 輸入後台密碼後可以用幾分鐘，之後要重新輸入。 |
 | `GOOGLE_REDIRECT_URI` | 空白（＝`BASE_URL` + `/api/v1/auth/google/callback`） | Google 登入完成後導回來的網址。一般留空即可，會自動用 `BASE_URL` 組出來。必須跟 Google Cloud 上填的「已授權的重新導向 URI」完全一樣。 |
 
