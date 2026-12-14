@@ -19,7 +19,7 @@ class CreateIn(BaseModel):
     persona: Literal["warm", "real", "tough"] = "warm"
     language: Literal["zh", "en", "mixed"] = "zh"
     voice_mode: Literal["scripted", "live"] = "scripted"   # live：GPT-Live 自由對談
-    question_source: Literal["all", "mine"] = "all"        # mine：只問使用者自己加的題目（照原文問、不補 AI 題）
+    question_source: Literal["all", "mine", "bank"] = "all"   # mine：只問這個職缺裡自己加的題目；bank：只問預設題庫（照原文問、不補 AI 題）
     recording_consent: bool = False
 
 

@@ -1,6 +1,6 @@
-// 設定：一般／個人資料／履歷／連接 Notion（MCP 連接器）／帳號。
+// 設定：一般／個人資料／履歷／預設題庫／連接 Notion（MCP 連接器）／帳號。
 import { del, get, patch, post, put, uploadFile } from "../api.js";
-import { h, icon, replace } from "../dom.js";
+import { h, icon, onEnter, replace, trackComposition } from "../dom.js";
 import { renderSide, setTheme } from "../shell.js";
 import { requireLogin } from "../guest.js";
 import { fmtDay, fmtSize, LANGS, loadMe, loadResumes, MODES, PERSONAS, prefs, resumesFull, S } from "../store.js";
@@ -12,8 +12,9 @@ import { openResumePreview } from "./resumePreview.js";
 const fmtPts = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString();
 
 // 「個人資料」和能力落差分析的補充資料是同一份（/career/profile），兩邊都能改
-const TABS = [["general", "一般", "gear"], ["profile", "個人資料", "brief"], ["resume", "履歷", "file"], ["mcp", "連接 Notion", "link"], ["account", "帳號", "user"]];
+const TABS = [["general", "一般", "gear"], ["profile", "個人資料", "brief"], ["resume", "履歷", "file"], ["bank", "預設題庫", "book"], ["mcp", "連接 Notion", "link"], ["account", "帳號", "user"]];
 let current = "general";
+let bankDirty = false;      // 預設題庫改過：關掉設定時重畫目前頁面（新面試、職缺題庫會顯示題數）
 let changed = null;
 
 function select(options, value, onChange, label) {
@@ -81,6 +82,85 @@ async function personal(body) {
     pf.wish,
     err,
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:18px" }, saveBtn));
+}
+
+// 預設題庫：每個職缺都想練的題目。可以加到全部職缺、新增職缺時自動加入，開始面試時也能只練這些題目
+async function bankTab(box) {
+  let data = await get("/me/questions");
+  let editing = null, busy = false;
+  const root = h("div");      // 之後只重畫 root：分頁內容換上畫面後 root 還是同一個元素
+  box.append(root);
+  async function act(fn, ok) {
+    if (busy) return;
+    busy = true;
+    try { const r = await fn(); data = await get("/me/questions"); if (ok) toast(typeof ok === "function" ? ok(r) : ok); bankDirty = true; }
+    catch (e) { errorToast(e); }
+    busy = false;
+    draw();
+  }
+  const ta = trackComposition(h("textarea", { class: "inp", rows: 3, "aria-label": "新增預設題目",
+    placeholder: "輸入題目，例如：請用一分鐘介紹你自己\n已經準備好一串題目？直接貼上，每行一題（一次最多 20 題）" }));
+  const add = () => {
+    const lines = ta.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (!lines.length) { toast("題目內容不能是空的"); ta.focus(); return; }
+    act(() => post("/me/questions", { texts: lines }), (r) => { ta.value = ""; return `已新增 ${r.added} 題${r.skipped ? `（${r.skipped} 題重複，已略過）` : ""}`; })
+      .then(() => ta.focus());
+  };
+  const move = (i, d) => {
+    const ids = data.items.map((q) => q.id);
+    [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
+    act(() => put("/me/questions/order", { item_ids: ids })).then(() => root.querySelector(`[data-bq="${ids[i + d]}"] [data-mv="${d}"]`)?.focus());
+  };
+  function row(q, i, n) {
+    if (editing === q.id) {
+      const inp = trackComposition(h("textarea", { class: "inp", rows: 2, value: q.text, "aria-label": "題目內容" }));
+      const save = () => {
+        const v = inp.value.trim();
+        if (!v) { toast("題目內容不能是空的"); return; }
+        editing = null;
+        act(() => patch(`/me/questions/${q.id}`, { text: v }), "已儲存");
+      };
+      inp.addEventListener("keydown", onEnter(save));
+      setTimeout(() => inp.focus());
+      return h("div", { class: "bq-row" }, h("span", { class: "no" }, i + 1), h("div", { class: "bd" }, inp,
+        h("div", { class: "row", style: "margin-top:6px" }, h("button", { class: "btn pri sm", type: "button", onclick: save }, "儲存"),
+          h("button", { class: "btn ghost sm", type: "button", onclick: () => { editing = null; draw(); } }, "取消"))));
+    }
+    return h("div", { class: "bq-row", dataset: { bq: q.id } }, h("span", { class: "no" }, i + 1), h("div", { class: "bd" }, q.text),
+      h("div", { class: "ops" },
+        h("button", { class: "ib sm", type: "button", "aria-label": "往上移", dataset: { mv: "-1" }, disabled: i === 0, onclick: () => move(i, -1) }, icon("arrUp")),
+        h("button", { class: "ib sm", type: "button", "aria-label": "往下移", dataset: { mv: "1" }, disabled: i === n - 1, onclick: () => move(i, 1) }, icon("arrDn")),
+        h("button", { class: "ib sm", type: "button", "aria-label": "編輯", onclick: () => { editing = q.id; draw(); } }, icon("pencil")),
+        h("button", { class: "ib sm", type: "button", "aria-label": "刪除", onclick: async () => {
+          if (await confirmBox({ title: "從預設題庫刪除這一題？", text: "已經加到職缺題庫裡的這一題不會被刪除。", ok: "刪除", danger: true })) {
+            act(() => del(`/me/questions/${q.id}`), "已刪除");
+          }
+        } }, icon("trash"))));
+  }
+  async function applyAll() {
+    const n = (S.targets || []).length;
+    if (!n) { toast("還沒有職缺；之後新增職缺時，可以讓預設題庫自動加入"); return; }
+    if (!(await confirmBox({ title: `加到全部 ${n} 個職缺？`, text: "每個職缺的題庫都會加入這些題目，排在 Ava 出的題目前面；已經有的題目會跳過。",
+      ok: "加入" }))) return;
+    act(() => post("/me/questions/apply", {}), (r) => r.added ? `已把 ${r.added} 題加到 ${r.targets} 個職缺` : "每個職缺都已經有這些題目了");
+  }
+  function draw() {
+    const items = data.items;
+    replace(root,
+      h("p", { class: "faint", style: "margin:12px 0 0" }, "每個職缺都想練的題目（例如自我介紹、離職原因）放這裡，就不用每個職缺重複輸入。開始面試時選「預設題庫」，就能只練這些題目。"),
+      h("div", { class: "bq-list" }, items.length ? items.map((q, i) => row(q, i, items.length))
+        : h("p", { class: "muted", style: "padding:10px 0" }, "還沒有題目。在下面輸入或貼上你常被問到的題目。")),
+      h("div", { class: "srow col", style: "border:0;padding-top:4px" }, ta,
+        h("div", { class: "row" }, h("button", { class: "btn pri sm", type: "button", onclick: add }, icon("plus"), "加入預設題庫"))),
+      h("label", { class: "srow", style: "cursor:pointer" },
+        h("span", null, "新增職缺時自動加入", h("span", { class: "faint", style: "display:block;font-size:.84rem" }, "之後新增的職缺，題庫裡會先放好這些題目")),
+        h("input", { type: "checkbox", checked: data.auto_apply, "aria-label": "新增職缺時自動加入預設題庫",
+          onchange: (e) => act(() => put("/me/questions/auto-apply", { on: e.target.checked }), e.target.checked ? "之後新增的職缺會自動加入預設題庫" : "已關閉自動加入") })),
+      items.length ? h("div", { class: "srow" },
+        h("span", null, "加到現有的職缺", h("span", { class: "faint", style: "display:block;font-size:.84rem" }, "也可以在職缺的「題庫」分頁，只加到那個職缺")),
+        h("button", { class: "btn out sm", type: "button", onclick: applyAll }, "加到全部職缺")) : null);
+  }
+  draw();
 }
 
 const PARSE = { pending: "等待解析", parsing: "Ava 正在解析", parsed: "AI 已解析", failed: "解析失敗" };
@@ -272,9 +352,10 @@ export function openSettings(tab = "general", { onChanged } = {}) {
       const on = b.dataset.tab === k;
       b.classList.toggle("on", on);
       on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+      if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" });     // 手機上分頁列可以橫向捲動：選到的分頁要看得到
     }
     const my = ++seq;
-    const fill = { resume: (box) => resume(box, () => openSettings("resume")), mcp, profile: personal }[k];
+    const fill = { resume: (box) => resume(box, () => openSettings("resume")), mcp, profile: personal, bank: bankTab }[k];
     if (!fill) { replace(body, k === "account" ? account() : general()); body.scrollTop = 0; return; }
     // 要等伺服器的分頁：先畫在畫面外，好了再一次換上；超過 200ms 才顯示「載入中」，快的時候就不會閃
     const box = h("div");
@@ -285,7 +366,11 @@ export function openSettings(tab = "general", { onChanged } = {}) {
       body.scrollTop = 0;
     }).catch((e) => { if (my === seq) errorToast(e); }).finally(() => clearTimeout(slow));
   }
-  const s = openModal({ title: "設定", bodyStyle: "padding:0", onClose: () => { current = null; },
+  const s = openModal({ title: "設定", bodyStyle: "padding:0", onClose: () => {
+    current = null;
+    if (bankDirty && ["new", "questions"].includes(S.route)) import("../router.js").then((m) => m.rerender());
+    bankDirty = false;
+  },
     body: [h("div", { class: "set" }, h("nav", { class: "set-tabs", "aria-label": "設定分類" }, tabs), body)] });
   s._settings = show;
   show(tab);

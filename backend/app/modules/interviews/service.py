@@ -22,6 +22,7 @@ from app.ai.agents import questions as qa
 from app.core import db, redis
 from app.core.config import settings
 from app.core.errors import AppError, bad_request, not_found, state_conflict
+from app.modules.bank import service as bank
 from app.modules.questions import service as questions
 from app.modules.resumes import service as resumes
 from app.modules.uploads import service as uploads
@@ -246,9 +247,19 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
             target_id, user_id)
         if not t:
             raise not_found("找不到這個目標職缺")
-        mine = question_source == "mine"
+        mine = question_source in ("mine", "bank")
         n = LENGTH[length_mode]
-        if mine:
+        if question_source == "bank":
+            # 只練預設題庫：先把預設題庫複製進這個職缺的題組（已經有的跳過），再照預設題庫的順序取前 n 題
+            async with tx() as c2:
+                bank_rows = await bank.rows(c2, user_id)
+                if not bank_rows:
+                    raise AppError(400, "NO_BANK_QUESTIONS", "預設題庫還沒有題目，先到「設定 → 預設題庫」新增")
+                await bank.copy_into(c2, user_id, t["set_id"])
+            by_text = {questions.norm(r["text"]): r for r in await conn.fetch(
+                "SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no", t["set_id"])}
+            items = [by_text[k] for k in (questions.norm(b["text"]) for b in bank_rows) if k in by_text][:n]
+        elif mine:
             # 只問自己加的題目：照題庫順序取前 n 題，題目不夠也不補 AI 題（面試就短一點）；不用等 Ava 出完題
             items = await conn.fetch(
                 """SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL AND source = 'user'

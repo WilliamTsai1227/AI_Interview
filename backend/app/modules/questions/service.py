@@ -238,12 +238,8 @@ async def _place_user_items(conn: db.Connection, set_id: UUID, new_ids: list[UUI
         await conn.execute("UPDATE question_set_items SET order_no = $2 WHERE id = $1", iid, no)
 
 
-def _norm(t: str) -> str:
-    return " ".join(t.split()).lower()
-
-
-async def add_many(user_id: UUID, target_id: UUID, texts: list[str], category: str) -> dict:
-    """一次貼上多題（每行一題）：去掉空行與重複（包含題庫裡已有的），排在 Ava 出的題目前面。"""
+def clean_lines(texts: list[str]) -> list[str]:
+    """貼上的題目：拿掉題號、項目符號與空行，檢查題數和長度。"""
     clean = [_BULLET.sub("", " ".join(t.split())).strip() for t in texts]
     clean = [t for t in clean if t]
     if not clean:
@@ -252,23 +248,39 @@ async def add_many(user_id: UUID, target_id: UUID, texts: list[str], category: s
         raise bad_request(f"一次最多新增 {MAX_PASTE} 題", {"texts": f"≤ {MAX_PASTE}"})
     if any(len(t) > 500 for t in clean):
         raise bad_request("每題最多 500 字", {"texts": "≤ 500"})
+    return clean
+
+
+def norm(t: str) -> str:
+    return " ".join(t.split()).lower()
+
+
+async def add_many(user_id: UUID, target_id: UUID, texts: list[str], category: str) -> dict:
+    """一次貼上多題（每行一題）：去掉空行與重複（包含題庫裡已有的），排在 Ava 出的題目前面。"""
+    clean = clean_lines(texts)
     async with tx() as conn:
         s = await owned_set(conn, user_id, target_id)
-        seen = {_norm(r["text"]) for r in await conn.fetch(
-            "SELECT text FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL", s["id"])}
-        new = []
-        for t in clean:
-            if _norm(t) not in seen:
-                seen.add(_norm(t))
-                new.append(t)
-        at = await _user_block_end(conn, s["id"])
-        ids = await append_items(conn, s["id"], [{"category": category or "自訂", "difficulty": "medium", "text": t,
-                                                  "followup_mode": "adaptive", "followup_count": 1} for t in new], source="user")
-        if ids:
-            await _place_user_items(conn, s["id"], ids, at)
-        for iid in ids:
-            await enqueue(conn, "build_rubric", {"item_id": str(iid)})
+        ids = await add_user_items(conn, s["id"], [(t, category or "自訂") for t in clean])
         return {"added": len(ids), "skipped": len(clean) - len(ids), "items": await _items(conn, s["id"])}
+
+
+async def add_user_items(conn: db.Connection, set_id: UUID, pairs: list[tuple[str, str]]) -> list[UUID]:
+    """把使用者的題目（題目, 類型）加進題組：跳過題組裡已有的（不分大小寫、空白），排在 Ava 出的題目前面。
+    要在交易裡呼叫（重新編號靠延遲檢查的唯一約束）。"""
+    seen = {norm(r["text"]) for r in await conn.fetch(
+        "SELECT text FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL", set_id)}
+    new = []
+    for t, cat in pairs:
+        if norm(t) not in seen:
+            seen.add(norm(t))
+            new.append({"category": cat, "difficulty": "medium", "text": t, "followup_mode": "adaptive", "followup_count": 1})
+    at = await _user_block_end(conn, set_id)
+    ids = await append_items(conn, set_id, new, source="user")
+    if ids:
+        await _place_user_items(conn, set_id, ids, at)
+    for iid in ids:
+        await enqueue(conn, "build_rubric", {"item_id": str(iid)})
+    return ids
 
 
 async def add(user_id: UUID, target_id: UUID, text_: str, category: str, difficulty: str, followup: dict | None) -> dict:
