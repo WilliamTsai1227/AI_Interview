@@ -2,6 +2,7 @@
 import { get, post } from "../api.js";
 import { addTargetMenuItems, onAddTargetPick, openJd } from "../components/jd.js";
 import { openSettings } from "../components/settings.js";
+import { insufficientDialog, loadRates, openWallet, rememberReturn } from "../components/wallet.js";
 import { requireLogin } from "../guest.js";
 import { tourWelcome } from "../components/tours.js";
 import { h, icon, replace, skel } from "../dom.js";
@@ -10,11 +11,36 @@ import { renderSide } from "../shell.js";
 import { DIFF, EST, feature, fuExpected, LANGS, loadMe, loadResumes, loadTargets, MODES, PERSONAS, pickTarget, prefs, S, VOICE_MODES } from "../store.js";
 import { confirmBox, errorToast, openMenu, seg, setHead, toast } from "../ui.js";
 
+const SETUP_KEY = "ai-new-setup";
+
+// 開始前先告訴使用者這場要扣幾點（後端開始時會再檢查一次）
+function costLine(st, live) {
+  const left = S.me?.usage?.credits_remaining;
+  if (!st.rates || S.me?.membership?.unlimited || left == null) return null;
+  const items = Object.fromEntries(st.rates.items.map((i) => [i.key, i]));
+  const pts = live ? items.live?.options.find((o) => o.length === st.mode)?.max_points : items[`interview_${st.mode}`]?.points;
+  if (pts == null) return null;
+  const text = live ? `開始時先預扣 ${pts} 點，結束後依實際通話時間結算，多的退回` : `這場會扣 ${pts} 點；提前結束只扣完成題數的比例`;
+  const short = pts - left;
+  return h("div", { class: "su-cost" },
+    h("span", null, text),
+    h("span", { class: "faint", style: "display:block" }, short > 0 ? `你目前可用 ${left} 點，還差 ${short} 點・` : `目前可用 ${left} 點・`,
+      h("button", { class: "linkb", type: "button", onclick: () => openWallet({ tab: short > 0 ? "topup" : "rates", need: short > 0 ? short : undefined }) },
+        short > 0 ? "儲值點數" : "扣點說明")));
+}
+
 export async function render(view, _arg, ctx) {
   setHead(null, "新面試");
   const p = prefs();
   const st = { mode: p.default_length, persona: p.default_persona, lang: p.default_language, voice: p.default_voice_mode, more: true, questions: null, busy: false,
-    src: "all", bank: [] };     // src：all 題庫照順序；mine 只問這個職缺裡自己加的題目；bank 只問常用題目
+    src: "all", bank: [], rates: null };     // src：all 題庫照順序；mine 只問這個職缺裡自己加的題目；bank 只問常用題目
+  // 點數不夠去儲值前記下的設定：付款完成回來時還原（不會自動開始，要使用者自己按）
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SETUP_KEY) || "null");
+    sessionStorage.removeItem(SETUP_KEY);
+    if (saved) Object.assign(st, { mode: saved.mode, persona: saved.persona, lang: saved.lang, voice: saved.voice, src: saved.src });
+  } catch { /* 無痕模式 */ }
+  if (!S.guest) loadRates().then((r) => { st.rates = r; if (root.isConnected) draw(); }).catch(() => {});
   let poll = null;
   const root = h("div", { class: "setup-wrap" });
   view.append(root);
@@ -67,7 +93,7 @@ export async function render(view, _arg, ctx) {
       : resumes.find((r) => r.id === t?.resume?.id) || resumes.find((r) => r.is_primary) || null;
     const act = S.me?.active_interview;
     const live = st.voice === "live";
-    // 方案限制 Live 長度（例如 Free 只能 8 分鐘）：選了更長的就提示，並自動展開設定讓使用者看到
+    // 免費會員的 Live 有長度上限（8 分鐘）：選了更長的就提示，並自動展開設定讓使用者看到
     const liveLim = S.me?.usage?.live_max_minutes;
     const liveCap = live && liveLim != null && MODES[st.mode].min > liveLim;
     if (liveCap) st.more = true;
@@ -138,7 +164,7 @@ export async function render(view, _arg, ctx) {
         h("span", { class: "hint" }, VOICE_MODES[st.voice].sub))),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "長度"), h("div", { class: "v" },
         seg(Object.entries(MODES).map(([k, m]) => [k, live ? `${m.name} ${m.min} 分` : `${m.name} ${m.n}`]), st.mode, (v) => { st.mode = v; draw(); }, "面試長度"),
-        h("span", { class: "hint" }, liveCap ? `你的方案 Live 對談最長 ${liveLim} 分鐘，請選「快速」或升級方案`
+        h("span", { class: "hint" }, liveCap ? `免費會員 Live 對談最長 ${liveLim} 分鐘，請選「快速」，或購買點數成為付費會員`
           : live ? `約 ${MODES[st.mode].min} 分鐘，時間到 Ava 會收尾` : `約 ${mins} 分鐘（含追問）`))),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "風格"), h("div", { class: "v" },
         seg(Object.entries(PERSONAS).map(([k, x]) => [k, x.name.slice(0, 2)]), st.persona, (v) => { st.persona = v; draw(); }, "面試官風格"),
@@ -165,7 +191,7 @@ export async function render(view, _arg, ctx) {
         : live ? "Ava 會先讀過你的履歷和職缺，像真人面試官一樣跟你自由對談、即時追問。" : "Ava 會依你的履歷和職缺，一題一題用語音問你。"),
       steps,
       h("div", { class: "setup" }, jobRow, resumeRow, has ? [summaryRow, st.more ? optionRows : null] : null),
-      h("div", { class: "start" }, go,
+      h("div", { class: "start" }, go, has && !S.guest ? costLine(st, live) : null,
         h("div", { class: "faint" }, has ? [h("button", { class: "linkb", type: "button", onclick: () => openJd() }, icon("plus"), "貼上新職缺"), h("span", null, "・")] : null,
           h("span", null, live ? "開始前會請你允許使用麥克風，對談內容會轉成文字存檔，用來逐題評分"
             : "開始前會請你允許使用麥克風，每題回答都會錄音存檔"))),
@@ -190,6 +216,14 @@ export async function render(view, _arg, ctx) {
       st.busy = false;
       if (e.code === "ACTIVE_SESSION_EXISTS") { await loadMe(); draw(); return askReplace(S.me.active_interview, () => start(t, resumeSel)); }
       if (e.code === "SERVICE_BUSY") { toast(`目前人數較多，約 ${e.retryAfter || 30} 秒後再試`); draw(); return; }
+      if (e.code === "INSUFFICIENT_CREDITS") {
+        // 先記下目前的設定：儲值完回來時還原；也可以直接改用點數夠的面試
+        try { sessionStorage.setItem(SETUP_KEY, JSON.stringify({ mode: st.mode, persona: st.persona, lang: st.lang, voice: st.voice, src: st.src })); } catch { /* 無痕模式 */ }
+        rememberReturn();
+        draw();
+        insufficientDialog(e.details, { onAlt: (a) => { try { sessionStorage.removeItem(SETUP_KEY); } catch { /* ignore */ } st.mode = a.length_mode; st.voice = a.voice_mode; draw(); toast(`已改成${a.label}，確認後按「開始」`); } });
+        return;
+      }
       errorToast(e);
       draw();
     }

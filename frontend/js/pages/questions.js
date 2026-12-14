@@ -2,6 +2,7 @@
 import { del, get, patch, post, put } from "../api.js";
 import { jobHead } from "../components/jobhead.js";
 import { startDragSort } from "../components/dragsort.js";
+import { costTag } from "../components/wallet.js";
 import { dots, h, icon, onEnter, replace, skel, trackComposition } from "../dom.js";
 import { CATS, DIFF, fuLabel, loadTargets, pickTarget } from "../store.js";
 import { setLeaveGuard } from "../router.js";
@@ -217,6 +218,7 @@ async function bank(view, tid, ctx) {
           h("button", { class: "pill", type: "button", onclick: (e) => openMenu(e.currentTarget, [{ title: "題數" }, ...[3, 5, 8, 10].map((n) => ({ label: `${n} 題`, v: n, checked: g.n === n }))], (v) => { g.n = v; draw(); }) },
             h("span", { class: "lbl" }, `${g.n} 題`), icon("chev")),
           h("span", { class: "sp" }),
+          costTag("questions_generate"),
           h("button", { class: "send", type: "button", "aria-label": "生成題目", disabled: !!loading || preparing, onclick: generate }, icon("up")))),
       h("div", { style: "margin-top:22px" },
         preparing ? [skel(2), h("p", { class: "faint", style: "padding:6px 10px" }, "Ava 正在依職缺出第一組題目⋯")] : null,

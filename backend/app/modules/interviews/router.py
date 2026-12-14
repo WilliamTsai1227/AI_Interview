@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field
 
 from app.core.errors import bad_request
 from app.core.security import CurrentUser, current_user
-from app.modules.membership.quota import require_tokens
 from app.modules.interviews import avatar, live, service
 
 router = APIRouter(prefix="/interviews", tags=["interviews"])
@@ -73,7 +72,7 @@ class HeartbeatIn(BaseModel):
 
 
 @router.post("", status_code=201)
-async def create(body: CreateIn, user: CurrentUser = Depends(require_tokens)):
+async def create(body: CreateIn, user: CurrentUser = Depends(current_user)):
     return await service.create(user.id, body.target_id, body.resume_id, "resume_id" in body.model_fields_set,
                                 body.length_mode, body.persona, body.language, body.recording_consent, body.voice_mode,
                                 body.question_source)
@@ -150,7 +149,7 @@ async def end(sid: UUID, body: EndIn, user: CurrentUser = Depends(current_user))
 
 
 @router.post("/{sid}/live/connect")
-async def live_connect(sid: UUID, body: LiveConnectIn, user: CurrentUser = Depends(require_tokens)):
+async def live_connect(sid: UUID, body: LiveConnectIn, user: CurrentUser = Depends(current_user)):
     return await live.connect(user.id, sid, body.sdp)
 
 
@@ -161,7 +160,7 @@ async def live_turns(sid: UUID, body: LiveTurnsIn, user: CurrentUser = Depends(c
 
 
 @router.post("/{sid}/avatar/connect")
-async def avatar_connect(sid: UUID, user: CurrentUser = Depends(require_tokens)):
+async def avatar_connect(sid: UUID, user: CurrentUser = Depends(current_user)):
     return await avatar.connect(user.id, sid)
 
 

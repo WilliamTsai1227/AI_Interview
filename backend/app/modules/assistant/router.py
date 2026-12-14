@@ -5,9 +5,8 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.errors import not_found
-from app.core.security import CurrentUser
+from app.core.security import CurrentUser, current_user
 from app.modules.assistant import service
-from app.modules.membership.quota import require_tokens
 
 router = APIRouter(prefix="/assistant", tags=["assistant"])
 
@@ -23,7 +22,7 @@ class ChatIn(BaseModel):
 
 
 @router.post("/chat")
-async def chat(body: ChatIn, user: CurrentUser = Depends(require_tokens)):
+async def chat(body: ChatIn, user: CurrentUser = Depends(current_user)):
     if not settings.feature_job_search:
         raise not_found()       # 助理靠職缺庫運作，跟著職缺搜尋一起開關
     return await service.chat(user.id, [m.model_dump() for m in body.messages])

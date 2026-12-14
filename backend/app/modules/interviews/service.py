@@ -27,7 +27,7 @@ from app.modules.questions import service as questions
 from app.modules.resumes import service as resumes
 from app.modules.uploads import service as uploads
 from app.modules.voice import service as voice
-from app.modules.membership import pricing, quota
+from app.modules.membership import pricing, quota, rates, wallet
 from app.workers.queue import enqueue, tx
 
 log = structlog.get_logger()
@@ -226,21 +226,18 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
             raise AppError(503, "SERVICE_BUSY", "目前同時面試的人比較多，請稍候再試", {"estimated_wait_sec": 30},
                            headers={"Retry-After": "30"})
         u = await conn.fetchrow("SELECT * FROM users WHERE id = $1", user_id)
-        q = await quota.status(conn, user_id)     # 方案上限在 plans 表（monthly_interview_limit；NULL = 不限）
+        q = await quota.status(conn, user_id)     # Live 長度上限依會員等級（plans.live_max_minutes；免費會員 8 分鐘）
         live_min = iva.LIVE_MINUTES.get(length_mode, 15)
         if voice_mode == "live" and q and q.live_max_minutes is not None and live_min > q.live_max_minutes:
             raise AppError(403, "PLAN_LIMIT_REACHED",
-                           "你的方案不能使用 Live 對談" if q.live_max_minutes == 0
-                           else f"你的方案 Live 對談最長 {q.live_max_minutes} 分鐘，請改選較短的長度或升級方案",
+                           "你的帳號不能使用 Live 對談" if q.live_max_minutes == 0
+                           else f"{q.plan_name}的 Live 對談最長 {q.live_max_minutes} 分鐘，請改選較短的長度，或購買點數成為付費會員",
                            {"live_max_minutes": q.live_max_minutes})
-        # 點數要夠付這場面試的預估成本，避免面試做到一半點數就用完
-        await quota.ensure_tokens(conn, user_id, pricing.interview_estimate(voice_mode, length_mode, live_min))
-        if not settings.is_dev and q and q.interview_limit is not None:
-            used = await conn.fetchval(
-                "SELECT count(*) FROM interview_sessions WHERE user_id = $1 AND created_at >= date_trunc('month', now())", user_id)
-            if used >= q.interview_limit:
-                raise AppError(403, "PLAN_LIMIT_REACHED", "這個月的面試次數已經用完了",
-                               {"used": used, "limit": q.interview_limit})
+        # 開始前就確定這場要扣幾點（Live 是最高點數）；點數不夠就不開始，也不先花錢補題
+        rate = await rates.get(conn)
+        price = rates.interview_price(rate, voice_mode, length_mode)
+        if q and not q.unlimited and q.available < price["points"]:
+            raise wallet.Insufficient("interview", price["points"], q.available, _alternatives(rate, q), user_id)
         t = await conn.fetchrow(
             """SELECT t.*, qs.id AS set_id, qs.status AS set_status FROM target_jobs t
                  JOIN question_sets qs ON qs.target_job_id = t.id WHERE t.id = $1 AND t.user_id = $2 AND t.status = 'active'""",
@@ -326,16 +323,39 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
             await conn.execute("UPDATE users SET preferences = $2 WHERE id = $1", user_id, prefs)
             await conn.execute("UPDATE target_jobs SET last_practiced_at = now(), resume_id = COALESCE(resume_id, $2) WHERE id = $1",
                                target_id, r["id"] if r else None)
+            # 先預扣（Live 是最高點數），結束時依實際完成的部分結算、多的退回（_finish）
+            await wallet.hold(conn, user_id, "interview", price["points"], ref_id=s["id"], final=False,
+                              detail={**price, "label": _price_label(price)}, alternatives=_alternatives(rate, q))
             await enqueue(conn, "prepare_live" if live else "synthesize_tts", {"session_id": str(s["id"])}, queue="interactive")
             await conn.execute(
                 "INSERT INTO app_events (user_id, event_name, properties) VALUES ($1, 'interview.created', $2)",
                 user_id, {"session_id": str(s["id"]), "length": length_mode, "persona": persona, "voice_mode": voice_mode,
-                          "question_source": question_source})
+                          "question_source": question_source, "points": price["points"]})
             qs = await conn.fetch("SELECT id, order_no, category FROM session_questions WHERE session_id = $1 ORDER BY order_no", s["id"])
             out = await session_out(conn, s)
     except asyncpg.UniqueViolationError:
         raise AppError(409, "ACTIVE_SESSION_EXISTS", "你有一場還沒結束的面試")
     return {"session": out, "questions": [{"id": str(q["id"]), "order_no": q["order_no"], "category": q["category"]} for q in qs]}
+
+
+def _price_label(price: dict) -> str:
+    if price["mode"] == "live":
+        return f"Live 對談（{rates.LENGTH_LABEL[price['length']]} {price['minutes']} 分鐘）"
+    return f"標準面試（{LENGTH[price['length']]} 題）"
+
+
+def _alternatives(rate: dict, q) -> list[dict]:
+    """點數不夠時，列出現在點數做得到的面試（最多 3 個，便宜的在前）。"""
+    have = q.available if q else 0
+    opts = []
+    for mode in ("scripted", "live"):
+        for lm in LENGTH:
+            if mode == "live" and q and q.live_max_minutes is not None and iva.LIVE_MINUTES[lm] > q.live_max_minutes:
+                continue
+            p = rates.interview_price(rate, mode, lm)
+            if p["points"] <= have:
+                opts.append({"voice_mode": mode, "length_mode": lm, "points": p["points"], "label": _price_label(p)})
+    return sorted(opts, key=lambda o: o["points"])[:3]
 
 
 def _seed(it) -> dict:
@@ -578,8 +598,11 @@ async def _finish(conn: db.Connection, s, end_reason: str) -> db.Record:
         wall = int((now - first).total_seconds()) if first else duration
         cap = iva.LIVE_MINUTES[s["length_mode"]] * 60 + LIVE_BILLING_GRACE_SEC
         sec = min(max(duration, wall), cap)
-        await quota.charge(conn, s["user_id"], purpose="live_billing", model=settings.live_model, session_id=s["id"],
-                           usd=pricing.cost_usd(settings.live_model, audio_seconds=sec), audio_seconds=sec)
+        await quota.cost(conn, s["user_id"], purpose="live_billing", model=settings.live_model, session_id=s["id"],
+                         usd=pricing.cost_usd(settings.live_model, audio_seconds=sec), audio_seconds=sec)
+    else:
+        sec = 0
+    await _settle(conn, s, answered, sec)
     if answered:
         await conn.execute(
             "INSERT INTO interview_reports (session_id, user_id, status) VALUES ($1, $2, 'processing') ON CONFLICT DO NOTHING",
@@ -592,6 +615,24 @@ async def _finish(conn: db.Connection, s, end_reason: str) -> db.Record:
                        s["user_id"], f"interview.{status}", {"session_id": str(s["id"]), "end_reason": end_reason})
     await limiter.unmark_live(str(s["id"]))
     return s2
+
+
+async def _settle(conn: db.Connection, s, answered: int, live_sec: float) -> None:
+    """結算預扣的點數：Live 依通話時間；標準面試依完成的主題目比例；一題都沒答（或 Live 沒說話）全數退回。
+    完成第一場面試時，順便發邀請獎勵（填過邀請碼的話）。"""
+    from app.modules.invites import service as invites
+    c = await wallet.charge_of(conn, "interview", s["id"])
+    if c and c["status"] == "held":
+        if not answered:
+            await wallet.settle(conn, c["id"], 0, note="沒有作答，全數退回")
+        else:
+            done = answered if s["voice_mode"] == "live" else await conn.fetchval(
+                "SELECT count(*) FROM session_questions WHERE session_id = $1 AND kind = 'main' AND status = 'answered'", s["id"])
+            final = rates.interview_final(c["detail"], live_seconds=live_sec, answered=done,
+                                          planned=LENGTH.get(s["length_mode"], 5))   # 題目比標準少（只練自己的題目）就扣得少
+            await wallet.settle(conn, c["id"], final)
+    if answered:
+        await invites.on_interview_completed(conn, s["user_id"])
 
 
 async def _followup_tts(s, decision) -> str | None:

@@ -53,13 +53,16 @@ def _row(client, sql, *args):
 
 
 def _plan(client, uid):
-    return _row(client, "SELECT plan, plan_expires_at, bonus_credits FROM users WHERE id = $1", uuid.UUID(uid))
+    return _row(client, """SELECT plan, plan_expires_at,
+                                  (SELECT COALESCE(sum(amount), 0) FROM credit_grants WHERE user_id = users.id AND source = 'purchase') AS bought,
+                                  (SELECT COALESCE(sum(remaining), 0) FROM credit_grants WHERE user_id = users.id) AS credits
+                             FROM users WHERE id = $1""", uuid.UUID(uid))
 
 
 # ---------- 付款 ----------
 def test_forged_and_tampered_notifications_rejected(client, pay):
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "pro_year"}).json()
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_intensive"}).json()
     no, amt = c["order_no"], c["amount_twd"]
     forged = [
         _cb(no, amt, key="Z" * 32),                                          # 攻擊者自己的金鑰加密、自己算章
@@ -73,63 +76,60 @@ def test_forged_and_tampered_notifications_rejected(client, pay):
         assert client.post(f"{API}/billing/newebpay/notify", data=f).status_code == 400
         r = client.post(f"{API}/billing/newebpay/return", data=f, follow_redirects=False)
         assert r.status_code == 303 and r.headers["location"] == "/?payment=unknown#new"
-    assert _plan(client, uid)["plan"] == "free"
+    assert _plan(client, uid)["plan"] == "free" and _plan(client, uid)["bought"] == 0
     assert _row(client, "SELECT status FROM payment_orders WHERE order_no = $1", no)["status"] == "pending"
-    # 付款失敗的通知、金額被改小的通知都不升級
+    # 付款失敗的通知、金額被改小的通知都不入帳
     client.post(f"{API}/billing/newebpay/notify", data=_cb(no, amt, status="MPG03009"))
     client.post(f"{API}/billing/newebpay/notify", data=_cb(no, 1))
-    assert _plan(client, uid)["plan"] == "free"
+    assert _plan(client, uid)["plan"] == "free" and _plan(client, uid)["bought"] == 0
 
 
 def test_concurrent_callbacks_fulfill_once(client, pay):
-    """背景通知、導回、藍新重送同時到：只延長一次。"""
+    """背景通知、導回、藍新重送同時到：只入帳一次。"""
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "plus_month"}).json()
-    form = _cb(c["order_no"], 399)
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_practice"}).json()
+    form = _cb(c["order_no"], 149)
 
     async def burst():
         return await asyncio.gather(*[billing.handle_callback(form, "notify") for _ in range(8)])
     client.portal.call(burst)
     u = _plan(client, uid)
-    assert u["plan"] == "pro"
-    assert dt.timedelta(days=29) < u["plan_expires_at"] - dt.datetime.now(dt.timezone.utc) <= dt.timedelta(days=30)
-    n = _row(client, "SELECT count(*) AS n FROM user_plan_changes WHERE user_id = $1 AND reason LIKE '藍新付款%'", uuid.UUID(uid))
+    assert u["plan"] == "pro" and u["bought"] == 60 and u["credits"] == 40 + 65
+    n = _row(client, "SELECT count(*) AS n FROM user_plan_changes WHERE user_id = $1 AND reason LIKE '購買%'", uuid.UUID(uid))
     assert n["n"] == 1
 
 
-def test_stale_cheaper_order_cannot_downgrade_or_extend_expensive_plan(client, pay):
-    """先建一張 Plus 訂單不付 → 買 Pro → 回頭付 Plus：不能被降級，也不能用 Plus 的價格延長 Pro。"""
+def test_old_plan_order_needs_manual_review(client, pay):
+    """改成購買制之前建立、還沒付款的方案訂單：付款後不自動處理，標記成需要人工處理。"""
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
-    cheap = client.post(f"{API}/billing/checkout", headers=user, json={"product": "plus_month"}).json()
-    pro = client.post(f"{API}/billing/checkout", headers=user, json={"product": "pro_month"}).json()
-    client.post(f"{API}/billing/newebpay/notify", data=_cb(pro["order_no"], 799))
-    before = _plan(client, uid)
-    assert before["plan"] == "max"
-    assert client.post(f"{API}/billing/newebpay/notify", data=_cb(cheap["order_no"], 399)).status_code == 200
-    after = _plan(client, uid)
-    assert after["plan"] == "max" and after["plan_expires_at"] == before["plan_expires_at"]
-    o = client.get(f"{API}/billing/orders/{cheap['order_no']}", headers=user).json()
+    no = f"AIOLD{uuid.uuid4().hex[:10].upper()}"
+    _row(client, """INSERT INTO payment_orders (order_no, user_id, product, plan_code, days, amount_twd)
+                    VALUES ($1, $2, 'plus_month', 'pro', 30, 399) RETURNING id""", no, uuid.UUID(uid))
+    assert client.post(f"{API}/billing/newebpay/notify", data=_cb(no, 399)).status_code == 200
+    assert _plan(client, uid)["plan"] == "free" and _plan(client, uid)["bought"] == 0
+    o = client.get(f"{API}/billing/orders/{no}", headers=user).json()
     assert o["status"] == "paid" and o["failure_message"].startswith("需要人工處理")
 
 
 def test_client_cannot_set_price_plan_or_credits(client, pay):
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
     # 前端送的金額、方案一律忽略，金額由後端依商品決定
-    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "plus_month", "amount_twd": 1, "plan_code": "max"})
-    assert r.status_code == 200 and r.json()["amount_twd"] == 399
+    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter", "amount_twd": 1, "credits": 9999,
+                                                                    "bonus": 9999})
+    assert r.status_code == 200 and r.json()["amount_twd"] == 59 and r.json()["product"]["total"] == 25
     r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "free_stuff"})
     assert r.status_code == 400 and r.json()["error"]["code"] == "VALIDATION_ERROR"
-    assert client.post(f"{API}/billing/checkout", json={"product": "plus_month"}).status_code == 401
+    assert client.post(f"{API}/billing/checkout", json={"product": "topup_starter"}).status_code == 401
     # 不能透過修改個人資料改方案或點數
     client.patch(f"{API}/me", headers=user, json={"display_name": "x", "plan": "unlimited", "bonus_credits": 9999,
-                                                   "credit_limit_override": 9999})
+                                                   "credits": 9999})
     u = _plan(client, uid)
-    assert u["plan"] == "free" and float(u["bonus_credits"]) == 0
+    assert u["plan"] == "free" and u["credits"] == 40
     # 一般會員不能用管理後台改自己的方案（不透露後台存在）
     r = client.patch(f"{API}/admin/users/{uid}/membership", headers=user, json={"plan": "unlimited"})
     assert r.status_code == 404 and _plan(client, uid)["plan"] == "free"
     # 看不到、也查不到別人的訂單
-    mine = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()["order_no"]
+    mine = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"}).json()["order_no"]
     other, _ = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
     assert client.get(f"{API}/billing/orders/{mine}", headers=other).status_code == 404
     assert client.get(f"{API}/billing/orders", headers=other).json()["items"] == []
@@ -236,17 +236,13 @@ def test_answer_retries_are_capped(client, dev_ai):
     assert r.status_code == 409 and r.json()["error"]["code"] == "TOO_MANY_ATTEMPTS"
 
 
-def test_re_evaluate_needs_credits_and_is_rate_limited(client, console, monkeypatch):
+def test_re_evaluate_is_rate_limited(client, monkeypatch):
+    """重新評分只在評分失敗時能用、不扣點，所以一定要有次數上限。"""
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
     monkeypatch.setattr(settings, "rate_limits_enabled", True)
     fake = f"{API}/interviews/{uuid.uuid4()}/questions/{uuid.uuid4()}/re-evaluate"
     codes = [client.post(fake, headers=user).status_code for _ in range(11)]
     assert codes[:10] == [404] * 10 and codes[10] == 429
-    # 點數用完：連入口都進不去
-    admin = console[2]
-    client.patch(f"{API}/admin/users/{uid}/membership", headers=admin, json={"credit_limit_override": 0})
-    r = client.post(fake, headers=user)
-    assert r.status_code == 403 and r.json()["error"]["code"] == "TOKEN_QUOTA_EXCEEDED"
 
 
 # ---------- 提示注入 ----------

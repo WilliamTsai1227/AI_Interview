@@ -4,6 +4,7 @@ import { get, patch, post } from "../api.js";
 import { jobHead } from "../components/jobhead.js";
 import { openJob } from "../components/job.js";
 import { openSettings } from "../components/settings.js";
+import { costTag } from "../components/wallet.js";
 import { dots, h, icon, onEnter, replace, skel, trackComposition } from "../dom.js";
 import { CATS, fmtDate, loadResumes, pickTarget, S } from "../store.js";
 import { errorToast, openMenu, setHead, toast } from "../ui.js";
@@ -105,7 +106,7 @@ async function detail(view, tid, ctx) {
       h("button", { class: "pill", type: "button", onclick: (e) => openMenu(e.currentTarget,
         [{ title: "新增幾個" }, ...[3, 5, 8].map((n) => ({ label: `${n} 個`, v: n, checked: ui.n === n }))], (v) => { ui.n = v; draw(); }) },
       h("span", { class: "lbl" }, `新增 ${ui.n} ${kind === "likely" ? "題" : "項"}`), icon("chev")),
-      h("span", { class: "faint", style: "padding:0 6px" }, "現有內容會保留"), h("span", { class: "sp" }),
+      h("span", { class: "faint", style: "padding:0 6px" }, "現有內容會保留"), costTag("prep_more"), h("span", { class: "sp" }),
       h("button", { class: "send", type: "button", "aria-label": "產生", disabled: !!ui.busy, onclick: () => generateMore(kind, ta.value.trim()) }, icon("up"))));
   }
 

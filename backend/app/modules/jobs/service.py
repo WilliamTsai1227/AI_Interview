@@ -130,7 +130,8 @@ async def handle_parse_job(payload: dict) -> None:
             cat, search_text(j["company_name"] if j["company_locked"] else out.company_name,
                              j["title"] if j["title_locked"] else out.title, out.tags), emb)
         from app.modules.targets import service as targets
-        await targets.after_job_ready(conn, target_id, replace=bool(payload.get("replace")))
+        await targets.after_job_ready(conn, target_id, replace=bool(payload.get("replace")),
+                                      charge_id=UUID(payload["charge_id"]) if payload.get("charge_id") else None)
 
 
 def days_ago(ts: dt.datetime | None) -> str | None:

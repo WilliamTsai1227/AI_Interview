@@ -184,6 +184,7 @@ def test_live_without_candidate_speech_is_aborted(client, dev_ai):
                 json={"turns": [{"seq": 0, "role": "interviewer", "text": "你好，請自我介紹"}]})
     r = client.post(f"{API}/interviews/{sid}/end", headers=user, json={"reason": "user_ended"}).json()
     assert r["session"]["status"] == "aborted" and r["report"] is None
+    assert client.get(f"{API}/wallet", headers=user).json()["available"] == 34      # 沒說話：Live 預扣全數退回
 
 
 def test_avatar_connect_gives_token_only_when_configured(client, dev_ai, monkeypatch):
@@ -259,5 +260,9 @@ def test_live_length_limited_by_plan_and_billed_by_time(client, dev_ai):
     assert float(rows["live_billing"]["cost_usd"]) == pytest.approx(0.25, abs=0.002)     # 5 分鐘 × $0.05
     if "live" in rows:                                                                  # 前端回報的 1 秒只記錄、不算錢
         assert rows["live"]["cost_usd"] is None
-    used = client.get(f"{API}/me", headers=user).json()["usage"]["credits_used"]
-    assert used == pytest.approx(0.25 * settings.twd_per_usd, abs=0.1)
+    # 點數：新增職缺 6 點；Live 快速先預扣 23 點，結束時依 5 分鐘結算 ceil(10 + 1.6 × 5) = 18 點，退回 5 點
+    w = client.get(f"{API}/wallet", headers=user).json()
+    assert (w["available"], w["held"]) == (40 - 6 - 18, 0)
+    tx = client.get(f"{API}/wallet/transactions", headers=user).json()["items"]
+    assert [(t["kind"], t["amount"]) for t in tx[:2]] == [("release", 5), ("charge", -23)]
+    assert tx[1]["note"] == "Live 對談（快速 8 分鐘）" and tx[0]["charge"]["charged"] == 18

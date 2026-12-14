@@ -6,6 +6,7 @@ from app.ai import text
 from app.ai.agents import prep as pa
 from app.core import db, redis
 from app.core.errors import AppError, not_found
+from app.modules.membership import rates, wallet
 from app.modules.questions import service as questions
 from app.modules.resumes import service as resumes
 from app.workers.queue import enqueue, tx
@@ -105,6 +106,7 @@ async def more(user_id: UUID, prep_id: UUID, kind: str, note: str, category: str
         if p["status"] != "ready":
             raise AppError(409, "RESOURCE_NOT_READY", "Ava 還在分析，完成後再產生")
         gid = await start_generation(conn, prep_id, kind, {"note": note.strip()[:300], "category": category, "count": count})
+        await wallet.hold(conn, user_id, "prep_more", await rates.price(conn, "prep_more"), ref_id=gid)
     return {"generation_id": str(gid), "status": "pending"}
 
 
@@ -266,8 +268,9 @@ async def handle_extend(payload: dict) -> None:
             items = await pa.extend_checklist(job=job, resume=resume, existing=existing, note=p.get("note", ""),
                                               count=int(p.get("count", 3)), user_id=prep["user_id"])
     except Exception as e:
-        async with db.connection() as conn:
+        async with db.transaction() as conn:
             await _finish(conn, gid, "failed", error=str(e)[:300])
+            await wallet.refund_ref(conn, "prep_more", gid, "產生失敗，全數退回")
         return
     async with db.transaction() as conn:
         if g["kind"] == "likely_more":

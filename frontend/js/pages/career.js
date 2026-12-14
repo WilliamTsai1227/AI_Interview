@@ -6,6 +6,7 @@ import { openJob } from "../components/job.js";
 import { field, ghInput, ghParse, listRepos, profileFields, profileFilled, repoSub } from "../components/profile.js";
 import { openResumePreview } from "../components/resumePreview.js";
 import { openSettings } from "../components/settings.js";
+import { costTag } from "../components/wallet.js";
 import { tourCareer } from "../components/tours.js";
 import { dots, h, icon, replace, skel } from "../dom.js";
 import { fmtDate, loadResumes, loadTargets, resumesFull, S } from "../store.js";
@@ -172,6 +173,7 @@ export async function render(view, _arg, ctx) {
         h("button", { class: "btn pri", type: "button", disabled: saving || !!blocked(), title: blocked(), onclick: () => save(true) },
           icon(plan ? "redo" : "search"), plan ? "用這些條件重新分析" : "開始分析"),
         h("button", { class: "btn out", type: "button", disabled: saving, onclick: () => save(false) }, "只儲存"),
+        costTag("career_plan", "分析一次扣"),
         blocked() ? h("span", { class: "faint" }, blocked()) : null,
         plan ? h("button", { class: "linkb", type: "button", onclick: () => { if (modal) closeModal(); else { editing = false; draw(); } } }, "取消") : null);
     }

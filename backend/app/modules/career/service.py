@@ -14,6 +14,7 @@ from app.core import db, redis
 from app.core.config import settings
 from app.core.errors import AppError, not_found
 from app.modules.career import github
+from app.modules.membership import rates, wallet
 from app.modules.resumes import service as resumes
 from app.workers.queue import enqueue, tx
 
@@ -99,6 +100,7 @@ async def start(user_id: UUID, target_ids: list[UUID]) -> dict:
         pid = await conn.fetchval(
             "INSERT INTO career_plans (user_id, resume_id, profile_snapshot, target_job_ids) VALUES ($1,$2,$3,$4) RETURNING id",
             user_id, rid, {k: v for k, v in p.items() if k != "updated_at"}, job_ids)
+        await wallet.hold(conn, user_id, "career_plan", await rates.price(conn, "career_plan"), ref_id=pid)
         await enqueue(conn, "build_career_plan", {"plan_id": str(pid)}, dedupe_key=f"career:{user_id}")
     return {"id": str(pid), "status": "pending"}
 
@@ -288,8 +290,9 @@ async def handle_build(payload: dict) -> None:
     try:
         out = await ca.build_plan(profile=profile, resume=resume, jobs=[c[1] for c in cands], portfolio=portfolio, user_id=uid)
     except Exception as e:
-        async with db.connection() as conn:
+        async with db.transaction() as conn:
             await conn.execute("UPDATE career_plans SET status = 'failed', stage = NULL, error = $2, finished_at = now() WHERE id = $1", pid, str(e)[:300])
+            await wallet.refund_ref(conn, "career_plan", pid, "分析失敗，全數退回")
         return
     fits = {f.index: f for f in out.job_fits if 0 <= f.index < len(cands)}
     async with db.transaction() as conn:

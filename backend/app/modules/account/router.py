@@ -15,7 +15,7 @@ from app.modules.admin import console
 from app.modules.auth import repository as auth_repo
 from app.modules.auth.service import clear_cookie, user_out
 from app.modules.interviews import service as interviews
-from app.modules.membership import quota
+from app.modules.membership import quota, wallet
 from app.modules.reports import service as reports
 
 router = APIRouter(prefix="/me", tags=["account"])
@@ -57,17 +57,18 @@ async def me_out(user_id: UUID, user: CurrentUser | None = None) -> dict:
         has_done = await conn.fetchval("SELECT EXISTS (SELECT 1 FROM interview_reports WHERE user_id = $1)", user_id)
         active = await interviews.active_summary(conn, user_id)
         q = await quota.status(conn, user_id)
+        w = await wallet.summary(conn, user_id)
     prefs = {**DEFAULT_PREFS, **(u["preferences"] or {})}
     async with db.connection() as conn:
         providers = [r["provider"] for r in await conn.fetch("SELECT provider FROM oauth_identities WHERE user_id = $1", user_id)]
     return {"user": {**user_out(u), "has_password": u["password_hash"] is not None and settings.password_auth_enabled, "providers": providers},
             "preferences": prefs,
-            "membership": q.out() if q else None,
+            "membership": {"plan": q.plan, "plan_name": q.plan_name, "plan_expires_at": q.plan_expires_at, "unlimited": q.unlimited,
+                           "live_max_minutes": q.live_max_minutes} if q else None,
             "usage": {"period": dt.date.today().strftime("%Y-%m"), "interviews_used": used,
-                      "interviews_limit": q.interview_limit if q else None,
-                      "credits_used": round(q.credits_used, 2) if q else 0, "credits_limit": q.credit_limit if q else None,
-                      "credits_remaining": None if not q or q.credits_remaining is None else round(q.credits_remaining, 2),
-                      "bonus_credits": q.bonus_credits if q else 0, "live_max_minutes": q.live_max_minutes if q else None},
+                      "credits_remaining": None if w["unlimited"] else w["available"],
+                      "paid": w["paid"], "gift": w["gift"], "held": w["held"], "next_expiry": w["next_expiry"],
+                      "live_max_minutes": q.live_max_minutes if q else None},
             "onboarding": {"has_resume": pr is not None, "has_target": has_target, "has_completed_interview": has_done},
             "primary_resume": {"id": str(pr["id"]), "filename": pr["filename"], "parse_status": pr["parse_status"]} if pr else None,
             "active_interview": active,

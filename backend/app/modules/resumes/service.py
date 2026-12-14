@@ -11,6 +11,7 @@ from app.ai.agents import parsing
 from app.core import db, purge, redis, storage
 from app.core.config import settings
 from app.core.errors import AppError, not_found
+from app.modules.membership import rates, wallet
 from app.modules.uploads import service as uploads
 from app.workers.queue import enqueue, tx
 
@@ -56,6 +57,7 @@ async def create(user_id: UUID, upload_id: UUID, set_primary: bool | None) -> tu
             INSERT INTO resumes (user_id, filename, mime_type, size_bytes, file_key, sha256, is_primary)
             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *
             """, user_id, filename, f["content_type"], f["size"], f["object_key"], digest, primary)
+        await wallet.hold(conn, user_id, "resume_parse", await rates.price(conn, "resume_parse"), ref_id=r["id"])
         await enqueue(conn, "parse_resume", {"resume_id": str(r["id"])}, dedupe_key=f"parse_resume:{r['id']}")
     return 202, out(r)
 
@@ -295,9 +297,10 @@ async def handle_parse(payload: dict) -> None:
             parsed = await parsing.parse_resume(raw, user_id=r["user_id"])
             emb = await ai.embed(raw[:6000], user_id=r["user_id"])
     except Exception as e:
-        async with db.connection() as conn:
+        async with db.transaction() as conn:
             await conn.execute("UPDATE resumes SET parse_status = 'failed', parse_error = $2 WHERE id = $1",
                                rid, str(e)[:300])
+            await wallet.refund_ref(conn, "resume_parse", rid, "履歷讀取失敗，全數退回")
         log.warning("resume_parse_failed", resume_id=str(rid), error=str(e))
         return
     p = parsed.model_dump()

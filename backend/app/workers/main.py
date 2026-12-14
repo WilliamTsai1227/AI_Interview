@@ -13,12 +13,12 @@ import datetime as dt
 import signal
 import socket
 import sys
+from uuid import UUID
 
 import structlog
 from arq import cron
 from arq.worker import Worker
 
-from app.ai.client import QuotaExceeded
 from app.core import db, purge, redis
 from app.core.config import settings
 from app.core.migrate import ensure_partitions
@@ -27,6 +27,7 @@ from app.modules.interviews import live
 from app.modules.interviews import service as interviews
 from app.modules.jobs import insight as job_insight
 from app.modules.jobs import service as jobs
+from app.modules.membership import wallet
 from app.modules.preps import service as preps
 from app.modules.questions import service as questions
 from app.modules.reports import pipeline
@@ -95,8 +96,7 @@ async def run_job(ctx, job_id: int) -> str:
 
 async def _fail(j, e: BaseException) -> None:
     log.warning("job_failed", job_id=j["id"], kind=j["kind"], attempt=j["attempts"], error=repr(e))
-    # 額度用完重試也沒用，直接結束
-    dead = j["attempts"] >= j["max_attempts"] or isinstance(e, QuotaExceeded)
+    dead = j["attempts"] >= j["max_attempts"]
     delay = min(300, 2 ** j["attempts"] * 5)
     async with db.connection() as conn:
         n = await conn.execute(
@@ -106,6 +106,21 @@ async def _fail(j, e: BaseException) -> None:
             j["id"], "dead" if dead else "retrying", repr(e)[:1000], delay, WORKER_ID)
     if not dead and n != "UPDATE 0":
         await queue.dispatch(j["id"], j["kind"], j["queue"], dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=delay))
+    if dead and n != "UPDATE 0":
+        await _refund_dead(j)
+
+
+async def _refund_dead(j) -> None:
+    """工作重試到放棄 = 服務失敗：這個工作有扣點就整筆退回（重複呼叫不會重複退）。"""
+    p = j["payload"] or {}
+    try:
+        async with db.transaction() as conn:
+            if p.get("charge_id"):
+                await wallet.refund(conn, UUID(p["charge_id"]))
+            if j["kind"] in ("build_report", "segment_live") and p.get("session_id"):
+                await wallet.refund_ref(conn, "interview", UUID(p["session_id"]), "報告產生失敗，全數退回")
+    except Exception as e:
+        log.error("dead_job_refund_failed", job_id=j["id"], kind=j["kind"], error=repr(e))
 
 
 async def _release(j) -> None:

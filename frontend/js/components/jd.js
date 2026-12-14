@@ -4,6 +4,7 @@ import { h } from "../dom.js";
 import { rerender } from "../router.js";
 import { renderSide } from "../shell.js";
 import { feature, loadMe, loadTargets, pickTarget } from "../store.js";
+import { costTag, insufficientDialog, rememberReturn } from "./wallet.js";
 import { closeModal, openModal, toast } from "../ui.js";
 import { isGuest, openLogin, savePendingJd } from "../guest.js";
 
@@ -45,9 +46,16 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
       else if (location.hash !== "#new") location.hash = "#new";
       else rerender();
     } catch (e) {
-      err.textContent = e.message;
       go.disabled = false;
       go.textContent = "加入我的職缺";
+      if (e.code === "INSUFFICIENT_CREDITS") {
+        // 先把貼好的內容留著：儲值完回來時會自動打開「貼上新職缺」並填好（不會自動送出）
+        try { sessionStorage.setItem("landing-jd", t); } catch { /* 無痕模式 */ }
+        rememberReturn();
+        insufficientDialog(e.details);
+        return;
+      }
+      err.textContent = e.message;
     }
   } }, "加入我的職缺");
   openModal({ title: "貼上新職缺", cls: "sm", body: [
@@ -57,7 +65,8 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
       h("label", { class: "cfield" }, h("span", { class: "k" }, "公司名稱", h("small", null, "選填")), company)),
     h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺描述內容", h("small", null, "名稱沒填的話，Ava 會從這裡整理出來")), ta),
     h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺網址", h("small", null, "選填")), url), err,
-    h("div", { class: "row", style: "justify-content:flex-end;margin-top:14px" },
+    h("div", { class: "row", style: "justify-content:flex-end;align-items:center;margin-top:14px;gap:8px" },
+      costTag("target_create", "加入後扣"),
       h("button", { class: "btn ghost", type: "button", onclick: closeModal }, "取消"), go),
   ] });
   title.focus();
