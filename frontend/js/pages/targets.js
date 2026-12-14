@@ -2,7 +2,7 @@
 // 總覽＝下一步、職缺內容、編輯原文與重新出題、刪除職缺。題庫在 questions.js，面試建議在 prep.js。
 import { del, get, patch, post } from "../api.js";
 import { addTargetMenuItems, onAddTargetPick, openJd } from "../components/jd.js";
-import { jobType, sourceButton, sourceLine } from "../components/job.js";
+import { jobType, sourceLine } from "../components/job.js";
 import { jobHead } from "../components/jobhead.js";
 import { reportRow } from "./report.js";
 import { dots, h, icon, replace } from "../dom.js";
@@ -249,7 +249,7 @@ async function detail(view, tid, ctx) {
         h("button", { class: "linkb", type: "button", style: "text-decoration:underline", onclick: editName }, "編輯名稱"),
         h("button", { class: "linkb", type: "button", style: "text-decoration:underline", onclick: editLink },
           j.source_url ? "修改職缺網址" : "加上職缺網址"))
-        : h("div", { style: "margin-top:6px" }, sourceLine(j), sourceButton(j))];
+        : h("div", { style: "margin-top:6px" }, sourceLine(j))];      // 「原始職缺」按鈕在標題右邊
     replace(wrap,
       jobHead(t, "overview", { extra }),
       outdatedNote(),
