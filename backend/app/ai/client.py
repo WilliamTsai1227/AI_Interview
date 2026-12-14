@@ -26,17 +26,6 @@ class AIError(Exception):
     pass
 
 
-class QuotaExceeded(AIError, quota.QuotaExceeded):
-    """使用者本月點數超過硬上限：不呼叫 OpenAI；背景工作不重試。"""
-
-
-async def _guard(user_id, purpose: str) -> None:
-    try:
-        await quota.check_hard(user_id, purpose)
-    except quota.QuotaExceeded as e:
-        raise QuotaExceeded(str(e)) from None
-
-
 def _usage(resp) -> tuple[int | None, int | None, int | None]:
     """(input, output, cached)；Responses / 轉錄 / embeddings 的 usage 欄位名稱不同。"""
     u = getattr(resp, "usage", None)
@@ -122,7 +111,6 @@ async def structured(*, purpose: str, schema: type[T], system: str, user: str, f
     model = model_for(tier)
     if timeout is None:
         timeout = settings.llm_timeout_reasoning if tier == "reasoning" else settings.llm_timeout_fast
-    await _guard(user_id, purpose)
     t0 = time.monotonic()
     if not settings.ai_enabled:
         out = fake()
@@ -160,7 +148,6 @@ async def tool_chat(*, purpose: str, system: str, messages: list[dict], tools: l
     model = model_for(tier)
     if timeout is None:
         timeout = settings.llm_timeout_reasoning if tier == "reasoning" else settings.llm_timeout_fast
-    await _guard(user_id, purpose)
     t0 = time.monotonic()
     if not settings.ai_enabled:
         out = await fake()
@@ -205,7 +192,6 @@ async def transcribe(audio: bytes, filename: str, mime: str, *, fast: bool, lang
                      fake: Callable[[], str], user_id=None, session_id=None, timeout: float = 30) -> str:
     model = settings.stt_model_fast if fast else settings.stt_model
     purpose = "stt_quick" if fast else "stt"
-    await _guard(user_id, purpose)
     t0 = time.monotonic()
     if not settings.ai_enabled:
         await _log(purpose, "fake", "ok", 0, user_id=user_id, session_id=session_id, provider="fake")
@@ -303,7 +289,6 @@ async def tts(text: str, *, instructions: str | None = None, priority: str = "in
     """回傳 mp3；開發模式回傳 None（前端改用瀏覽器語音合成）。"""
     if not settings.ai_enabled:
         return None
-    await _guard(user_id, "tts")
     model = settings.tts_model
     t0 = time.monotonic()
     usage: dict = {}
@@ -356,7 +341,6 @@ async def tts_stream(text: str, *, instructions: str | None = None, user_id=None
 async def live_session(session: dict, sdp: str, *, user_id=None, session_id=None) -> dict:
     """建立 GPT-Live 的 WebRTC 對談：後端代理 SDP 交換（API 金鑰不給前端），不持有長連線。回傳 {id, sdp}。"""
     import httpx
-    await _guard(user_id, "live")
     model = session["model"]
     t0 = time.monotonic()
     try:
@@ -380,7 +364,6 @@ async def simli_session(*, max_session_sec: int, user_id=None, session_id=None) 
     回傳 {session_token, ice_servers}。聲音由瀏覽器送（GPT-Live 音軌或 TTS），所以 handleSilence 關閉、連續送音訊。
     """
     import httpx
-    await _guard(user_id, "avatar")
     t0 = time.monotonic()
     headers = {"x-simli-api-key": settings.simli_api_key}
     body = {"faceId": settings.simli_face_id, "handleSilence": False, "maxSessionLength": max_session_sec, "maxIdleTime": 180}
@@ -415,7 +398,6 @@ async def embed(text: str, *, user_id=None) -> list[float] | None:
     model = settings.embedding_model
     t0 = time.monotonic()
     try:
-        await _guard(user_id, "embedding")
         async with limiter.slot(model, "normal"):
             resp = await _with_retry(lambda: _openai().embeddings.create(model=model, input=text[:8000]),
                                      attempts=3, timeout=30)

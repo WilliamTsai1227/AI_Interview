@@ -10,7 +10,6 @@ from app.core.errors import AppError
 from app.core.security import CurrentUser, current_user
 from app.core.types import Link
 from app.modules.career import github
-from app.modules.membership.quota import require_tokens
 from app.modules.revisions import service
 
 router = APIRouter(prefix="/resume-revisions", tags=["resume-revisions"])
@@ -50,7 +49,7 @@ class SaveIn(BaseModel):
 
 
 @router.post("", status_code=202)
-async def create(body: RevisionIn, user: CurrentUser = Depends(require_tokens)):
+async def create(body: RevisionIn, user: CurrentUser = Depends(current_user)):
     repos = [github.parse(u.strip()) for u in body.portfolio_links if u.strip()]
     if any(not t or not t[1] for t in repos):
         raise AppError(400, "VALIDATION_ERROR", "只能放 GitHub repo 的網址，例如 github.com/帳號/專案", {"fields": {"portfolio_links": "invalid"}})
@@ -83,12 +82,12 @@ async def put_answers(rid: UUID, body: AnswersIn, user: CurrentUser = Depends(cu
 
 
 @router.post("/{rid}/advise", status_code=202)
-async def advise(rid: UUID, user: CurrentUser = Depends(require_tokens)):
+async def advise(rid: UUID, user: CurrentUser = Depends(current_user)):
     return await service.advise(user.id, rid)
 
 
 @router.post("/{rid}/generate", status_code=202)
-async def generate(rid: UUID, user: CurrentUser = Depends(require_tokens)):
+async def generate(rid: UUID, user: CurrentUser = Depends(current_user)):
     return await service.generate(user.id, rid)
 
 
@@ -98,7 +97,7 @@ async def put_decisions(rid: UUID, body: DecisionsIn, user: CurrentUser = Depend
 
 
 @router.post("/{rid}/review", status_code=202)
-async def review(rid: UUID, user: CurrentUser = Depends(require_tokens)):
+async def review(rid: UUID, user: CurrentUser = Depends(current_user)):
     return await service.start_review(user.id, rid)
 
 

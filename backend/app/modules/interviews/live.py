@@ -122,8 +122,6 @@ async def connect(user_id: UUID, sid: UUID, sdp: str) -> dict:
             "tools": iva.TOOLS, "tool_choice": "auto"}}
     try:
         r = await ai.live_session(session, sdp, user_id=user_id, session_id=sid)
-    except ai.QuotaExceeded:
-        raise
     except Exception as e:
         log.warning("live_connect_failed", session_id=str(sid), error=str(e))
         raise AppError(503, "LIVE_UNAVAILABLE", "暫時連不上 Live 對談，請稍後再試")
@@ -225,8 +223,6 @@ async def handle_segment(payload: dict) -> None:
     topics = (s["live_brief"] or {}).get("topics", [])
     try:
         groups = await iva.segment(turns, topics=topics, language=s["language"], user_id=s["user_id"], session_id=sid)
-    except ai.QuotaExceeded:
-        raise
     except Exception as e:      # 切題失敗也要出報告：退回「面試官一段＋候選人一段＝一題」
         log.warning("live_segment_failed", session_id=str(sid), error=str(e))
         groups = iva.fallback_segment(turns, topics)

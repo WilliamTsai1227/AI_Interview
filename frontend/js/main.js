@@ -2,7 +2,7 @@
 import { get, post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
 import { mountAssistant } from "./components/assistant.js";
 import { openJd } from "./components/jd.js";
-import { openPricing } from "./components/pricing.js";
+import { openWallet } from "./components/wallet.js";
 import { openSearch } from "./components/search.js";
 import { openSettings } from "./components/settings.js";
 import { adoptGuestTours, resetTours, startTour } from "./components/tour.js";
@@ -40,7 +40,8 @@ function bindShell() {
     { header: true, label: S.me.user.display_name, sub: S.me.user.email },
     { icon: "file", label: "履歷", v: "resume" },
     { icon: "gear", label: "設定", v: "general" },
-    { icon: "brief", label: "方案與點數", v: "pricing" },
+    { icon: "brief", label: "點數錢包", v: "pricing" },
+    { icon: "gift", label: "邀請朋友", v: "invite" },
     { icon: "bulb", label: "使用教學", v: "tour" },
     { sep: true },
     { icon: isDark() ? "sun" : "moon", label: isDark() ? "切換為淺色" : "切換為深色", v: "theme" },
@@ -50,7 +51,7 @@ function bindShell() {
     if (v === "theme") setTheme(isDark() ? "light" : "dark");
     else if (v === "tour") replayTour();
     else if (v === "logout") logout();
-    else if (v === "pricing") openPricing();
+    else if (v === "pricing") openWallet();
     else openSettings(v);
   }, "up"));
   document.addEventListener("keydown", (e) => {
@@ -65,7 +66,7 @@ function guestMenu(anchor) {
   openMenu(anchor, [
     { icon: "user", label: "登入", v: "login" },
     { icon: "plus", label: "註冊新帳號", v: "register" },
-    { icon: "brief", label: "方案與價格", v: "pricing" },
+    { icon: "brief", label: "點數與價格", v: "pricing" },
     { icon: "bulb", label: "使用教學", v: "tour" },
     { sep: true },
     { icon: isDark() ? "sun" : "moon", label: isDark() ? "切換為淺色" : "切換為深色", v: "theme" },
@@ -75,7 +76,7 @@ function guestMenu(anchor) {
     if (v === "theme") setTheme(isDark() ? "light" : "dark");
     else if (v === "tour") replayTour();
     else if (v === "landing") location.href = "/landing";
-    else if (v === "pricing") openPricing();
+    else if (v === "pricing") openWallet();
     else openLogin({ mode: v });
   }, "up");
 }
@@ -89,6 +90,7 @@ function replayTour() {
 
 export async function boot() {
   applyTheme();
+  keepInvite();
   setLoggedOutHandler(() => { toast("登入已過期，請重新登入"); setTimeout(() => location.reload(), 800); });
   const s = await tryRestoreSession();
   // 沒登入、直接打開首頁（網址沒有 #頁面 或 ?auth_error 之類的參數）→ 先看產品介紹；介紹頁的「立即體驗」會帶 #new 回來
@@ -116,6 +118,39 @@ async function enterApp() {
   mcpReturn();
   paymentReturn();
   landingJd();
+  inviteReturn();
+}
+
+// 邀請連結 /?invite=邀請碼：先記下來（訪客要先註冊或登入），登入後自動幫他填，不用再手動輸入
+const INVITE_KEY = "ai-invite";
+function keepInvite() {
+  const q = new URLSearchParams(location.search);
+  const code = (q.get("invite") || "").trim().slice(0, 40);
+  if (!code) return;
+  try { localStorage.setItem(INVITE_KEY, code); } catch { /* 無痕模式 */ }
+  q.delete("invite");
+  const rest = q.toString();
+  history.replaceState(null, "", location.pathname + (rest ? `?${rest}` : "") + (location.hash || "#new"));
+}
+
+async function inviteReturn() {
+  let code = null;
+  try { code = localStorage.getItem(INVITE_KEY); } catch { return; }
+  if (!code) return;
+  if (S.guest) {
+    toast("你收到朋友的邀請：註冊後就能拿到邀請獎勵點數");
+    return;
+  }
+  try { localStorage.removeItem(INVITE_KEY); } catch { /* ignore */ }
+  try {
+    const r = await post("/me/redeem", { code });
+    await loadMe();
+    renderSide();
+    toast(r.message);
+  } catch (e) {
+    // 已經填過、超過期限、填到自己的碼：不打擾；碼打錯才提示
+    if (e.code === "CODE_NOT_FOUND") toast("邀請連結的邀請碼無效，可以到「邀請朋友」手動輸入");
+  }
 }
 
 // 從產品介紹頁（/landing）貼了職缺：已登入就打開「貼上職缺內容」並預先填好，使用者確認後才建立；
@@ -134,21 +169,27 @@ async function paymentReturn() {
   const no = q.get("payment");
   if (!no || S.guest) return;
   history.replaceState(null, "", location.pathname + location.hash);
-  if (no === "unknown") { toast("付款結果無法確認，請到「方案與點數」查看，或聯絡我們"); return; }
-  for (let i = 0; i < 5; i++) {
+  if (no === "unknown") { toast("付款結果無法確認，請打開「點數錢包 → 使用紀錄」查看，或聯絡我們"); return; }
+  toast("付款確認中⋯");
+  for (let i = 0; i < 6; i++) {
     let o;
     try { o = await get(`/billing/orders/${encodeURIComponent(no)}`); } catch { break; }
     if (o.status === "paid") {
       await loadMe();
       renderSide();
-      toast(o.credits ? `付款成功，已加入 ${o.credits} 點` : "付款成功，方案已更新");
-      openSettings("account");
+      // 舊方案訂單等需要人工處理的：已付款但還沒入帳，不要說「已加入」
+      if (o.failure_message) { toast(`付款成功，${o.failure_message}`); return; }
+      openWallet({ success: o });
       return;
     }
-    if (o.status === "failed") { toast(`付款沒有成功${o.failure_message ? `：${o.failure_message}` : ""}`); return; }
+    if (o.status === "failed") {
+      toast(`付款沒有成功${o.failure_message ? `：${o.failure_message}` : ""}，可以再試一次`);
+      openWallet();
+      return;
+    }
     await new Promise((r) => setTimeout(r, 1500));
   }
-  toast("付款處理中，完成後點數或方案會自動更新");
+  toast("付款確認中，完成後點數會自動加入；可以到「點數錢包 → 使用紀錄」查看");
 }
 
 // MCP 連接器授權完成後，後端導回 /?mcp_connected=… 或 /?mcp_error=…；顯示一次後從網址移除

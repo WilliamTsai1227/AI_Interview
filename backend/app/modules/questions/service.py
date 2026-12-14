@@ -8,6 +8,7 @@ from app.ai import text
 from app.ai.agents import questions as qa
 from app.core import db, redis
 from app.core.errors import AppError, bad_request, not_found
+from app.modules.membership import rates, wallet
 from app.modules.resumes import service as resumes
 from app.workers.queue import enqueue, tx
 
@@ -74,6 +75,7 @@ async def generate(user_id: UUID, target_id: UUID, note: str, categories: list[s
         s = await owned_set(conn, user_id, target_id)
         gid = await start_generation(conn, user_id, s["id"], {"categories": cats, "difficulty": difficulty,
                                                               "count": count, "note": note.strip()[:300]})
+        await wallet.hold(conn, user_id, "questions_generate", await rates.price(conn, "questions_generate"), ref_id=gid)
     return {"id": str(gid), "status": "pending"}
 
 
@@ -145,10 +147,14 @@ async def handle_generate(payload: dict) -> None:
                                             note=p.get("note", ""), existing=existing,
                                             language="en" if lang == "en" else "zh", user_id=g["user_id"])
         except Exception as e:
-            async with db.connection() as conn:
+            async with db.transaction() as conn:
                 await conn.execute("UPDATE question_generations SET status = 'failed', error = $2, finished_at = now() WHERE id = $1",
                                    gid, str(e)[:300])
                 await conn.execute("UPDATE question_sets SET status = 'ready' WHERE id = $1", s["id"])
+                # 出題失敗不收費：新增職缺／重新出題的扣點記在 params.charge_id，「再出題」的扣點對應這次出題
+                if p.get("charge_id"):
+                    await wallet.refund(conn, UUID(p["charge_id"]), "出題失敗，全數退回")
+                await wallet.refund_ref(conn, "questions_generate", gid, "出題失敗，全數退回")
             log.warning("question_generation_failed", generation_id=str(gid), error=str(e))
             return      # AI 呼叫已重試過；標記失敗讓使用者在畫面上再試，不讓背景工作空轉
         async with tx() as conn:

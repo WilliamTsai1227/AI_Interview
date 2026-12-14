@@ -178,6 +178,12 @@ export function renderSide() {
     return;
   }
   replace($("#meBtn"), h("span", { class: "av" }, (u?.display_name || "?").slice(-1)),
-    h("span", null, h("b", null, u?.display_name || ""), h("small", null, S.me?.membership?.plan_name || (u?.plan === "pro" ? "Plus" : "Free"))));
+    h("span", null, h("b", null, u?.display_name || ""), h("small", null, sideCredits())));
 }
 
+// 側欄帳號按鈕的副標：剩幾點（內部帳號顯示等級名稱）
+function sideCredits() {
+  const left = S.me?.usage?.credits_remaining;
+  if (S.me?.membership?.unlimited || left == null) return S.me?.membership?.plan_name || "";
+  return `剩 ${(Math.round(Math.max(0, left) * 10) / 10).toLocaleString()} 點`;
+}

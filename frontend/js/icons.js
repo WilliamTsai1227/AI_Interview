@@ -29,6 +29,7 @@ export const ICONS = {
   arrDn: {"w": 2.0, "fill": null, "els": [["path", {"d": "m6 9 6 6 6-6"}]]},
   pencil: {"w": 1.75, "fill": null, "els": [["path", {"d": "M4 20h4L19 9l-4-4L4 16Z"}], ["path", {"d": "m13.5 6.5 4 4"}]]},
   heart: {"w": 1.75, "fill": null, "els": [["path", {"d": "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"}]]},
+  gift: {"w": 1.75, "fill": null, "els": [["rect", {"x": "3.5", "y": "8", "width": "17", "height": "4", "rx": "1"}], ["path", {"d": "M5 12v7.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V12M12 8v12.5"}], ["path", {"d": "M12 8S10.6 3.5 8 3.5a2.25 2.25 0 0 0 0 4.5h4Zm0 0s1.4-4.5 4-4.5a2.25 2.25 0 0 1 0 4.5h-4Z"}]]},
   heartF: {"w": null, "fill": "currentColor", "els": [["path", {"d": "M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"}]]},
   upload: {"w": 1.75, "fill": null, "els": [["path", {"d": "M12 16V4M7 9l5-5 5 5"}], ["path", {"d": "M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"}]]},
   download: {"w": 1.75, "fill": null, "els": [["path", {"d": "M12 4v11M7 10l5 5 5-5M5 20h14"}]]},

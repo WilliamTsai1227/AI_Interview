@@ -3,7 +3,8 @@ from uuid import UUID
 
 from app.ai import client as ai
 from app.ai.agents import assistant as agent
-from app.core import redis
+from app.core import db, redis
+from app.modules.membership import rates, wallet
 from app.modules.jobs import service as jobs
 from app.modules.targets import service as targets
 
@@ -56,6 +57,13 @@ async def chat(user_id: UUID, messages: list[dict]) -> dict:
         r = await run_tool("search_jobs", _fake_args(last))
         return f"幫你找到 {r['total']} 個職缺，先看看這幾個。" if r["total"] else "目前沒有符合的職缺，換個條件試試看。"
 
-    reply = await ai.tool_chat(purpose="assistant", system=agent.SYSTEM, messages=messages, tools=agent.TOOLS,
-                               run_tool=run_tool, fake=fake, prompt_version=agent.PV, user_id=user_id)
+    async with db.transaction() as conn:
+        cid = await wallet.hold(conn, user_id, "assistant_chat", await rates.price(conn, "assistant_chat"))
+    try:
+        reply = await ai.tool_chat(purpose="assistant", system=agent.SYSTEM, messages=messages, tools=agent.TOOLS,
+                                   run_tool=run_tool, fake=fake, prompt_version=agent.PV, user_id=user_id)
+    except Exception:
+        async with db.transaction() as conn:
+            await wallet.refund(conn, cid, "回覆失敗，全數退回")
+        raise
     return {"reply": reply or "我剛剛沒有整理好回覆，可以再說一次嗎？", "jobs": found["jobs"], "targets": found["targets"]}
