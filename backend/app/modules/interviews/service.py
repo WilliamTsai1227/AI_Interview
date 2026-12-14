@@ -250,11 +250,11 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
         mine = question_source in ("mine", "bank")
         n = LENGTH[length_mode]
         if question_source == "bank":
-            # 只練預設題庫：先把預設題庫複製進這個職缺的題組（已經有的跳過），再照預設題庫的順序取前 n 題
+            # 只練常用題目：先把常用題目複製進這個職缺的題組（已經有的跳過），再照常用題目的順序取前 n 題
             async with tx() as c2:
                 bank_rows = await bank.rows(c2, user_id)
                 if not bank_rows:
-                    raise AppError(400, "NO_BANK_QUESTIONS", "預設題庫還沒有題目，先到「設定 → 預設題庫」新增")
+                    raise AppError(400, "NO_BANK_QUESTIONS", "還沒有常用題目，先到側欄的「常用題目」新增")
                 await bank.copy_into(c2, user_id, t["set_id"])
             by_text = {questions.norm(r["text"]): r for r in await conn.fetch(
                 "SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no", t["set_id"])}

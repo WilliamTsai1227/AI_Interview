@@ -1,7 +1,7 @@
 // 題庫：職缺頁的「題庫」分頁（生成、追問規則、預設追問、排序、編輯、刪除）。沒有指定職缺時 router 會導到「我的職缺」。
 import { del, get, patch, post, put } from "../api.js";
 import { jobHead } from "../components/jobhead.js";
-import { openSettings } from "../components/settings.js";
+import { startDragSort } from "../components/dragsort.js";
 import { dots, h, icon, onEnter, replace, skel, trackComposition } from "../dom.js";
 import { CATS, DIFF, fuLabel, loadTargets, pickTarget } from "../store.js";
 import { setLeaveGuard } from "../router.js";
@@ -88,39 +88,8 @@ async function bank(view, tid, ctx) {
 
   // 拖曳排序：按住題目左邊的把手上下拖（滑鼠、觸控都可以），放開後儲存新順序
   function startDrag(e, q) {
-    if (e.button > 0 || editing) return;
-    e.preventDefault();
-    const el = e.currentTarget.closest(".qrow");
-    const list = el.parentElement;
-    const before = items().map((x) => x.id);
-    el.classList.add("dragging");
-    document.body.classList.add("qdragging");
-        const rows = () => [...list.querySelectorAll(".qrow[data-qid]")];
-    const renumber = () => rows().forEach((r, k) => { r.querySelector(".no").textContent = k + 1; });
-    const onMove = (ev) => {
-      if (ev.pointerId !== e.pointerId) return;
-      // 靠近視窗上下緣時自動捲動
-      if (ev.clientY < 70) scrollBy(0, -12); else if (ev.clientY > innerHeight - 70) scrollBy(0, 12);
-      const others = rows().filter((r) => r !== el);
-      const next = others.find((r) => { const b = r.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
-      const last = others[others.length - 1];
-      if (next && el.nextElementSibling !== next) { list.insertBefore(el, next); renumber(); }
-      else if (!next && last && last.nextElementSibling !== el) { last.after(el); renumber(); }
-    };
-    // 監聽 window 而不是把手：拖曳中這一列會在 DOM 裡移動位置，瀏覽器會因此取消把手的 pointer capture
-    const onUp = (ev) => {
-      if (ev.pointerId !== e.pointerId) return;
-      removeEventListener("pointermove", onMove);
-      removeEventListener("pointerup", onUp);
-      removeEventListener("pointercancel", onUp);
-      el.classList.remove("dragging");
-      document.body.classList.remove("qdragging");
-      const ids = rows().map((r) => r.dataset.qid);
-      if (ids.join() !== before.join()) saveOrder(ids, q.id).then(() => toast("已更新順序"));
-    };
-    addEventListener("pointermove", onMove);
-    addEventListener("pointerup", onUp);
-    addEventListener("pointercancel", onUp);
+    if (editing) return;
+    startDragSort(e, (ids) => saveOrder(ids, q.id).then(() => toast("已更新順序")));
   }
 
   function followupMenu(anchor, q) {
@@ -215,18 +184,18 @@ async function bank(view, tid, ctx) {
         h("button", { class: "btn ghost sm", type: "button", onclick: () => { adding = false; draw(); } }, "取消"))));
   }
 
-  // 預設題庫：每個職缺都想練的題目，一鍵加進這個職缺（已經有的跳過）
+  // 常用題目：每個職缺都會被問的題目，一鍵加進這個職缺（已經有的跳過）
   function bankRow() {
     if (adding) return null;
-    if (!bankN) return h("p", { class: "faint bq-cta" }, "每個職缺都要練的題目（例如自我介紹）？",
-      h("button", { class: "linkb", type: "button", onclick: () => openSettings("bank") }, "放進預設題庫"), "，之後一鍵就能加到每個職缺。");
+    if (!bankN) return h("p", { class: "faint bq-cta" }, "每個職缺都要練的題目（例如自我介紹）？放進",
+      h("a", { class: "linkb", href: "#bank" }, "常用題目"), "，之後一鍵就能加到每個職缺。");
     return h("p", { class: "faint bq-cta" },
       h("button", { class: "linkb", type: "button", onclick: () => {
         let r = null;
         act(async () => { r = await post("/me/questions/apply", { target_ids: [tid] }); })
-          .then(() => { if (r) toast(r.added ? `已從預設題庫加入 ${r.added} 題，排在 Ava 的題目前面` : "預設題庫的題目都已經在這裡了"); });
-      } }, icon("plus"), `加入預設題庫的題目（${bankN} 題）`),
-      h("span", null, "・"), h("button", { class: "linkb", type: "button", onclick: () => openSettings("bank") }, "編輯預設題庫"));
+          .then(() => { if (r) toast(r.added ? `已從常用題目加入 ${r.added} 題，排在 Ava 的題目前面` : "常用題目都已經在這裡了"); });
+      } }, icon("plus"), `加入常用題目（${bankN} 題）`),
+      h("span", null, "・"), h("a", { class: "linkb", href: "#bank" }, "編輯常用題目"));
   }
 
   function draw() {

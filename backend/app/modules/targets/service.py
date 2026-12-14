@@ -122,7 +122,7 @@ async def _create_children(conn: db.Connection, user_id: UUID, target_id: UUID, 
     set_id = await conn.fetchval(
         "INSERT INTO question_sets (user_id, target_job_id) VALUES ($1, $2) RETURNING id", user_id, target_id)
     from app.modules.bank import service as bank
-    if await bank.auto_apply(conn, user_id):          # 設定了「新增職缺時自動加入預設題庫」
+    if await bank.auto_apply(conn, user_id):          # 設定了「新增職缺時自動加入常用題目」
         await bank.copy_into(conn, user_id, set_id)
     prep_id = await conn.fetchval(
         "INSERT INTO interview_preps (user_id, target_job_id, job_post_id, resume_id) VALUES ($1, $2, $3, $4) RETURNING id",
