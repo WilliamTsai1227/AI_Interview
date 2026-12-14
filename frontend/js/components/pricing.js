@@ -7,7 +7,6 @@ import { fmtDay, S } from "../store.js";
 import { errorToast, openModal, seg } from "../ui.js";
 
 let cycle = "month";
-const ABOUT = { pro: "約 10 場一般面試，或 4 場 Live", max: "適合密集練習" };   // 方案代碼 pro = Plus、max = Pro
 const fmt = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString();
 
 /** reason：為什麼打開（例如點數用完），顯示在最上面。 */
@@ -33,6 +32,14 @@ function view(data, draw, reason) {
   const buy = (p, label) => h("button", { class: "btn pri sm", type: "button", disabled: !data.enabled,
     onclick: (e) => checkout(p, e.currentTarget) }, label);
   const live = (m) => (m == null ? "Live 對談不限長度" : m === 0 ? "不含 Live 對談" : `Live 對談最長 ${m} 分鐘`);
+  const pts = (c) => (c == null ? "每月點數不限" : `每月 ${fmt(c)} 點`);
+  // 後端依每月點數與扣點預估算出「約幾場」：管理後台改點數後這裡會跟著變
+  const about = (e) => {
+    if (!e || e.interviews < 1) return null;
+    const lv = e.live > 0 ? `，或 ${e.live} 場${e.live_minutes && e.live_minutes < 15 ? "快速 " : ""}Live` : "";
+    return `約 ${e.interviews} 場標準面試${lv}`;
+  };
+  const free = data.free || { name: "Free", monthly_credits: 25, live_max_minutes: 8, estimate: null };
   return [
     reason ? h("p", { class: "pr-reason" }, reason) : null,
     !S.guest && usage?.credits_limit != null ? h("p", { class: "muted pr-now" },
@@ -40,17 +47,17 @@ function view(data, draw, reason) {
         + (S.me?.membership?.plan_expires_at ? `・方案 ${fmtDay(S.me.membership.plan_expires_at)} 到期` : "")) : null,
     h("div", { class: "row pr-cycle" }, seg([["month", "月繳"], ["year", "年繳 8 折"]], cycle, (v) => { cycle = v; draw(); }, "付款週期")),
     h("div", { class: "pr-grid" },
-      card("Free", "NT$0", null, ["每月 25 點", "約 2 場標準面試，或 1 場快速 Live", live(8)], null, cur === "free"),
+      card(free.name, "NT$0", null, [pts(free.monthly_credits), about(free.estimate), live(free.live_max_minutes)], null, cur === "free"),
       plans.map((p) => card(p.plan_name, `NT$${p.amount_twd.toLocaleString()}`, cycle === "year" ? "／年" : "／30 天",
-        [`每月 ${fmt(p.monthly_credits)} 點`, ABOUT[p.plan_code], cycle === "year" ? `平均每月 NT$${Math.round(p.amount_twd / 12)}` : null, live(p.live_max_minutes)],
+        [pts(p.monthly_credits), about(p.estimate), cycle === "year" ? `平均每月 NT$${Math.round(p.amount_twd / 12)}` : null, live(p.live_max_minutes)],
         buy(p, cur === p.plan_code ? "續購" : "購買"), cur === p.plan_code))),
     packs.length ? h("div", { class: "pr-pack" },
       packs.map((p) => h("div", { class: "pr-pack-i" },
         h("span", null, h("b", null, p.name), h("small", { class: "faint" }, "每月點數用完後才扣，不會每月重置")),
         h("span", { class: "pr-pack-p" }, `NT$${p.amount_twd}`), buy(p, "加購")))) : null,
     h("p", { class: "faint pr-note" }, data.enabled
-      ? "一次付清，不會自動續扣。續購同一個方案會從到期日往後延；換成較高的方案從今天開始算，原方案剩下的天數不退費。1 點約等於 NT$1 的 AI 用量。"
-      : "線上付款準備中，目前還不能購買。1 點約等於 NT$1 的 AI 用量。"),
+      ? "一次付清，不會自動續扣。續購同一個方案會從到期日往後延；換成較高的方案從今天開始算，原方案剩下的天數不退費。"
+      : "線上付款準備中，目前還不能購買。"),
     // 退款政策的 7 天鑑賞期例外要「付款前同意」：放在購買按鈕附近
     h("p", { class: "faint pr-note" }, "付款即表示你同意",
       h("a", { href: "/terms", target: "_blank", rel: "noopener" }, "服務條款"), "與",

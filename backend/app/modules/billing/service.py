@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.errors import AppError, bad_request, not_found
 from app.modules.billing import newebpay
 from app.modules.billing.catalog import PRODUCTS, Product, plan_price
+from app.modules.membership.pricing import plan_estimate
 
 log = structlog.get_logger()
 
@@ -31,12 +32,19 @@ def _unavailable() -> AppError:
 
 
 async def _plans(conn) -> dict:
-    return {r["code"]: r for r in await conn.fetch("SELECT code, name, price_twd, monthly_credits, live_max_minutes, is_active FROM plans")}
+    plans = {r["code"]: r for r in await conn.fetch("SELECT code, name, price_twd, monthly_credits, live_max_minutes, is_active FROM plans")}
+    plans["_packs"] = {r["code"]: r["price_twd"] for r in await conn.fetch("SELECT code, price_twd FROM credit_packs")}
+    return plans
+
+
+def _credits(v) -> float | None:
+    return None if v is None else float(v)
 
 
 def _product_out(p: Product, plans: dict) -> dict | None:
     if p.kind == "credits":
-        return {"code": p.code, "kind": "credits", "name": f"加購 {p.credits:g} 點", "credits": p.credits, "amount_twd": p.price_twd}
+        return {"code": p.code, "kind": "credits", "name": f"加購 {p.credits:g} 點", "credits": p.credits,
+                "amount_twd": plans["_packs"].get(p.code, p.price_twd)}
     plan = plans.get(p.plan_code)
     if not plan or not plan["is_active"] or not plan["price_twd"]:
         return None
@@ -44,15 +52,19 @@ def _product_out(p: Product, plans: dict) -> dict | None:
     return {"code": p.code, "kind": "plan", "plan_code": p.plan_code, "name": f"{plan['name']}・{'年繳' if year else '月繳'}",
             "plan_name": plan["name"], "days": p.days, "amount_twd": plan_price(plan["price_twd"], p.days),
             "monthly_price_twd": plan["price_twd"],
-            "monthly_credits": None if plan["monthly_credits"] is None else float(plan["monthly_credits"]),
-            "live_max_minutes": plan["live_max_minutes"]}
+            "monthly_credits": _credits(plan["monthly_credits"]), "live_max_minutes": plan["live_max_minutes"],
+            "estimate": plan_estimate(_credits(plan["monthly_credits"]), plan["live_max_minutes"])}
 
 
 async def products() -> dict:
+    """free：免費方案的點數與 Live 上限（管理後台改了會直接反映在方案頁）；estimate：每月點數約夠幾場面試。"""
     async with db.connection() as conn:
         plans = await _plans(conn)
     items = [o for p in PRODUCTS.values() if (o := _product_out(p, plans))]
-    return {"enabled": settings.payments_enabled, "items": items}
+    f = plans.get("free")
+    free = f and {"name": f["name"], "monthly_credits": _credits(f["monthly_credits"]), "live_max_minutes": f["live_max_minutes"],
+                  "estimate": plan_estimate(_credits(f["monthly_credits"]), f["live_max_minutes"])}
+    return {"enabled": settings.payments_enabled, "free": free or None, "items": items}
 
 
 def _active(u) -> bool:

@@ -64,3 +64,19 @@ def interview_estimate(voice_mode: str, length_mode: str, live_minutes: int) -> 
     if voice_mode == "live":
         return round(live_minutes * live_credits_per_min() + LIVE_ANALYSIS, 1)
     return SCRIPTED_ESTIMATE.get(length_mode, 12)
+
+
+def plan_estimate(monthly_credits: float | None, live_max_minutes: int | None) -> dict | None:
+    """方案說明用：每月點數大約夠幾場標準面試、幾場 Live（依上面的開始前預估，無條件捨去）。
+    Live 用方案允許的最長長度（不限就用標準 15 分鐘）。不限點數回 None。"""
+    if monthly_credits is None:
+        return None
+    from app.ai.agents.interviewer import LIVE_MINUTES
+    out = {"interviews": int(monthly_credits // SCRIPTED_ESTIMATE["standard"]), "live": 0, "live_minutes": None}
+    if live_max_minutes != 0:
+        fits = [(m, k) for k, m in LIVE_MINUTES.items() if live_max_minutes is None or m <= live_max_minutes]
+        if fits:
+            minutes, mode = min(fits, key=lambda x: abs(x[0] - LIVE_MINUTES["standard"]))
+            out["live"] = int(monthly_credits // interview_estimate("live", mode, minutes))
+            out["live_minutes"] = minutes
+    return out
