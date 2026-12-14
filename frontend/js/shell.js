@@ -21,7 +21,7 @@ export function setTheme(t) {
 }
 
 // ---------- 側欄 ----------
-// 以職缺為中心：新面試 → 職缺（直接列出，依最近練習排序）→ 面試報告、履歷健檢、能力落差分析
+// 以職缺為中心：新面試 → 職缺（直接列出，依最近練習排序）→ 常用題目、面試報告、履歷健檢、能力落差分析
 const JOB_ROUTES = new Set(["targets", "questions", "prep"]);
 const MAX_JOBS = 6;
 export const mobile = () => matchMedia("(max-width:768px)").matches;
@@ -166,6 +166,7 @@ export function renderSide() {
   watchParsing();
 
   list.append(h("div", { class: "side-h", "aria-hidden": "true" }));
+  list.append(navItem("bank", "常用題目", "book", S.route === "bank"));
   list.append(navItem("report", "面試報告", "report", S.route === "report"));
   list.append(navItem("revise", "履歷健檢", "pencil", S.route === "revise"));
   list.append(navItem("career", "能力落差分析", "brief", S.route === "career"));
