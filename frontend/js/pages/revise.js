@@ -6,6 +6,7 @@ import { get, getBlob, post, put } from "../api.js";
 import { openJd } from "../components/jd.js";
 import { ghParse, ghUrl, listRepos, repoSub } from "../components/profile.js";
 import { openSettings } from "../components/settings.js";
+import { costTag } from "../components/wallet.js";
 import { tourRevise } from "../components/tours.js";
 import { dots, h, icon, replace } from "../dom.js";
 import { fmtDate, loadResumes, loadTargets, S } from "../store.js";
@@ -200,7 +201,7 @@ async function setup(wrap, ctx) {
         body: h("div", { class: "rv-prefs" },
           h("div", { class: "rv-pref" }, h("span", null, "語言"), seg([["zh", "中文"], ["en", "English"]], f.language, (v) => { f.language = v; draw(); }, "語言")),
           h("div", { class: "rv-pref" }, h("span", null, "篇幅"), seg([["one", "一頁"], ["two", "兩頁"]], f.length, (v) => { f.length = v; draw(); }, "篇幅"))),
-        foot: [h("span"), next(true, busy ? "建立中⋯" : "開始初篩", start)] }));
+        foot: [costTag("resume_revision", "開始後扣"), next(true, busy ? "建立中⋯" : "開始初篩", start)] }));
     }
   }
 

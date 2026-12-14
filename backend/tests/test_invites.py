@@ -1,5 +1,5 @@
-"""邀請碼與活動碼：我的邀請碼、填邀請碼（雙方拿點數、每月上限、只能填一次、期限、不能填自己或互填）、
-活動碼（次數上限、到期、停用、每人一次）、管理後台。
+"""邀請碼與活動碼：我的邀請碼、填邀請碼（被邀請的人完成第一場面試後雙方拿點數、每月上限、只能填一次、期限、
+不能填自己或互填）、活動碼（次數上限、到期、停用、每人一次）、管理後台。
 
 需要 docker compose 的 PostgreSQL 與 Redis。執行：.venv/bin/pytest tests/test_invites.py -q
 """
@@ -8,6 +8,7 @@ import uuid
 import pytest
 
 from app.core import db
+from app.modules.invites import service as invites
 from tests.conftest import API, register
 
 
@@ -17,6 +18,14 @@ def _new(client):
 
 def _credits(client, h):
     return client.get(f"{API}/me", headers=h).json()["usage"]["credits_remaining"]
+
+
+def _finish_interview(client, uid):
+    """被邀請的人完成一場面試（interviews.service._finish 會呼叫這個；完整流程見 test_referral_paid_after_real_interview）。"""
+    async def go():
+        async with db.transaction() as conn:
+            return await invites.on_interview_completed(conn, uuid.UUID(uid))
+    return client.portal.call(go)
 
 
 def _sql(client, sql, *args):
@@ -38,12 +47,20 @@ def test_invite_code_gives_both_sides_credits_once(client):
     friend, fid = _new(client)
     r = client.post(f"{API}/me/redeem", headers=friend, json={"code": f"  {code.lower()} "})   # 大小寫、空白都可以
     assert r.status_code == 200, r.text
-    assert r.json()["kind"] == "referral" and r.json()["credits"] == 30
-    assert _credits(client, friend) == 60 and _credits(client, inviter) == 60
+    assert r.json()["kind"] == "referral" and r.json()["credits"] == 0 and r.json()["pending"] is True
+    assert "完成第一場面試" in r.json()["message"]
+    assert _credits(client, friend) == 40 and _credits(client, inviter) == 40          # 還沒完成面試：雙方都還沒拿
     st = client.get(f"{API}/me/invite", headers=inviter).json()
-    assert st["invited"] == 1 and st["rewarded_this_month"] == 1 and st["earned"] == 30
+    assert st["invited"] == 1 and st["pending"] == 1 and st["rewarded_this_month"] == 0
+    # 完成第一場面試 → 雙方各 30 點；再完成一場不會重發
+    assert _finish_interview(client, fid) == 30
+    assert _finish_interview(client, fid) == 0
+    assert _credits(client, friend) == 70 and _credits(client, inviter) == 70
+    st = client.get(f"{API}/me/invite", headers=inviter).json()
+    assert st["invited"] == 1 and st["pending"] == 0 and st["rewarded_this_month"] == 1 and st["earned"] == 30
     f = client.get(f"{API}/me/invite", headers=friend).json()
     assert f["can_enter_invite_code"] is False and f["redeemed"][0]["kind"] == "referral"
+    assert f["redeemed"][0]["status"] == "qualified" and f["redeemed"][0]["credits"] == 30
 
     # 每個帳號只能填一次邀請碼
     other, _ = _new(client)
@@ -56,19 +73,21 @@ def test_invite_code_gives_both_sides_credits_once(client):
     fc = client.get(f"{API}/me/invite", headers=friend).json()["code"]
     r = client.post(f"{API}/me/redeem", headers=inviter, json={"code": fc})
     assert r.status_code == 400 and r.json()["error"]["details"]["fields"]["code"] == "mutual"
-    assert _credits(client, inviter) == 60
+    assert _credits(client, inviter) == 70
 
 
 def test_inviter_reward_capped_per_month(client):
     inviter, _ = _new(client)
     code = client.get(f"{API}/me/invite", headers=inviter).json()["code"]
     for i in range(7):
-        friend, _ = _new(client)
+        friend, fid = _new(client)
         r = client.post(f"{API}/me/redeem", headers=friend, json={"code": code})
-        assert r.status_code == 200 and _credits(client, friend) == 60     # 被邀請的人一定拿到
+        assert r.status_code == 200
+        _finish_interview(client, fid)
+        assert _credits(client, friend) == 70                              # 被邀請的人一定拿到
     st = client.get(f"{API}/me/invite", headers=inviter).json()
     assert st["invited"] == 7 and st["rewarded_this_month"] == 6
-    assert _credits(client, inviter) == 30 + 6 * 30
+    assert _credits(client, inviter) == 40 + 6 * 30
 
 
 def test_invite_code_window(client):
@@ -99,8 +118,9 @@ def test_promo_codes(client, console):
     b, _ = _new(client)
     c, _ = _new(client)
     r = client.post(f"{API}/me/redeem", headers=a, json={"code": code})
-    assert r.status_code == 200 and r.json() == {"kind": "promo", "credits": 100, "message": "兌換成功，已加入 100 點"}
-    assert _credits(client, a) == 130
+    assert r.status_code == 200 and r.json() == {"kind": "promo", "credits": 100, "pending": False,
+                                                 "message": "兌換成功，已加入 100 點（一年內有效）"}
+    assert _credits(client, a) == 140
     r = client.post(f"{API}/me/redeem", headers=a, json={"code": code})
     assert r.status_code == 409 and r.json()["error"]["code"] == "ALREADY_REDEEMED"
     assert client.post(f"{API}/me/redeem", headers=b, json={"code": code}).status_code == 200
@@ -138,15 +158,16 @@ def test_admin_referral_settings(client, console):
     assert s["referral_invitee_credits"] == 30 and s["referral_monthly_cap"] == 6 and s["referral_window_days"] == 90
     try:
         r = client.put(f"{API}/admin/credit-settings", headers=admin, json={"referral_invitee_credits": 50, "referral_monthly_cap": 1})
-        assert r.status_code == 200 and r.json()["referral_invitee_credits"] == 50 and r.json()["signup_credits"] == 30
+        assert r.status_code == 200 and r.json()["referral_invitee_credits"] == 50 and r.json()["signup_credits"] == 40
         assert client.get(f"{API}/billing/products").json()["free"]["invite_credits"] == 50
         inviter, _ = _new(client)
         code = client.get(f"{API}/me/invite", headers=inviter).json()["code"]
         for _ in range(2):
-            f, _ = _new(client)
+            f, fid = _new(client)
             client.post(f"{API}/me/redeem", headers=f, json={"code": code})
-            assert _credits(client, f) == 80
-        assert _credits(client, inviter) == 60          # 每月上限改成 1 次
+            _finish_interview(client, fid)
+            assert _credits(client, f) == 90
+        assert _credits(client, inviter) == 70          # 每月上限改成 1 次
     finally:
         client.put(f"{API}/admin/credit-settings", headers=admin, json={"referral_invitee_credits": 30, "referral_monthly_cap": 6})
 
@@ -156,3 +177,40 @@ def test_empty_code_rejected(client, raw):
     u, _ = _new(client)
     r = client.post(f"{API}/me/redeem", headers=u, json={"code": raw or " "})
     assert r.status_code == 400
+
+
+def test_referral_paid_after_real_interview(client, monkeypatch):
+    """實際跑一場面試（假 AI）：結束時發邀請獎勵；已經完成過面試的人填碼當下就發。"""
+    import datetime as dt
+    from app.core.config import settings
+    from tests.test_live_interview import JD, _drain
+    monkeypatch.setattr(settings, "openai_api_key", "")
+    since = dt.datetime.now(dt.timezone.utc)
+    inviter, _ = _new(client)
+    code = client.get(f"{API}/me/invite", headers=inviter).json()["code"]
+    friend, _ = _new(client)
+    assert client.post(f"{API}/me/redeem", headers=friend, json={"code": code}).json()["pending"] is True
+    tid = client.post(f"{API}/targets", headers=friend, json={"raw_text": JD}).json()["id"]
+    _drain(client, since)
+    sid = client.post(f"{API}/interviews", headers=friend, json={"target_id": tid, "voice_mode": "live", "length_mode": "quick",
+                                                                  "recording_consent": True}).json()["session"]["id"]
+    _drain(client, since)
+    s = client.get(f"{API}/interviews/{sid}", headers=friend).json()
+    client.post(f"{API}/interviews/{sid}/start", headers=friend, json={"expected_version": s["state_version"]})
+    client.post(f"{API}/interviews/{sid}/live/turns", headers=friend,
+                json={"turns": [{"seq": 0, "role": "candidate", "text": "我是小明，做後端四年"}]})
+    assert client.post(f"{API}/interviews/{sid}/end", headers=friend, json={"reason": "completed"}).status_code == 200
+    assert _credits(client, inviter) == 70
+    w = client.get(f"{API}/wallet", headers=friend).json()
+    assert w["available"] == 40 - 6 - 10 + 30                  # 職缺 6、Live 沒連上只算基本 10 點、邀請獎勵 30
+    # 已經完成過面試的人：填碼當下就發
+    other, _ = _new(client)
+    ocode = client.get(f"{API}/me/invite", headers=other).json()["code"]
+    late, lid = _new(client)
+    _sql(client, """INSERT INTO interview_sessions (user_id, target_job_id, job_post_id, question_set_id, length_mode, persona,
+                           language, voice_mode, job_snapshot, resume_snapshot, planned_question_count, status, phase, ended_at)
+                    SELECT $1, target_job_id, job_post_id, question_set_id, length_mode, persona, language, voice_mode,
+                           job_snapshot, resume_snapshot, planned_question_count, 'completed', 'done', now()
+                      FROM interview_sessions WHERE id = $2""", uuid.UUID(lid), uuid.UUID(sid))
+    r = client.post(f"{API}/me/redeem", headers=late, json={"code": ocode}).json()
+    assert r["pending"] is False and r["credits"] == 30 and _credits(client, other) == 70

@@ -1,7 +1,7 @@
 """付款：建立訂單 → 前端把加密好的訂單 POST 到藍新付款頁 → 藍新背景通知（NotifyURL）或付款後導回（ReturnURL）
 → 驗章、解密、核對金額 → 入帳點數（同一張訂單只處理一次）。
 
-只賣點數包，一次付清。買到的點數從付款成功起一年後過期；第一次購買會把免費會員升成付費會員（Live 不限長度）。
+只賣點數包，一次付清、不會自動續扣。基本點數永久有效，加贈點數一年後過期；第一次購買會把免費會員升成付費會員（Live 不限長度）。
 """
 import datetime as dt
 import secrets
@@ -15,8 +15,7 @@ from app.core.config import settings
 from app.core.errors import AppError, bad_request, not_found
 from app.modules.billing import newebpay
 from app.modules.billing.catalog import PRODUCTS, Product
-from app.modules.membership import quota
-from app.modules.membership.pricing import pack_estimate
+from app.modules.membership import quota, wallet
 
 log = structlog.get_logger()
 
@@ -35,22 +34,20 @@ async def _prices(conn) -> dict:
 
 def _product_out(p: Product, prices: dict) -> dict:
     amount = prices.get(p.code, p.price_twd)
-    return {"code": p.code, "name": f"{p.credits:g} 點", "credits": p.credits, "amount_twd": amount,
-            "per_credit_twd": round(amount / p.credits, 2), "estimate": pack_estimate(p.credits)}
+    return {"code": p.code, "name": p.name, "credits": p.credits, "bonus": p.bonus, "total": p.total, "amount_twd": amount}
 
 
 async def products() -> dict:
-    """free：免費會員的註冊贈點與 Live 上限（管理後台改了會直接反映在購買頁）；estimate：點數約夠做幾次。"""
+    """點數包（價格以管理後台為準）、免費會員的註冊贈點與 Live 上限。不寫「約可以面試幾場」，價目表在扣點說明。"""
     async with db.connection() as conn:
         prices = await _prices(conn)
         f = await conn.fetchrow("SELECT name, live_max_minutes FROM plans WHERE code = 'free'")
-        signup = float(await quota.get_setting(conn, "signup_credits") or 0)
-        invited = float(await quota.get_setting(conn, "referral_invitee_credits") or 0)
+        signup = int(await quota.get_setting(conn, "signup_credits") or 0)
+        invited = int(await quota.get_setting(conn, "referral_invitee_credits") or 0)
     items = [_product_out(p, prices) for p in PRODUCTS.values()]
     free = {"name": f["name"] if f else "免費會員", "live_max_minutes": f["live_max_minutes"] if f else 8, "signup_credits": signup,
-            "invite_credits": invited,
-            "estimate": pack_estimate(signup, f["live_max_minutes"] if f else 8) if signup else None}
-    return {"enabled": settings.payments_enabled, "valid_days": quota.VALID_DAYS, "free": free, "items": items}
+            "invite_credits": invited}
+    return {"enabled": settings.payments_enabled, "gift_valid_days": wallet.GIFT_DAYS, "free": free, "items": items}
 
 
 async def checkout(user_id: UUID, product_code: str) -> dict:
@@ -67,12 +64,15 @@ async def checkout(user_id: UUID, product_code: str) -> dict:
         out = _product_out(p, await _prices(conn))
         order_no = f"AI{dt.datetime.now(dt.timezone.utc):%y%m%d%H%M%S}{secrets.token_hex(4).upper()}"
         await conn.execute(
-            """INSERT INTO payment_orders (order_no, user_id, product, credits, amount_twd) VALUES ($1,$2,$3,$4,$5)""",
-            order_no, user_id, p.code, Decimal(str(p.credits)), out["amount_twd"])
+            """INSERT INTO payment_orders (order_no, user_id, product, credits, bonus_credits, amount_twd)
+               VALUES ($1,$2,$3,$4,$5,$6)""",
+            order_no, user_id, p.code, Decimal(p.credits), p.bonus, out["amount_twd"])
+        await conn.execute("INSERT INTO app_events (user_id, event_name, properties) VALUES ($1, 'checkout.started', $2)",
+                           user_id, {"order_no": order_no, "product": p.code, "amount_twd": out["amount_twd"]})
     base = settings.base_url.rstrip("/")
     params = {"MerchantID": settings.newebpay_merchant_id, "RespondType": "JSON", "TimeStamp": int(dt.datetime.now().timestamp()),
               "Version": settings.newebpay_mpg_version, "LangType": "zh-tw", "MerchantOrderNo": order_no,
-              "Amt": out["amount_twd"], "ItemDesc": f"AI Interview 點數 {out['name']}"[:50], "TradeLimit": 600,
+              "Amt": out["amount_twd"], "ItemDesc": f"AI Interview {p.name} {p.total} 點"[:50], "TradeLimit": 600,
               "ReturnURL": f"{base}/api/v1/billing/newebpay/return", "NotifyURL": f"{base}/api/v1/billing/newebpay/notify",
               "ClientBackURL": f"{base}/#new", "EmailModify": 1, "CREDIT": 1}
     if u["email"] and len(u["email"]) <= 50:
@@ -108,7 +108,7 @@ async def handle_callback(form: dict, source: str) -> str | None:
                                o["id"], f"金額不符：收到 {r.get('Amt')}", safe)
             return order_no
         try:
-            expires = await _fulfill(conn, o)
+            await _fulfill(conn, o)
         except NeedsReview as e:
             await conn.execute(
                 """UPDATE payment_orders SET status = 'paid', paid_at = COALESCE(paid_at, now()), fulfilled_at = now(),
@@ -118,7 +118,7 @@ async def handle_callback(form: dict, source: str) -> str | None:
         await conn.execute(
             """UPDATE payment_orders SET status = 'paid', paid_at = COALESCE(paid_at, now()), fulfilled_at = now(),
                       provider_trade_no = $2, payment_type = $3, plan_expires_at = $4, notify_payload = $5, failure_message = NULL
-                WHERE id = $1""", o["id"], r.get("TradeNo"), r.get("PaymentType"), expires, safe)
+                WHERE id = $1""", o["id"], r.get("TradeNo"), r.get("PaymentType"), None, safe)
         if o["user_id"]:
             await conn.execute("INSERT INTO app_events (user_id, event_name, properties) VALUES ($1, 'payment.paid', $2)",
                                o["user_id"], {"order_no": order_no, "product": o["product"], "amount_twd": o["amount_twd"]})
@@ -134,15 +134,17 @@ def _amount(v) -> int | None:
     return int(d) if d.is_finite() and d == d.to_integral_value() else None
 
 
-async def _fulfill(conn, o) -> dt.datetime | None:
-    """付款成功：入帳點數（一年後過期）；免費會員升成付費會員。回傳這筆點數的到期日（記在訂單上，客服查詢用）。"""
+async def _fulfill(conn, o) -> None:
+    """付款成功：入帳點數（基本點數永久有效、加贈點數一年後過期）；免費會員升成付費會員。同一張訂單只入帳一次。"""
     uid = o["user_id"]
     if not uid:            # 付款後帳號被刪了：只記錄，不處理
         return None
-    if not o["credits"]:   # 改成購買制之前建立的方案訂單
-        raise NeedsReview("這是舊的方案訂單，購買制已經沒有方案，需要人工退款或改成點數")
-    reason = f"藍新付款 {o['order_no']}"
-    g = await quota.grant(conn, uid, float(o["credits"]), "purchase", order_id=o["id"], note=reason)
+    if not o["credits"] or o["product"] not in PRODUCTS:   # 改成購買制之前建立的方案或舊點數包訂單
+        raise NeedsReview("這是舊方案或舊點數包的訂單，需要人工退款或改成點數")
+    reason = f"購買 {PRODUCTS[o['product']].name}（訂單 {o['order_no']}）"
+    await wallet.grant(conn, uid, int(o["credits"]), "purchase", order_id=o["id"], note=reason)
+    if o["bonus_credits"]:
+        await wallet.grant(conn, uid, o["bonus_credits"], "bonus", order_id=o["id"], note=f"{reason}加贈")
     u = await conn.fetchrow("SELECT plan, plan_expires_at FROM users WHERE id = $1 FOR UPDATE", uid)
     expired = u["plan_expires_at"] is not None and u["plan_expires_at"] <= dt.datetime.now(dt.timezone.utc)
     to_plan = "pro" if u["plan"] == "free" or expired else u["plan"]
@@ -150,13 +152,15 @@ async def _fulfill(conn, o) -> dt.datetime | None:
         await conn.execute("UPDATE users SET plan = $2, plan_expires_at = NULL WHERE id = $1", uid, to_plan)
     await conn.execute(
         """INSERT INTO user_plan_changes (user_id, from_plan, to_plan, plan_expires_at, bonus_credits_added, reason)
-           VALUES ($1, $2, $3, NULL, $4, $5)""", uid, u["plan"], to_plan, o["credits"], reason)
-    return g["expires_at"]
+           VALUES ($1, $2, $3, NULL, $4, $5)""", uid, u["plan"], to_plan, int(o["credits"]) + o["bonus_credits"], reason)
+    await conn.execute("INSERT INTO app_events (user_id, event_name, properties) VALUES ($1, 'credits.purchased', $2)",
+                       uid, {"order_no": o["order_no"], "product": o["product"], "points": int(o["credits"]),
+                             "bonus": o["bonus_credits"], "amount_twd": o["amount_twd"]})
 
 
 def order_out(o) -> dict:
     return {"order_no": o["order_no"], "product": o["product"], "plan_code": o["plan_code"], "days": o["days"],
-            "credits": None if o["credits"] is None else float(o["credits"]), "amount_twd": o["amount_twd"],
+            "credits": None if o["credits"] is None else int(o["credits"]), "bonus": o["bonus_credits"], "amount_twd": o["amount_twd"],
             "status": o["status"], "paid_at": o["paid_at"], "plan_expires_at": o["plan_expires_at"],
             "failure_message": o["failure_message"], "created_at": o["created_at"]}
 

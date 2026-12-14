@@ -1,4 +1,5 @@
 """統一錯誤格式（api.md §1.3）：{"error": {code, message, details, request_id}}。"""
+import logging
 from typing import Any
 
 import asyncpg
@@ -15,6 +16,7 @@ class AppError(Exception):
         self.status, self.code, self.message = status, code, message
         self.details = details or {}
         self.headers = headers or {}
+        self.event: tuple | None = None       # (user_id, 事件名稱)：回應時順便記一筆 app_events（例如點數不夠）
 
 
 def not_found(message: str = "找不到這個項目") -> AppError:
@@ -34,9 +36,24 @@ def _body(request: Request, code: str, message: str, details: Any = None) -> dic
                       "request_id": getattr(request.state, "request_id", None)}}
 
 
+async def _log_event(request: Request, exc: AppError) -> None:
+    """錯誤當下的交易已經回滾，另外開一條連線記事件；記不成功也不影響回應。"""
+    from app.core import db
+    user_id, name = exc.event
+    try:
+        async with db.connection() as conn:
+            await conn.execute(
+                "INSERT INTO app_events (user_id, event_name, request_id, properties) VALUES ($1, $2, $3, $4)",
+                user_id, name, getattr(request.state, "request_id", None), exc.details)
+    except Exception:  # noqa: BLE001
+        logging.getLogger(__name__).warning("記錄事件 %s 失敗", name, exc_info=True)
+
+
 def install(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(request: Request, exc: AppError):
+        if exc.event:
+            await _log_event(request, exc)
         return JSONResponse(_body(request, exc.code, exc.message, exc.details), status_code=exc.status, headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)

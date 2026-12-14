@@ -2,7 +2,7 @@
 import { get, post, setLoggedOutHandler, setToken, tryRestoreSession } from "./api.js";
 import { mountAssistant } from "./components/assistant.js";
 import { openJd } from "./components/jd.js";
-import { openPricing } from "./components/pricing.js";
+import { openWallet } from "./components/wallet.js";
 import { openSearch } from "./components/search.js";
 import { openSettings } from "./components/settings.js";
 import { adoptGuestTours, resetTours, startTour } from "./components/tour.js";
@@ -40,7 +40,7 @@ function bindShell() {
     { header: true, label: S.me.user.display_name, sub: S.me.user.email },
     { icon: "file", label: "履歷", v: "resume" },
     { icon: "gear", label: "設定", v: "general" },
-    { icon: "brief", label: "購買點數", v: "pricing" },
+    { icon: "brief", label: "點數錢包", v: "pricing" },
     { icon: "gift", label: "邀請朋友", v: "invite" },
     { icon: "bulb", label: "使用教學", v: "tour" },
     { sep: true },
@@ -51,7 +51,7 @@ function bindShell() {
     if (v === "theme") setTheme(isDark() ? "light" : "dark");
     else if (v === "tour") replayTour();
     else if (v === "logout") logout();
-    else if (v === "pricing") openPricing();
+    else if (v === "pricing") openWallet();
     else openSettings(v);
   }, "up"));
   document.addEventListener("keydown", (e) => {
@@ -76,7 +76,7 @@ function guestMenu(anchor) {
     if (v === "theme") setTheme(isDark() ? "light" : "dark");
     else if (v === "tour") replayTour();
     else if (v === "landing") location.href = "/landing";
-    else if (v === "pricing") openPricing();
+    else if (v === "pricing") openWallet();
     else openLogin({ mode: v });
   }, "up");
 }
@@ -169,21 +169,27 @@ async function paymentReturn() {
   const no = q.get("payment");
   if (!no || S.guest) return;
   history.replaceState(null, "", location.pathname + location.hash);
-  if (no === "unknown") { toast("付款結果無法確認，請到「設定 → 帳號」查看點數，或聯絡我們"); return; }
-  for (let i = 0; i < 5; i++) {
+  if (no === "unknown") { toast("付款結果無法確認，請打開「點數錢包 → 使用紀錄」查看，或聯絡我們"); return; }
+  toast("付款確認中⋯");
+  for (let i = 0; i < 6; i++) {
     let o;
     try { o = await get(`/billing/orders/${encodeURIComponent(no)}`); } catch { break; }
     if (o.status === "paid") {
       await loadMe();
       renderSide();
-      toast(`付款成功，已加入 ${o.credits} 點`);
-      openSettings("account");
+      // 舊方案訂單等需要人工處理的：已付款但還沒入帳，不要說「已加入」
+      if (o.failure_message) { toast(`付款成功，${o.failure_message}`); return; }
+      openWallet({ success: o });
       return;
     }
-    if (o.status === "failed") { toast(`付款沒有成功${o.failure_message ? `：${o.failure_message}` : ""}`); return; }
+    if (o.status === "failed") {
+      toast(`付款沒有成功${o.failure_message ? `：${o.failure_message}` : ""}，可以再試一次`);
+      openWallet();
+      return;
+    }
     await new Promise((r) => setTimeout(r, 1500));
   }
-  toast("付款處理中，完成後點數會自動加入");
+  toast("付款確認中，完成後點數會自動加入；可以到「點數錢包 → 使用紀錄」查看");
 }
 
 // MCP 連接器授權完成後，後端導回 /?mcp_connected=… 或 /?mcp_error=…；顯示一次後從網址移除

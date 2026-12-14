@@ -4,6 +4,7 @@ import { del, get, patch, post } from "../api.js";
 import { addTargetMenuItems, onAddTargetPick, openJd } from "../components/jd.js";
 import { jobType, sourceLine } from "../components/job.js";
 import { jobHead } from "../components/jobhead.js";
+import { costTag } from "../components/wallet.js";
 import { reportRow } from "./report.js";
 import { dots, h, icon, replace } from "../dom.js";
 import { hiddenJobs, renderSide, showAllJobs } from "../shell.js";
@@ -164,7 +165,8 @@ async function detail(view, tid, ctx) {
   const outdatedNote = () => t.jd_outdated ? h("div", { class: "err-box", role: "status", style: "margin-top:20px" },
     h("div", { class: "t" }, h("b", null, "原始職缺內容已修改"),
       h("div", { class: "muted" }, "題庫和面試建議還是依照修改前的內容產生的。想讓 Ava 依新內容出題，再按右邊的按鈕。")),
-    h("button", { class: "btn pri sm", type: "button", disabled: busy(), onclick: regenerate }, icon("redo"), "依新內容重新出題")) : null;
+    h("span", { class: "row", style: "gap:8px;align-items:center" }, costTag("target_regenerate"),
+      h("button", { class: "btn pri sm", type: "button", disabled: busy(), onclick: regenerate }, icon("redo"), "依新內容重新出題"))) : null;
 
   // 使用者自己貼的職缺：可以展開看、編輯當初貼上的原文（平台職缺的原文只給 AI 用，API 不會回傳）
   function rawSection() {
@@ -183,7 +185,7 @@ async function detail(view, tid, ctx) {
            h("button", { class: "btn out sm", type: "button", onclick: () => copyText(j.raw_text, "已複製原始內容") },
              icon("copy"), "複製全文"),
            h("button", { class: "btn out sm", type: "button", disabled: busy(), title: busy() ? "Ava 正在出題" : "",
-             onclick: regenerate }, icon("redo"), "依新內容重新出題"))];
+             onclick: regenerate }, icon("redo"), "依新內容重新出題"), costTag("target_regenerate"))];
     return h("details", { class: "acc raw-jd", id: "rawJd", open: rawOpen || editing, ontoggle: (e) => { rawOpen = e.target.open; } },
       h("summary", null, icon("file"), h("span", { class: "t" }, "你貼上的原始職缺內容"),
         h("span", { class: "faint" }, `${j.raw_text.length} 字`), icon("chev")),

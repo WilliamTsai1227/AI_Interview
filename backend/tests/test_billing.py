@@ -101,61 +101,65 @@ def _grants(client, uid, source="purchase"):
 def test_products_public_and_disabled_without_keys(client, monkeypatch):
     monkeypatch.setattr(settings, "newebpay_merchant_id", "")
     r = client.get(f"{API}/billing/products").json()
-    assert r["enabled"] is False and r["valid_days"] == 365
-    items = {p["code"]: p for p in r["items"]}
-    assert set(items) == {"credits_80", "credits_200", "credits_500"}
-    assert items["credits_80"]["amount_twd"] == 199 and items["credits_80"]["credits"] == 80
-    assert items["credits_200"]["amount_twd"] == 449 and items["credits_500"]["amount_twd"] == 999
-    assert items["credits_500"]["per_credit_twd"] == 2.0
+    assert r["enabled"] is False and r["gift_valid_days"] == 365
+    assert [(p["code"], p["name"], p["amount_twd"], p["credits"], p["bonus"], p["total"]) for p in r["items"]] == [
+        ("topup_starter", "輕量儲值", 59, 25, 0, 25), ("topup_practice", "求職練習", 149, 60, 5, 65),
+        ("topup_intensive", "密集準備", 299, 120, 20, 140)]
+    assert "estimate" not in r["items"][0]               # 購買頁不寫「約可以面試幾場」
     user, _ = register(client, f"pay-{uuid.uuid4().hex[:8]}@example.com")
-    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"})
+    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"})
     assert r.status_code == 503 and r.json()["error"]["code"] == "PAYMENTS_UNAVAILABLE"
-    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "plus_month"})   # 月繳方案已經拿掉
-    assert r.status_code == 400
+    for old in ("plus_month", "credits_80"):              # 月繳方案、舊點數包都拿掉了
+        assert client.post(f"{API}/billing/checkout", headers=user, json={"product": old}).status_code == 400
 
 
 def test_checkout_notify_grants_credits_once(client, pay):
     user, uid = register(client, f"pay-{uuid.uuid4().hex[:8]}@example.com")
     assert client.get(f"{API}/me", headers=user).json()["features"]["payments"] is True
-    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_200"})
+    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_practice"})
     assert r.status_code == 200, r.text
     c = r.json()
-    assert c["action"] == "https://ccore.newebpay.com/MPG/mpg_gateway" and c["amount_twd"] == 449
+    assert c["action"] == "https://ccore.newebpay.com/MPG/mpg_gateway" and c["amount_twd"] == 149
     f = c["fields"]
     assert f["MerchantID"] == MID and f["TradeSha"] == newebpay.trade_sha(f["TradeInfo"])
     sent = parse_qs(newebpay.decrypt(f["TradeInfo"]))
-    assert sent["MerchantOrderNo"] == [c["order_no"]] and sent["Amt"] == ["449"] and sent["CREDIT"] == ["1"]
+    assert sent["MerchantOrderNo"] == [c["order_no"]] and sent["Amt"] == ["149"] and sent["CREDIT"] == ["1"]
     assert sent["NotifyURL"][0].endswith("/api/v1/billing/newebpay/notify") and len(c["order_no"]) <= 30
 
     # 驗章錯誤：不處理
-    bad = _callback(c["order_no"], 449) | {"TradeSha": "0" * 64}
+    bad = _callback(c["order_no"], 149) | {"TradeSha": "0" * 64}
     assert client.post(f"{API}/billing/newebpay/notify", data=bad).status_code == 400
     assert _user_plan(client, uid)["plan"] == "free" and not _grants(client, uid)
 
-    # 背景通知成功 → 入帳 200 點（一年後過期），升成付費會員（Live 不限長度）
-    assert client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 449)).status_code == 200
+    # 背景通知成功 → 基本 60 點永久有效、加贈 5 點一年後過期；升成付費會員（Live 不限長度）
+    assert client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 149)).status_code == 200
     u = _user_plan(client, uid)
     assert u["plan"] == "pro" and u["plan_expires_at"] is None
     g = _grants(client, uid)
-    assert len(g) == 1 and float(g[0]["amount"]) == 200 and g[0]["order_id"] is not None
-    assert abs(g[0]["expires_at"] - dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)) < dt.timedelta(minutes=1)
+    assert len(g) == 1 and g[0]["amount"] == 60 and g[0]["order_id"] is not None and g[0]["expires_at"] is None
+    b = _grants(client, uid, "bonus")
+    assert len(b) == 1 and b[0]["amount"] == 5
+    assert abs(b[0]["expires_at"] - dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=365)) < dt.timedelta(minutes=1)
     me = client.get(f"{API}/me", headers=user).json()
-    assert me["membership"]["plan"] == "pro" and me["usage"]["credits_remaining"] == 230
+    assert me["membership"]["plan"] == "pro" and me["usage"]["credits_remaining"] == 105
+    assert (me["usage"]["paid"], me["usage"]["gift"]) == (60, 45)
     assert me["usage"]["live_max_minutes"] is None
 
     # 導回與重送：同一張訂單不會再入帳
-    r = client.post(f"{API}/billing/newebpay/return", data=_callback(c["order_no"], 449), follow_redirects=False)
+    r = client.post(f"{API}/billing/newebpay/return", data=_callback(c["order_no"], 149), follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == f"/?payment={c['order_no']}#new"
-    client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 449))
-    assert len(_grants(client, uid)) == 1
+    client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 149))
+    assert len(_grants(client, uid)) == 1 and len(_grants(client, uid, "bonus")) == 1
     o = client.get(f"{API}/billing/orders/{c['order_no']}", headers=user).json()
-    assert o["status"] == "paid" and o["credits"] == 200 and o["plan_expires_at"] is not None
+    assert o["status"] == "paid" and o["credits"] == 60 and o["bonus"] == 5
 
-    # 再買一包：另一筆點數，各自過期
-    c2 = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()
-    client.post(f"{API}/billing/newebpay/notify", data=_callback(c2["order_no"], 199))
+    # 再買一包：另一筆點數
+    c2 = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"}).json()
+    client.post(f"{API}/billing/newebpay/notify", data=_callback(c2["order_no"], 59))
     assert len(_grants(client, uid)) == 2
-    assert client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"] == 310
+    assert client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"] == 130
+    tx = client.get(f"{API}/wallet/transactions", headers=user).json()["items"]
+    assert tx[0]["kind"] == "grant" and tx[0]["source"] == "purchase" and tx[0]["order_no"] == c2["order_no"]
     # 別人看不到這張訂單
     other, _ = register(client, f"pay-{uuid.uuid4().hex[:8]}@example.com")
     assert client.get(f"{API}/billing/orders/{c['order_no']}", headers=other).status_code == 404
@@ -163,58 +167,55 @@ def test_checkout_notify_grants_credits_once(client, pay):
 
 def test_failed_payment_and_amount_checked(client, pay):
     user, uid = register(client, f"pay-{uuid.uuid4().hex[:8]}@example.com")
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()
-    assert c["amount_twd"] == 199
-    client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 199, status="MPG03009"))
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"}).json()
+    assert c["amount_twd"] == 59
+    client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 59, status="MPG03009"))
     o = client.get(f"{API}/billing/orders/{c['order_no']}", headers=user).json()
     assert o["status"] == "failed" and not _grants(client, uid)
     client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 1))      # 金額不符：不入帳
     assert not _grants(client, uid) and _user_plan(client, uid)["plan"] == "free"
     # 失敗後重新付款同一張單（藍新允許重試）→ 成功就加點
-    client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 199))
+    client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 59))
     assert len(_grants(client, uid)) == 1
-    assert client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"] == 110
+    assert client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"] == 65
     assert client.get(f"{API}/billing/orders", headers=user).json()["items"][0]["status"] == "paid"
 
 
-def test_purchase_pays_debt_first(client, pay):
-    """點數用完時已經開始的工作會先欠著，買點數後先抵欠款。"""
+def test_order_keeps_price_and_points_at_checkout(client, console, pay):
+    """建立訂單後改價：已建立的訂單照原本金額核對、照原本的點數入帳。"""
+    _, _, h = console
     user, uid = register(client, f"pay-{uuid.uuid4().hex[:8]}@example.com")
-
-    async def spend():
-        from app.modules.membership import quota
-        async with db.transaction() as conn:
-            await quota.record(conn, uuid.UUID(uid), 1, 1, credits=34)
-    client.portal.call(spend)
-    assert client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"] == -4
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()
-    client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 199))
-    assert client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"] == 76
-    assert float(_grants(client, uid)[0]["remaining"]) == 76
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_intensive"}).json()
+    try:
+        assert client.put(f"{API}/admin/credit-packs/topup_intensive", headers=h, json={"price_twd": 399}).status_code == 200
+        client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 399))       # 新價格對不上這張單
+        assert not _grants(client, uid)
+        client.post(f"{API}/billing/newebpay/notify", data=_callback(c["order_no"], 299))
+        assert _grants(client, uid)[0]["amount"] == 120 and _grants(client, uid, "bonus")[0]["amount"] == 20
+    finally:
+        client.put(f"{API}/admin/credit-packs/topup_intensive", headers=h, json={"price_twd": 299})
 
 
-def test_products_show_free_tier_and_estimates(client):
+def test_products_show_free_tier(client):
     r = client.get(f"{API}/billing/products").json()
-    assert r["free"]["signup_credits"] == 30 and r["free"]["live_max_minutes"] == 8 and r["free"]["name"] == "免費會員"
-    assert r["free"]["estimate"] == {"interviews": 2, "career": 2, "live": 1, "live_minutes": 8}
-    items = {p["code"]: p for p in r["items"]}
-    assert items["credits_80"]["estimate"] == {"interviews": 6, "career": 5, "live": 2, "live_minutes": 15}
-    assert items["credits_500"]["estimate"]["live"] == 14
+    assert r["free"]["signup_credits"] == 40 and r["free"]["live_max_minutes"] == 8 and r["free"]["name"] == "免費會員"
+    assert r["free"]["invite_credits"] == 30
 
 
 def test_admin_changes_credit_pack_price(client, console, pay):
     _, _, h = console
     try:
         assert client.get(f"{API}/admin/credit-packs", headers=h).json()["items"] == [
-            {"code": "credits_80", "credits": 80, "price_twd": 199}, {"code": "credits_200", "credits": 200, "price_twd": 449},
-            {"code": "credits_500", "credits": 500, "price_twd": 999}]
-        assert client.put(f"{API}/admin/credit-packs/credits_80", headers=h, json={"price_twd": 0}).status_code == 400
+            {"code": "topup_starter", "name": "輕量儲值", "credits": 25, "bonus": 0, "price_twd": 59},
+            {"code": "topup_practice", "name": "求職練習", "credits": 60, "bonus": 5, "price_twd": 149},
+            {"code": "topup_intensive", "name": "密集準備", "credits": 120, "bonus": 20, "price_twd": 299}]
+        assert client.put(f"{API}/admin/credit-packs/topup_starter", headers=h, json={"price_twd": 0}).status_code == 400
         assert client.put(f"{API}/admin/credit-packs/nope", headers=h, json={"price_twd": 99}).status_code == 404
-        assert client.put(f"{API}/admin/credit-packs/credits_80", headers=h, json={"price_twd": 249}).status_code == 200
+        assert client.put(f"{API}/admin/credit-packs/topup_starter", headers=h, json={"price_twd": 69}).status_code == 200
         items = {p["code"]: p for p in client.get(f"{API}/billing/products").json()["items"]}
-        assert items["credits_80"]["amount_twd"] == 249
+        assert items["topup_starter"]["amount_twd"] == 69
         user, _ = register(client, f"pay-{uuid.uuid4().hex[:8]}@example.com")
-        c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()
-        assert c["amount_twd"] == 249
+        c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"}).json()
+        assert c["amount_twd"] == 69
     finally:
-        client.put(f"{API}/admin/credit-packs/credits_80", headers=h, json={"price_twd": 199})
+        client.put(f"{API}/admin/credit-packs/topup_starter", headers=h, json={"price_twd": 59})

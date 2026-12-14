@@ -62,7 +62,7 @@ def _plan(client, uid):
 # ---------- 付款 ----------
 def test_forged_and_tampered_notifications_rejected(client, pay):
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_500"}).json()
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_intensive"}).json()
     no, amt = c["order_no"], c["amount_twd"]
     forged = [
         _cb(no, amt, key="Z" * 32),                                          # 攻擊者自己的金鑰加密、自己算章
@@ -87,15 +87,15 @@ def test_forged_and_tampered_notifications_rejected(client, pay):
 def test_concurrent_callbacks_fulfill_once(client, pay):
     """背景通知、導回、藍新重送同時到：只入帳一次。"""
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()
-    form = _cb(c["order_no"], 199)
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_practice"}).json()
+    form = _cb(c["order_no"], 149)
 
     async def burst():
         return await asyncio.gather(*[billing.handle_callback(form, "notify") for _ in range(8)])
     client.portal.call(burst)
     u = _plan(client, uid)
-    assert u["plan"] == "pro" and u["bought"] == 80
-    n = _row(client, "SELECT count(*) AS n FROM user_plan_changes WHERE user_id = $1 AND reason LIKE '藍新付款%'", uuid.UUID(uid))
+    assert u["plan"] == "pro" and u["bought"] == 60 and u["credits"] == 40 + 65
+    n = _row(client, "SELECT count(*) AS n FROM user_plan_changes WHERE user_id = $1 AND reason LIKE '購買%'", uuid.UUID(uid))
     assert n["n"] == 1
 
 
@@ -114,21 +114,22 @@ def test_old_plan_order_needs_manual_review(client, pay):
 def test_client_cannot_set_price_plan_or_credits(client, pay):
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
     # 前端送的金額、方案一律忽略，金額由後端依商品決定
-    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80", "amount_twd": 1, "credits": 9999})
-    assert r.status_code == 200 and r.json()["amount_twd"] == 199 and r.json()["product"]["credits"] == 80
+    r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter", "amount_twd": 1, "credits": 9999,
+                                                                    "bonus": 9999})
+    assert r.status_code == 200 and r.json()["amount_twd"] == 59 and r.json()["product"]["total"] == 25
     r = client.post(f"{API}/billing/checkout", headers=user, json={"product": "free_stuff"})
     assert r.status_code == 400 and r.json()["error"]["code"] == "VALIDATION_ERROR"
-    assert client.post(f"{API}/billing/checkout", json={"product": "credits_80"}).status_code == 401
+    assert client.post(f"{API}/billing/checkout", json={"product": "topup_starter"}).status_code == 401
     # 不能透過修改個人資料改方案或點數
     client.patch(f"{API}/me", headers=user, json={"display_name": "x", "plan": "unlimited", "bonus_credits": 9999,
-                                                   "credits": 9999, "credit_debt": 0})
+                                                   "credits": 9999})
     u = _plan(client, uid)
-    assert u["plan"] == "free" and float(u["credits"]) == 30
+    assert u["plan"] == "free" and u["credits"] == 40
     # 一般會員不能用管理後台改自己的方案（不透露後台存在）
     r = client.patch(f"{API}/admin/users/{uid}/membership", headers=user, json={"plan": "unlimited"})
     assert r.status_code == 404 and _plan(client, uid)["plan"] == "free"
     # 看不到、也查不到別人的訂單
-    mine = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()["order_no"]
+    mine = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"}).json()["order_no"]
     other, _ = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
     assert client.get(f"{API}/billing/orders/{mine}", headers=other).status_code == 404
     assert client.get(f"{API}/billing/orders", headers=other).json()["items"] == []
@@ -235,17 +236,13 @@ def test_answer_retries_are_capped(client, dev_ai):
     assert r.status_code == 409 and r.json()["error"]["code"] == "TOO_MANY_ATTEMPTS"
 
 
-def test_re_evaluate_needs_credits_and_is_rate_limited(client, console, monkeypatch):
+def test_re_evaluate_is_rate_limited(client, monkeypatch):
+    """重新評分只在評分失敗時能用、不扣點，所以一定要有次數上限。"""
     user, uid = register(client, f"sec-{uuid.uuid4().hex[:8]}@example.com")
     monkeypatch.setattr(settings, "rate_limits_enabled", True)
     fake = f"{API}/interviews/{uuid.uuid4()}/questions/{uuid.uuid4()}/re-evaluate"
     codes = [client.post(fake, headers=user).status_code for _ in range(11)]
     assert codes[:10] == [404] * 10 and codes[10] == 429
-    # 點數用完：連入口都進不去
-    admin = console[2]
-    client.patch(f"{API}/admin/users/{uid}/membership", headers=admin, json={"add_credits": -30})
-    r = client.post(fake, headers=user)
-    assert r.status_code == 403 and r.json()["error"]["code"] == "TOKEN_QUOTA_EXCEEDED"
 
 
 # ---------- 提示注入 ----------

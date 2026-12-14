@@ -15,7 +15,7 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 
 
 class CheckoutIn(BaseModel):
-    product: Literal["credits_80", "credits_200", "credits_500"]
+    product: Literal["topup_starter", "topup_practice", "topup_intensive"]
 
 
 @router.get("/products")

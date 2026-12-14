@@ -12,6 +12,7 @@ from app.core import db, purge, redis
 from app.core.errors import AppError, not_found
 from app.modules.jobs import insight
 from app.modules.jobs import service as jobs
+from app.modules.membership import rates, wallet
 from app.modules.resumes import service as resumes
 from app.workers.queue import enqueue, tx
 
@@ -118,7 +119,7 @@ async def retry_insight(user_id: UUID, target_id: UUID) -> dict:
 
 
 async def _create_children(conn: db.Connection, user_id: UUID, target_id: UUID, job_id: UUID,
-                           resume_id: UUID | None, job_ready: bool) -> None:
+                           resume_id: UUID | None, job_ready: bool, charge_id: UUID | None = None) -> None:
     set_id = await conn.fetchval(
         "INSERT INTO question_sets (user_id, target_job_id) VALUES ($1, $2) RETURNING id", user_id, target_id)
     from app.modules.bank import service as bank
@@ -128,23 +129,24 @@ async def _create_children(conn: db.Connection, user_id: UUID, target_id: UUID, 
         "INSERT INTO interview_preps (user_id, target_job_id, job_post_id, resume_id) VALUES ($1, $2, $3, $4) RETURNING id",
         user_id, target_id, job_id, resume_id)
     if job_ready:
-        await _start_initial(conn, user_id, set_id, prep_id, resume_id, job_id)
+        await _start_initial(conn, user_id, set_id, prep_id, resume_id, job_id, charge_id=charge_id)
 
 
 async def _start_initial(conn: db.Connection, user_id: UUID, set_id: UUID, prep_id: UUID, resume_id: UUID | None,
-                         job_id: UUID, replace: bool = False) -> None:
+                         job_id: UUID, replace: bool = False, charge_id: UUID | None = None) -> None:
     from app.modules.preps import service as preps
     from app.modules.questions import service as questions
     await questions.start_generation(conn, user_id, set_id, {"categories": [], "difficulty": "medium",
                                                              "count": INITIAL_QUESTIONS, "note": "", "initial": True,
-                                                             "replace_ai": replace})
+                                                             "replace_ai": replace,
+                                                             **({"charge_id": str(charge_id)} if charge_id else {})})
     await preps.start_generation(conn, prep_id, "analyze",
                                  {"resume_id": str(resume_id) if resume_id else None, "initial": True}, quiet=True)
     # 職缺解讀跟職缺走：平台職缺已經有人產生過就直接共用；依新內容重新出題時重新產生
     await insight.start(conn, user_id, job_id, force=replace)
 
 
-async def after_job_ready(conn: db.Connection, target_id: UUID, replace: bool = False) -> None:
+async def after_job_ready(conn: db.Connection, target_id: UUID, replace: bool = False, charge_id: UUID | None = None) -> None:
     t = await conn.fetchrow(
         """
         SELECT t.user_id, t.resume_id, t.job_post_id, qs.id AS set_id, p.id AS prep_id FROM target_jobs t
@@ -152,7 +154,7 @@ async def after_job_ready(conn: db.Connection, target_id: UUID, replace: bool = 
          WHERE t.id = $1
         """, target_id)
     if t:
-        await _start_initial(conn, t["user_id"], t["set_id"], t["prep_id"], t["resume_id"], t["job_post_id"], replace)
+        await _start_initial(conn, t["user_id"], t["set_id"], t["prep_id"], t["resume_id"], t["job_post_id"], replace, charge_id)
 
 
 async def create(user_id: UUID, raw_text: str | None, job_post_id: UUID | None, resume_id: UUID | None,
@@ -179,7 +181,8 @@ async def create(user_id: UUID, raw_text: str | None, job_post_id: UUID | None, 
             tid = await conn.fetchval(
                 "INSERT INTO target_jobs (user_id, job_post_id, resume_id) VALUES ($1, $2, $3) RETURNING id",
                 user_id, job_post_id, resume_id)
-            await _create_children(conn, user_id, tid, job_post_id, resume_id, job_ready=True)
+            cid = await _charge_create(conn, user_id, tid)
+            await _create_children(conn, user_id, tid, job_post_id, resume_id, job_ready=True, charge_id=cid)
         else:
             raw = _check_raw(raw_text or "")
             p = text.rough_parse_jd(raw)
@@ -194,11 +197,19 @@ async def create(user_id: UUID, raw_text: str | None, job_post_id: UUID | None, 
             tid = await conn.fetchval(
                 "INSERT INTO target_jobs (user_id, job_post_id, resume_id) VALUES ($1, $2, $3) RETURNING id",
                 user_id, jid, resume_id)
+            cid = await _charge_create(conn, user_id, tid)
             await _create_children(conn, user_id, tid, jid, resume_id, job_ready=False)
-            await enqueue(conn, "parse_job", {"job_post_id": str(jid), "target_id": str(tid)},
+            await enqueue(conn, "parse_job", {"job_post_id": str(jid), "target_id": str(tid),
+                                              **({"charge_id": str(cid)} if cid else {})},
                           dedupe_key=f"parse_job:{jid}")
         r = await fetch(conn, user_id, tid)
     return 202, target_out(r, detail=True)
+
+
+async def _charge_create(conn: db.Connection, user_id: UUID, target_id: UUID) -> UUID | None:
+    """新增職缺扣點（解析、出題、職缺解讀、面試建議一起算）。出題失敗時退回（questions.handle_generate）。"""
+    return await wallet.hold(conn, user_id, "target_create", await rates.price(conn, "target_create"),
+                             ref_id=target_id)
 
 
 async def patch(user_id: UUID, target_id: UUID, resume_id: UUID | None, clear_resume: bool, job: dict | None,
@@ -283,10 +294,13 @@ async def regenerate(user_id: UUID, target_id: UUID) -> dict:
             f"parse_job:{t['job_post_id']}")
         if busy:
             raise AppError(409, "RESOURCE_NOT_READY", "Ava 正在出題，完成後再試一次")
+        cid = await wallet.hold(conn, user_id, "target_regenerate",
+                                await rates.price(conn, "target_regenerate"), detail={"target_id": str(target_id)})
         await conn.execute("UPDATE job_posts SET parse_status = 'pending' WHERE id = $1", t["job_post_id"])
         await conn.execute("UPDATE question_sets SET status = 'preparing' WHERE id = $1", t["set_id"])
         await conn.execute("UPDATE target_jobs SET jd_outdated = false WHERE id = $1", target_id)
-        await enqueue(conn, "parse_job", {"job_post_id": str(t["job_post_id"]), "target_id": str(target_id), "replace": True},
+        await enqueue(conn, "parse_job", {"job_post_id": str(t["job_post_id"]), "target_id": str(target_id), "replace": True,
+                                          **({"charge_id": str(cid)} if cid else {})},
                       dedupe_key=f"parse_job:{t['job_post_id']}")
         r = await fetch(conn, user_id, target_id)
     return target_out(r, detail=True)

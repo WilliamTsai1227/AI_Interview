@@ -19,7 +19,7 @@ from app.ai.agents import evaluation as ev
 from app.core import db
 from app.core.config import DEV_JWT_SECRET, Settings, settings
 from app.modules.billing import newebpay
-from app.modules.membership import pricing, quota
+from app.modules.membership import quota
 from tests.conftest import API, register
 from tests.test_live_interview import JD, _drain
 
@@ -126,54 +126,69 @@ def test_tool_chat_failing_midway_charges_finished_rounds(client, real_ai):
     assert fake.calls[0]["input"][0]["content"].endswith(ai.INPUT_GUARD)
 
 
-def test_hard_limit_stops_before_paying_openai(client, console, real_ai):
-    user, uid = _uid(client)
-    client.portal.call(lambda: _record(uid, 30 + quota.HARD_BUFFER))   # 註冊贈點用完，再欠到硬上限
-    fake = real_ai([_resp(10, 10, parsed=Out(ok=True))])
-    with pytest.raises(ai.QuotaExceeded):
-        client.portal.call(lambda: ai.structured(purpose="question_gen", schema=Out, system="s", user="u",
-                                                 fake=lambda: Out(ok=False), user_id=uuid.UUID(uid)))
-    assert fake.calls == []                                 # 根本沒有呼叫 OpenAI
-    # 已經開始的面試收尾工作不受硬上限切斷
-    client.portal.call(lambda: ai.structured(purpose="evaluate", schema=Out, system="s", user="u",
-                                             fake=lambda: Out(ok=False), user_id=uuid.UUID(uid)))
-    assert len(fake.calls) == 1
-
-
 async def _record(uid, credits):
     async with db.transaction() as conn:
         await quota.record(conn, uuid.UUID(uid), 1, 1, credits=credits)
 
 
-def test_concurrent_usage_never_overspends_credits(client, console):
-    """40 筆用量同時寫入：點數不會被扣兩次、不會變負數，超出的部分記成欠款，總數正確。"""
+def test_ai_usage_records_cost_but_does_not_spend_points(client):
+    """功能固定價格：每次 AI 呼叫只記成本（統計、定價參考），不另外扣使用者的點數，也不會變成欠款。"""
     user, uid = _uid(client)
-    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2], json={"add_credits": 5})   # 30 + 5
 
     async def burst():
-        await asyncio.gather(*[_record(uid, 1) for _ in range(40)])
+        await asyncio.gather(*[_record(uid, 2) for _ in range(30)])
     client.portal.call(burst)
-    q = client.portal.call(lambda: _status(uid))
-    assert q.credits_used == pytest.approx(40) and q.open_credits == 0
-    assert q.debt == pytest.approx(5) and q.credits_remaining == pytest.approx(-5)
+    usage, _ = _usage(client, uid)
+    assert usage["credits"] == pytest.approx(60)
+    assert client.get(f"{API}/wallet", headers=user).json()["available"] == 40
 
 
-async def _status(uid):
-    async with db.connection() as conn:
-        return await quota.status(conn, uuid.UUID(uid))
+def test_dead_job_refunds_its_charge(client):
+    """背景工作重試到放棄 = 服務失敗：扣的點數整筆退回，重複處理不會重複退。"""
+    from app.modules.membership import wallet
+    from app.workers import main as worker
+    user, uid = _uid(client)
+
+    async def charge():
+        async with db.transaction() as conn:
+            return await wallet.hold(conn, uuid.UUID(uid), "target_regenerate", 3)
+    cid = client.portal.call(charge)
+    assert client.get(f"{API}/wallet", headers=user).json()["available"] == 37
+    job = {"id": 0, "kind": "parse_job", "payload": {"charge_id": str(cid)}}
+    client.portal.call(lambda: worker._refund_dead(job))
+    client.portal.call(lambda: worker._refund_dead(job))
+    assert client.get(f"{API}/wallet", headers=user).json()["available"] == 40
+    tx = client.get(f"{API}/wallet/transactions", headers=user).json()["items"]
+    assert [(t["kind"], t["amount"]) for t in tx[:2]] == [("refund", 3), ("charge", -3)]
 
 
-def test_interview_needs_its_estimated_credits(client, console):
+def test_interview_needs_its_price_up_front(client, console):
     since = dt.datetime.now(dt.timezone.utc)
     user, uid = _uid(client)
     tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
     _drain(client, since)
-    left = client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"]
-    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2], json={"add_credits": -round(left - 10, 2)})   # 剩 10 點
+    left = client.get(f"{API}/wallet", headers=user).json()["available"]
+    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2], json={"add_credits": -(left - 10)})   # 剩 10 點
     r = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "length_mode": "standard", "recording_consent": True})
-    assert r.status_code == 403 and r.json()["error"]["details"]["need"] == pricing.SCRIPTED_ESTIMATE["standard"]
+    assert r.status_code == 403
+    d = r.json()["error"]["details"]
+    assert r.json()["error"]["code"] == "INSUFFICIENT_CREDITS" and (d["required"], d["available"], d["missing"]) == (12, 10, 2)
+    assert d["alternatives"] == [{"voice_mode": "scripted", "length_mode": "quick", "points": 8, "label": "標準面試（3 題）"}]
+
+    async def ev_props():
+        async with db.connection() as conn:
+            return await conn.fetchval(
+                "SELECT properties FROM app_events WHERE user_id = $1 AND event_name = 'credits.insufficient'", uuid.UUID(uid))
+    assert client.portal.call(ev_props)["missing"] == 2       # 點數不夠也記一筆事件（交易回滾後另外寫入）
     r = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "length_mode": "quick", "recording_consent": True})
     assert r.status_code == 201
+    w = client.get(f"{API}/wallet", headers=user).json()
+    assert (w["available"], w["held"]) == (2, 8)
+    # 一題都沒答就結束：全數退回
+    sid = r.json()["session"]["id"]
+    client.post(f"{API}/interviews/{sid}/end", headers=user, json={"reason": "user_ended"})
+    w = client.get(f"{API}/wallet", headers=user).json()
+    assert (w["available"], w["held"]) == (10, 0)
 
 
 def test_abandoned_live_interview_is_billed_when_it_expires(client, monkeypatch):
@@ -202,8 +217,10 @@ def test_abandoned_live_interview_is_billed_when_it_expires(client, monkeypatch)
     assert client.portal.call(abandon_and_expire) >= 1
     usage, calls = _usage(client, uid)
     billing = [c for c in calls if c["purpose"] == "live_billing"]
-    assert len(billing) == 1 and billing[0]["usd"] == pytest.approx((8 * 60 + 180) / 60 * 0.05)   # 封頂：8 分鐘＋3 分鐘
+    assert len(billing) == 1 and billing[0]["usd"] == pytest.approx((8 * 60 + 180) / 60 * 0.05)   # 成本封頂：8 分鐘＋3 分鐘
     assert usage["credits"] == pytest.approx(billing[0]["usd"] * settings.twd_per_usd, abs=0.05)
+    w = client.get(f"{API}/wallet", headers=user).json()
+    assert (w["available"], w["held"]) == (40 - 6 - 23, 0)          # 扣點不超過開始時預扣的 23 點
 
 
 # ---------- LLM 輸出不能直接相信 ----------
@@ -247,12 +264,12 @@ def test_callbacks_rejected_when_payments_not_configured(client, monkeypatch):
     assert r.headers["location"] == "/?payment=unknown#new"
 
 
-@pytest.mark.parametrize("amt,ok", [("449", True), (449, True), ("449.0", True), (" 449 ", True), ("449.5", False),
-                                    ("0449", True), ("NaN", False), ("Infinity", False), ("", False), ("4.49e2", True),
-                                    ("450", False), ("-449", False)])
+@pytest.mark.parametrize("amt,ok", [("149", True), (149, True), ("149.0", True), (" 149 ", True), ("149.5", False),
+                                    ("0149", True), ("NaN", False), ("Infinity", False), ("", False), ("1.49e2", True),
+                                    ("150", False), ("-149", False)])
 def test_paid_amount_must_match_order_exactly(client, pay, amt, ok):
     user, uid = _uid(client)
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_200"}).json()
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_practice"}).json()
     assert client.post(f"{API}/billing/newebpay/notify", data=_cb(c["order_no"], amt)).status_code == 200
     o = client.get(f"{API}/billing/orders/{c['order_no']}", headers=user).json()
     assert (o["status"] == "paid") is ok
@@ -266,15 +283,15 @@ def test_oversized_callback_rejected(client, pay):
 def test_checkout_is_rate_limited(client, pay, monkeypatch):
     user, _ = _uid(client)
     monkeypatch.setattr(settings, "rate_limits_enabled", True)
-    codes = [client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).status_code for _ in range(21)]
+    codes = [client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"}).status_code for _ in range(21)]
     assert codes[:20] == [200] * 20 and codes[20] == 429
 
 
 def test_payment_after_account_deleted_is_kept_for_accounting(client, pay):
     user, uid = _uid(client)
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "topup_starter"}).json()
     assert client.request("DELETE", f"{API}/me", headers=user, json={"password": "Passw0rd!x"}).status_code == 202
-    assert client.post(f"{API}/billing/newebpay/notify", data=_cb(c["order_no"], 199)).status_code == 200
+    assert client.post(f"{API}/billing/newebpay/notify", data=_cb(c["order_no"], 59)).status_code == 200
 
     async def q():
         async with db.connection() as conn:

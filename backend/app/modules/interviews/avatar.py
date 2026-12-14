@@ -39,8 +39,6 @@ async def connect(user_id: UUID, sid: UUID) -> dict:
         max_sec = SCRIPTED_MAX_SEC
     try:
         r = await ai.simli_session(max_session_sec=max(120, max_sec), user_id=user_id, session_id=sid)
-    except ai.QuotaExceeded:
-        raise
     except Exception as e:
         log.warning("avatar_connect_failed", session_id=str(sid), error=str(e))
         raise AppError(503, "AVATAR_UNAVAILABLE", "暫時連不上擬真人像")

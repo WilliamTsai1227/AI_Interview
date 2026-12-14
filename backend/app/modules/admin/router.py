@@ -20,7 +20,7 @@ from app.modules.admin.console import console_admin
 from app.modules.billing.catalog import PRODUCTS
 from app.modules.invites import service as invites
 from app.modules.jobs.service import search_text
-from app.modules.membership import quota
+from app.modules.membership import quota, rates, wallet
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -130,23 +130,27 @@ class PlanIn(BaseModel):
 
 
 class CreditSettingsIn(BaseModel):
-    signup_credits: float | None = Field(default=None, ge=0, le=10_000)            # 註冊贈點；0 = 不送
-    referral_invitee_credits: float | None = Field(default=None, ge=0, le=10_000)  # 填邀請碼的人拿幾點
-    referral_inviter_credits: float | None = Field(default=None, ge=0, le=10_000)  # 邀請人拿幾點
+    signup_credits: int | None = Field(default=None, ge=0, le=10_000)            # 註冊贈點；0 = 不送
+    referral_invitee_credits: int | None = Field(default=None, ge=0, le=10_000)  # 被邀請的人完成第一場面試時拿幾點
+    referral_inviter_credits: int | None = Field(default=None, ge=0, le=10_000)  # 邀請人拿幾點
     referral_monthly_cap: int | None = Field(default=None, ge=0, le=1000)          # 邀請人每月最多拿幾次
     referral_window_days: int | None = Field(default=None, ge=1, le=3650)          # 註冊後幾天內可以填邀請碼
 
 
+class CreditRatesIn(BaseModel):
+    rates: dict[str, float] = Field(max_length=50)       # 功能代碼 → 點數（membership.rates.DEFAULTS 的 key）
+
+
 class PromoIn(BaseModel):
     code: str = Field(min_length=3, max_length=32)
-    credits: float = Field(gt=0, le=10_000)
+    credits: int = Field(gt=0, le=10_000)
     max_uses: int | None = Field(default=None, gt=0, le=1_000_000)   # None = 不限次數
     expires_at: dt.datetime | None = None
     note: str | None = Field(default=None, max_length=300)
 
 
 class PromoPatch(BaseModel):
-    credits: float | None = Field(default=None, gt=0, le=10_000)
+    credits: int | None = Field(default=None, gt=0, le=10_000)
     max_uses: int | None = Field(default=None, gt=0, le=1_000_000)
     expires_at: dt.datetime | None = None
     is_active: bool | None = None
@@ -156,12 +160,23 @@ class PromoPatch(BaseModel):
 class MembershipIn(BaseModel):
     plan: str | None = Field(default=None, max_length=40)
     plan_expires_at: dt.datetime | None = None
-    add_credits: float | None = Field(default=None, gt=-100_000, le=100_000)  # 補發（正數，一年後過期）或收回（負數，先收最早到期的）
+    add_credits: int | None = Field(default=None, gt=-100_000, le=100_000)  # 補發（正數，一年後過期）或收回（負數，先收會過期的）
     reason: str | None = Field(default=None, max_length=300)
 
 
 def _f(v) -> float | None:
     return None if v is None else float(v)
+
+
+async def _member_out(conn, user_id: UUID) -> dict:
+    qt = await quota.status(conn, user_id)
+    if not qt:
+        raise not_found("找不到這個使用者")
+    w = await wallet.summary(conn, user_id)
+    return {"plan": qt.plan, "plan_name": qt.plan_name, "raw_plan": qt.raw_plan, "plan_expires_at": qt.plan_expires_at,
+            "unlimited": qt.unlimited, "live_max_minutes": qt.live_max_minutes, "cost_credits": round(qt.cost_credits, 2),
+            "credits_remaining": None if qt.unlimited else w["available"], "paid": w["paid"], "gift": w["gift"], "held": w["held"],
+            "next_expiry": w["next_expiry"]}
 
 
 def _plan_out(r) -> dict:
@@ -194,7 +209,7 @@ _SETTING_KEYS = ("signup_credits",) + invites.SETTING_KEYS
 
 
 async def _credit_settings(conn) -> dict:
-    return {k: float(await quota.get_setting(conn, k) or 0) for k in _SETTING_KEYS} | {"valid_days": quota.VALID_DAYS}
+    return {k: int(await quota.get_setting(conn, k) or 0) for k in _SETTING_KEYS} | {"gift_valid_days": wallet.GIFT_DAYS}
 
 
 @router.get("/credit-settings")
@@ -214,9 +229,26 @@ async def put_credit_settings(body: CreditSettingsIn, _: CurrentUser = Depends(c
         return await _credit_settings(conn)
 
 
+@router.get("/credit-rates")
+async def get_credit_rates(_: CurrentUser = Depends(console_admin)):
+    """功能價格（點數）：目前生效的價格與預設值。"""
+    async with db.connection() as conn:
+        return {"rates": await rates.get(conn), "defaults": rates.DEFAULTS}
+
+
+@router.put("/credit-rates")
+async def put_credit_rates(body: CreditRatesIn, _: CurrentUser = Depends(console_admin)):
+    """改功能價格：只改有送出的項目；之後開始的功能用新價格，已經開始的照原本的價格結算。"""
+    bad = [k for k, v in body.rates.items() if k not in rates.DEFAULTS or v < 0 or v > 1000]
+    if bad:
+        raise bad_request("價格項目不對或超出範圍（0–1000）", {k: "invalid" for k in bad})
+    async with db.transaction() as conn:
+        return {"rates": await rates.put(conn, body.rates), "defaults": rates.DEFAULTS}
+
+
 # ---------- 活動碼 ----------
 def _promo_out(r) -> dict:
-    return {"id": str(r["id"]), "code": r["code"], "credits": float(r["credits"]), "max_uses": r["max_uses"],
+    return {"id": str(r["id"]), "code": r["code"], "credits": r["credits"], "max_uses": r["max_uses"],
             "used_count": r["used_count"], "expires_at": r["expires_at"], "is_active": r["is_active"], "note": r["note"],
             "created_at": r["created_at"]}
 
@@ -240,7 +272,7 @@ async def create_promo_code(body: PromoIn, admin: CurrentUser = Depends(console_
         r = await conn.fetchrow(
             """INSERT INTO promo_codes (code, credits, max_uses, expires_at, note, created_by)
                VALUES ($1, $2, $3, $4, $5, $6) RETURNING *""",
-            code, Decimal(str(round(body.credits, 2))), body.max_uses, body.expires_at, body.note, admin.id)
+            code, body.credits, body.max_uses, body.expires_at, body.note, admin.id)
     return _promo_out(r)
 
 
@@ -250,7 +282,7 @@ async def update_promo_code(promo_id: UUID, body: PromoPatch, _: CurrentUser = D
     sent = body.model_fields_set
     if not sent:
         raise bad_request("沒有要變更的欄位")
-    cols = {"credits": None if body.credits is None else Decimal(str(round(body.credits, 2))),
+    cols = {"credits": body.credits,
             "max_uses": body.max_uses, "expires_at": body.expires_at, "is_active": body.is_active, "note": body.note}
     sets, args = [], [promo_id]
     for k in ("credits", "max_uses", "expires_at", "is_active", "note"):
@@ -270,7 +302,7 @@ async def update_promo_code(promo_id: UUID, body: PromoPatch, _: CurrentUser = D
 async def promo_redemptions(promo_id: UUID, _: CurrentUser = Depends(console_admin)):
     async with db.connection() as conn:
         rs = await conn.fetch(
-            """SELECT r.created_at, r.credits::float AS credits, u.id AS user_id, u.email, u.display_name
+            """SELECT r.created_at, r.credits, u.id AS user_id, u.email, u.display_name
                  FROM code_redemptions r LEFT JOIN users u ON u.id = r.user_id
                 WHERE r.promo_id = $1 ORDER BY r.created_at DESC LIMIT 500""", promo_id)
     return {"items": [dict(r) | {"user_id": str(r["user_id"]) if r["user_id"] else None} for r in rs]}
@@ -285,7 +317,8 @@ class CreditPackIn(BaseModel):
 async def list_credit_packs(_: CurrentUser = Depends(console_admin)):
     async with db.connection() as conn:
         prices = {r["code"]: r["price_twd"] for r in await conn.fetch("SELECT code, price_twd FROM credit_packs")}
-    return {"items": [{"code": p.code, "credits": p.credits, "price_twd": prices.get(p.code, p.price_twd)} for p in PRODUCTS.values()]}
+    return {"items": [{"code": p.code, "name": p.name, "credits": p.credits, "bonus": p.bonus,
+                       "price_twd": prices.get(p.code, p.price_twd)} for p in PRODUCTS.values()]}
 
 
 @router.put("/credit-packs/{code}")
@@ -298,11 +331,11 @@ async def put_credit_pack(code: str, body: CreditPackIn, _: CurrentUser = Depend
         await conn.execute(
             """INSERT INTO credit_packs (code, price_twd) VALUES ($1, $2)
                ON CONFLICT (code) DO UPDATE SET price_twd = EXCLUDED.price_twd""", code, body.price_twd)
-    return {"code": code, "credits": p.credits, "price_twd": body.price_twd}
+    return {"code": code, "name": p.name, "credits": p.credits, "bonus": p.bonus, "price_twd": body.price_twd}
 
 
 _BALANCE = """(SELECT COALESCE(sum(g.remaining), 0) FROM credit_grants g
-                WHERE g.user_id = u.id AND g.remaining > 0 AND g.expires_at > now()) - u.credit_debt"""
+                WHERE g.user_id = u.id AND g.remaining > 0 AND (g.expires_at IS NULL OR g.expires_at > now()))"""
 
 
 @router.get("/users")
@@ -314,7 +347,7 @@ async def list_users(q: str | None = None, plan: str | None = None, over_quota: 
             f"""
             SELECT * FROM (
               SELECT u.id, u.email, u.display_name, u.plan, u.status, u.plan_expires_at, u.created_at, u.last_login_at,
-                     p.monthly_credits IS NULL AS unlimited, ({_BALANCE})::float AS balance,
+                     p.monthly_credits IS NULL AS unlimited, ({_BALANCE})::int AS balance,
                      COALESCE(t.credits_used, 0)::float AS credits_used, COALESCE(t.total_tokens, 0) AS tokens_used,
                      COALESCE(t.call_count, 0) AS calls
                 FROM users u
@@ -333,11 +366,9 @@ async def list_users(q: str | None = None, plan: str | None = None, over_quota: 
 
 @router.get("/users/{user_id}/usage")
 async def user_usage(user_id: UUID, months: int = 6, _: CurrentUser = Depends(console_admin)):
-    """單一會員：目前點數、點數紀錄（每一筆入帳與到期日）、近幾個月用量、本月各功能用量、付款與等級異動紀錄。"""
-    async with db.connection() as conn:
-        qt = await quota.status(conn, user_id)
-        if not qt:
-            raise not_found("找不到這個使用者")
+    """單一會員：目前點數、點數批次（每一筆入帳與到期日）、異動紀錄、近幾個月 AI 成本、本月各功能成本、付款與等級異動紀錄。"""
+    async with db.transaction() as conn:
+        member = await _member_out(conn, user_id)
         history = await conn.fetch(
             """SELECT period_start, input_tokens, output_tokens, cached_tokens, total_tokens, call_count,
                       credits_used::float AS credits_used
@@ -349,14 +380,15 @@ async def user_usage(user_id: UUID, months: int = 6, _: CurrentUser = Depends(co
                       round(COALESCE(sum(cost_usd), 0) * $2, 2)::float AS credits
                  FROM llm_calls WHERE user_id = $1 AND status = 'ok' AND created_at >= date_trunc('month', now())
                 GROUP BY purpose ORDER BY sum(COALESCE(cost_usd, 0)) DESC, count(*) DESC""", user_id, settings.twd_per_usd)
-        grants = await quota.grants(conn, user_id)
+        grants = await wallet.grants(conn, user_id)
+        txs = await wallet.transactions(conn, user_id, limit=30)
         changes = await conn.fetch(
             "SELECT * FROM user_plan_changes WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20", user_id)
         payments = await conn.fetch(
             """SELECT order_no, product, amount_twd, status, paid_at, plan_expires_at, failure_message, provider_trade_no, created_at
                  FROM payment_orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20""", user_id)
-    return {"membership": qt.out() | {"raw_plan": qt.raw_plan, "debt": round(qt.debt, 2)},
-            "grants": grants,
+    return {"membership": member,
+            "grants": grants, "transactions": txs["items"],
             "history": [dict(r) for r in history],
             "this_month_by_purpose": [dict(r) for r in by_purpose],
             "payments": [dict(r) for r in payments],
@@ -379,15 +411,14 @@ async def set_membership(user_id: UUID, body: MembershipIn, admin: CurrentUser =
         if plan != u["plan"] and not await conn.fetchval("SELECT 1 FROM plans WHERE code = $1 AND is_active", plan):
             raise bad_request("沒有這個等級或等級已停用", {"plan": "invalid"})
         expires = body.plan_expires_at if "plan_expires_at" in sent else u["plan_expires_at"]
-        add = round(body.add_credits, 2) if body.add_credits else None
+        add = body.add_credits or None
         if add and add > 0:
-            await quota.grant(conn, user_id, add, "admin", created_by=admin.id, note=body.reason)
+            await wallet.grant(conn, user_id, add, "admin", created_by=admin.id, note=body.reason or "客服補發")
         elif add and add < 0:
-            await quota.take_back(conn, user_id, -add)
+            await wallet.take_back(conn, user_id, -add, created_by=admin.id, note=body.reason)
         await conn.execute("UPDATE users SET plan = $2, plan_expires_at = $3 WHERE id = $1", user_id, plan, expires)
         await conn.execute(
             """INSERT INTO user_plan_changes (user_id, from_plan, to_plan, bonus_credits_added, plan_expires_at, changed_by, reason)
                VALUES ($1,$2,$3,$4,$5,$6,$7)""",
-            user_id, u["plan"], plan, None if add is None else Decimal(str(add)), expires, admin.id, body.reason)
-        qt = await quota.status(conn, user_id)
-    return qt.out() | {"raw_plan": qt.raw_plan, "debt": round(qt.debt, 2)}
+            user_id, u["plan"], plan, None if add is None else Decimal(add), expires, admin.id, body.reason)
+        return await _member_out(conn, user_id)

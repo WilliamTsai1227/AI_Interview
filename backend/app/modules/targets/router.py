@@ -6,7 +6,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.core import urls
 from app.core.security import CurrentUser, current_user
-from app.modules.membership.quota import require_tokens
 from app.core.types import Line, no_angle_brackets
 from app.modules.targets import service
 
@@ -80,7 +79,7 @@ async def list_(user: CurrentUser = Depends(current_user)):
 
 
 @router.post("")
-async def create(body: TargetIn, response: Response, user: CurrentUser = Depends(require_tokens)):
+async def create(body: TargetIn, response: Response, user: CurrentUser = Depends(current_user)):
     status, data = await service.create(user.id, body.raw_text, body.job_post_id, body.resume_id, body.source_url,
                                         title=body.title, company_name=body.company_name)
     response.status_code = status
@@ -100,12 +99,12 @@ async def patch(target_id: UUID, body: TargetPatch, user: CurrentUser = Depends(
 
 
 @router.post("/{target_id}/regenerate", status_code=202)
-async def regenerate(target_id: UUID, user: CurrentUser = Depends(require_tokens)):
+async def regenerate(target_id: UUID, user: CurrentUser = Depends(current_user)):
     return await service.regenerate(user.id, target_id)
 
 
 @router.post("/{target_id}/insight")
-async def retry_insight(target_id: UUID, user: CurrentUser = Depends(require_tokens)):
+async def retry_insight(target_id: UUID, user: CurrentUser = Depends(current_user)):
     return await service.retry_insight(user.id, target_id)
 
 

@@ -6,7 +6,7 @@ import { requireLogin } from "../guest.js";
 import { fmtDay, fmtSize, LANGS, loadMe, loadResumes, MODES, PERSONAS, prefs, resumesFull, S } from "../store.js";
 import { closeModal, confirmBox, copyText, errorToast, openModal, toast } from "../ui.js";
 import { chooseNotionPage } from "./notion.js";
-import { balanceText, openPricing } from "./pricing.js";
+import { balanceText, openWallet } from "./wallet.js";
 import { field, ghInput, listRepos, profileFields } from "./profile.js";
 import { openResumePreview } from "./resumePreview.js";
 
@@ -215,14 +215,14 @@ function account() {
     h("div", { class: "srow" }, h("span", null, "Email"), h("span", { class: "sv" }, me.user.email)),
     h("div", { class: "srow" }, h("span", null, "登入方式"), h("span", { class: "sv" },
       [me.user.has_password ? "Email 與密碼" : null, (me.user.providers || []).includes("google") ? "Google" : null].filter(Boolean).join("、") || "Email 與密碼")),
-    // 購買制：沒有每月點數，每一筆點數一年後過期（先扣最早到期的）；免費會員的 Live 有長度上限
+    // 購買制：購買的點數永久有效、贈點一年後過期（先扣贈點）；免費會員的 Live 有長度上限
     h("div", { class: "srow" }, h("span", null, "會員"),
       h("span", { class: "sv" }, [me.membership?.plan_name || "免費會員",
         me.usage.live_max_minutes === 0 ? "不含 Live 面試" : me.usage.live_max_minutes ? `Live 面試最長 ${me.usage.live_max_minutes} 分鐘` : null,
         me.membership?.plan_expires_at ? `${fmtDay(me.membership.plan_expires_at)} 到期` : null].filter(Boolean).join("・"))),
     h("div", { class: "srow" }, h("span", null, "點數"),
       h("span", { class: "sv" }, balanceText(me.usage, me.membership)),
-      me.membership?.unlimited ? null : h("button", { class: "btn out sm", type: "button", onclick: () => openPricing() }, "購買點數")),
+      me.membership?.unlimited ? null : h("button", { class: "btn out sm", type: "button", onclick: () => openWallet() }, "點數錢包")),
     h("div", { class: "srow" }, h("span", null, "刪除所有面試紀錄與錄音"),
       h("button", { class: "btn out sm danger", type: "button", onclick: async () => {
         if (!(await confirmBox({ title: "刪除所有面試紀錄？", text: "所有面試報告、逐字稿和錄音都會刪除，無法復原。", ok: "全部刪除", danger: true }))) return;
@@ -260,13 +260,13 @@ async function invite(box) {
     h("div", { class: "srow col" },
       h("span", null, "我的邀請連結"),
       h("p", { class: "faint", style: "margin:0;font-size:.85rem" },
-        `朋友用你的連結註冊，或註冊後填你的邀請碼，${each}。點數一年內有效。`),
+        `朋友用你的連結註冊，或註冊後填你的邀請碼；朋友完成第一場模擬面試後，${each}。贈點一年內有效。`),
       h("div", { class: "inv-code" },
         h("b", null, d.code),
         h("button", { class: "btn out sm", type: "button", onclick: () => copyText(d.code, "已複製邀請碼") }, icon("copy", 14), "複製邀請碼"),
         h("button", { class: "btn pri sm", type: "button", onclick: () => copyText(d.link, "已複製邀請連結") }, icon("link", 14), "複製連結")),
       h("p", { class: "faint", style: "margin:0;font-size:.82rem" },
-        `已邀請 ${d.invited} 人・共拿到 ${fmtN(d.earned)} 點・這個月還能拿 ${capLeft} 次獎勵（每月最多 ${d.monthly_cap} 次）`)),
+        `已邀請 ${d.invited} 人${d.pending ? `（${d.pending} 人還沒完成第一場面試）` : ""}・共拿到 ${fmtN(d.earned)} 點・這個月還能拿 ${capLeft} 次獎勵（每月最多 ${d.monthly_cap} 次）`)),
     h("div", { class: "srow col" },
       h("span", null, "填邀請碼或活動碼"),
       form,
@@ -277,7 +277,9 @@ async function invite(box) {
       h("span", null, "兌換紀錄"),
       h("ul", { class: "inv-list" }, d.redeemed.map((r) => h("li", null,
         h("span", null, `${r.kind === "promo" ? "活動碼" : "邀請碼"} ${r.code}`),
-        h("span", { class: "faint" }, `+${fmtN(r.credits)} 點・${fmtDay(r.created_at)}`))))) : null,
+        h("span", { class: "faint" }, r.status === "pending"
+          ? `完成第一場面試後拿 ${fmtN(d.invitee_credits)} 點・${fmtDay(r.created_at)}`
+          : `+${fmtN(r.credits)} 點・${fmtDay(r.created_at)}`))))) : null,
   ].filter(Boolean));
 }
 

@@ -137,11 +137,12 @@ async def link_or_create(conn: db.Connection, sub: str, email: str, name: str) -
         if u["email_verified_at"] is None:      # 防搶先註冊：清掉未驗證帳號的密碼並登出所有裝置
             await conn.execute("UPDATE users SET password_hash = NULL, email_verified_at = now() WHERE id = $1", u["id"])
             await repo.revoke_all_for_user(conn, u["id"])
+            await quota.welcome_gift(conn, u["id"])          # Email 驗證過才送註冊贈點（每個帳號一次）
     else:
         u = await conn.fetchrow(
             """INSERT INTO users (email, password_hash, display_name, email_verified_at)
                VALUES ($1, NULL, $2, now()) RETURNING *""", email, (strip_angle_brackets(name).strip() or email.split("@")[0])[:60])
-        await quota.signup_gift(conn, u["id"])
+        await quota.welcome_gift(conn, u["id"])
     await conn.execute(
         "INSERT INTO oauth_identities (user_id, provider, provider_user_id) VALUES ($1, 'google', $2) ON CONFLICT DO NOTHING",
         u["id"], sub)

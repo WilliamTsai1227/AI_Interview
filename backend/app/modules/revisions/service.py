@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.core.errors import AppError, not_found
 from app.modules.career import github
 from app.modules.career import service as career
+from app.modules.membership import rates, wallet
 from app.modules.uploads import service as uploads
 from app.workers.queue import enqueue, tx
 
@@ -84,6 +85,7 @@ async def create(user_id: UUID, resume_id: UUID, target_ids: list[UUID], setup: 
         rid = await conn.fetchval(
             "INSERT INTO resume_revisions (user_id, resume_id, target_job_ids, setup) VALUES ($1,$2,$3,$4) RETURNING id",
             user_id, resume_id, job_ids, setup)
+        await wallet.hold(conn, user_id, "resume_revision", await rates.price(conn, "resume_revision"), ref_id=rid)
         await enqueue(conn, "build_revision_cards", {"revision_id": str(rid)}, queue=_cards_job_queue(setup), dedupe_key=f"revision_cards:{rid}")
     return await get(user_id, rid)
 
@@ -376,8 +378,9 @@ async def _inputs(conn: db.Connection, r) -> tuple[dict | None, str | None, list
 
 async def _fail(rid: UUID, e: Exception) -> None:
     log.warning("revision_failed", revision_id=str(rid), error=repr(e))
-    async with db.connection() as conn:
+    async with db.transaction() as conn:
         await conn.execute("UPDATE resume_revisions SET status = 'failed', stage = NULL, error = $2 WHERE id = $1", rid, str(e)[:300] or "產生失敗")
+        await wallet.refund_ref(conn, "resume_revision", rid, "履歷修改失敗，全數退回")
 
 
 async def handle_cards(payload: dict) -> None:
