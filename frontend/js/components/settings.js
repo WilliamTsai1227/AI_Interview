@@ -93,19 +93,33 @@ async function bankTab(box) {
   async function act(fn, ok) {
     if (busy) return;
     busy = true;
-    try { const r = await fn(); data = await get("/me/questions"); if (ok) toast(typeof ok === "function" ? ok(r) : ok); bankDirty = true; }
+    try { const r = await fn(); data = await get("/me/questions"); const msg = typeof ok === "function" ? ok(r) : ok; if (msg) toast(msg); bankDirty = true; }
     catch (e) { errorToast(e); }
     busy = false;
     draw();
   }
-  const ta = trackComposition(h("textarea", { class: "inp", rows: 3, "aria-label": "新增預設題目",
-    placeholder: "輸入題目，例如：請用一分鐘介紹你自己\n已經準備好一串題目？直接貼上，每行一題（一次最多 20 題）" }));
-  const add = () => {
-    const lines = ta.value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-    if (!lines.length) { toast("題目內容不能是空的"); ta.focus(); return; }
-    act(() => post("/me/questions", { texts: lines }), (r) => { ta.value = ""; return `已新增 ${r.added} 題${r.skipped ? `（${r.skipped} 題重複，已略過）` : ""}`; })
-      .then(() => ta.focus());
+  // 一次輸入一題，按 Enter 加入；輸入框留著焦點，可以接著打下一題。貼上多行文字時一次加入多題
+  const inp = trackComposition(h("input", { class: "inp", maxlength: 500, enterkeyhint: "done", "aria-label": "新增一題預設題目",
+    placeholder: "輸入一題，按 Enter 加入" }));
+  const save = (lines, keep = "") => {
+    act(() => post("/me/questions", { texts: lines }), (r) => {
+      inp.value = keep;
+      if (lines.length === 1) return r.added ? null : "這題已經在預設題庫裡了";
+      return `已新增 ${r.added} 題${r.skipped ? `（${r.skipped} 題重複，已略過）` : ""}`;
+    }).then(() => inp.focus());
   };
+  const add = () => {
+    const v = inp.value.trim();
+    if (!v) { inp.focus(); return; }
+    save([v]);
+  };
+  inp.addEventListener("keydown", onEnter(add, { allowShift: false }));
+  inp.addEventListener("paste", (e) => {
+    const lines = (e.clipboardData?.getData("text") || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    if (lines.length < 2) return;       // 一行的照一般貼上
+    e.preventDefault();
+    save(lines, inp.value);
+  });
   const move = (i, d) => {
     const ids = data.items.map((q) => q.id);
     [ids[i], ids[i + d]] = [ids[i + d], ids[i]];
@@ -149,9 +163,9 @@ async function bankTab(box) {
     replace(root,
       h("p", { class: "faint", style: "margin:12px 0 0" }, "每個職缺都想練的題目（例如自我介紹、離職原因）放這裡，就不用每個職缺重複輸入。開始面試時選「預設題庫」，就能只練這些題目。"),
       h("div", { class: "bq-list" }, items.length ? items.map((q, i) => row(q, i, items.length))
-        : h("p", { class: "muted", style: "padding:10px 0" }, "還沒有題目。在下面輸入或貼上你常被問到的題目。")),
-      h("div", { class: "srow col", style: "border:0;padding-top:4px" }, ta,
-        h("div", { class: "row" }, h("button", { class: "btn pri sm", type: "button", onclick: add }, icon("plus"), "加入預設題庫"))),
+        : h("p", { class: "muted", style: "padding:10px 0" }, "還沒有題目。在下面一題一題加入你常被問到的題目。")),
+      h("div", { class: "bq-add" }, inp, h("button", { class: "btn pri sm", type: "button", onclick: add }, icon("plus"), "加入")),
+      h("p", { class: "faint", style: "margin:6px 0 0;font-size:.84rem" }, "已經準備好一串題目？直接貼上，每行會變成一題（一次最多 20 題）"),
       h("label", { class: "srow", style: "cursor:pointer" },
         h("span", null, "新增職缺時自動加入", h("span", { class: "faint", style: "display:block;font-size:.84rem" }, "之後新增的職缺，題庫裡會先放好這些題目")),
         h("input", { type: "checkbox", checked: data.auto_apply, "aria-label": "新增職缺時自動加入預設題庫",
@@ -352,7 +366,8 @@ export function openSettings(tab = "general", { onChanged } = {}) {
       const on = b.dataset.tab === k;
       b.classList.toggle("on", on);
       on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
-      if (on) b.scrollIntoView({ block: "nearest", inline: "nearest" });     // 手機上分頁列可以橫向捲動：選到的分頁要看得到
+      // 手機上分頁列可以橫向捲動：選到的分頁要整個看得到（等對話框排好版再捲）
+      if (on) requestAnimationFrame(() => { const nav = b.parentElement; if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; });
     }
     const my = ++seq;
     const fill = { resume: (box) => resume(box, () => openSettings("resume")), mcp, profile: personal, bank: bankTab }[k];
