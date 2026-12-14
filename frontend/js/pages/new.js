@@ -14,7 +14,7 @@ export async function render(view, _arg, ctx) {
   setHead(null, "新面試");
   const p = prefs();
   const st = { mode: p.default_length, persona: p.default_persona, lang: p.default_language, voice: p.default_voice_mode, more: true, questions: null, busy: false,
-    src: "all", bank: [] };     // src：all 題庫照順序；mine 只問這個職缺裡自己加的題目；bank 只問預設題庫
+    src: "all", bank: [] };     // src：all 題庫照順序；mine 只問這個職缺裡自己加的題目；bank 只問常用題目
   let poll = null;
   const root = h("div", { class: "setup-wrap" });
   view.append(root);
@@ -54,7 +54,7 @@ export async function render(view, _arg, ctx) {
     const n = MODES[st.mode].n;
     const mineAll = (st.questions || []).filter((q) => q.source === "user");
     if (st.src === "mine" && st.questions !== null && !mineAll.length) st.src = "all";     // 換了職缺、新職缺沒有自己的題目
-    if (st.src === "bank" && !st.bank.length) st.src = "all";       // 預設題庫的題目都刪掉了
+    if (st.src === "bank" && !st.bank.length) st.src = "all";       // 常用題目都刪掉了
     const fromBank = st.src === "bank";
     const mine = st.src === "mine" || fromBank;
     const preparing = !mine && t && t.question_set.status === "preparing";
@@ -114,7 +114,7 @@ export async function render(view, _arg, ctx) {
         }), short > 0 ? h("li", { class: "auto" }, h("span", { class: "n" }, list.length + 1), h("span", null, `還差 ${short} 題，開始時 Ava 會自動補上`)) : null));
 
     // 方式、長度、風格、語言平常收成一行摘要（多數人用預設就好），開始按鈕才不會被擠到畫面外
-    const summary = [fromBank ? "只練預設題庫" : mine ? "只練我的題目" : null, VOICE_MODES[st.voice].name,
+    const summary = [fromBank ? "只練常用題目" : mine ? "只練我的題目" : null, VOICE_MODES[st.voice].name,
       live ? `${MODES[st.mode].name} ${MODES[st.mode].min} 分鐘` : `${MODES[st.mode].name} ${list.length + short} 題（約 ${mins} 分鐘）`,
       PERSONAS[st.persona].name, LANGS[st.lang] === "English" ? "英文" : LANGS[st.lang]].filter(Boolean).join("・");
     const summaryRow = h("div", { class: "su-row" }, h("span", { class: "k" }, "設定"), h("div", { class: "v" },
@@ -123,13 +123,13 @@ export async function render(view, _arg, ctx) {
         onclick: () => { st.more = !st.more; draw(); } }, st.more ? "收合" : "更改", icon("chev", 14))));
     const optionRows = h("div", { id: "suOpts" }, [
       h("div", { class: "su-row" }, h("span", { class: "k" }, "題目"), h("div", { class: "v" },
-        seg([["all", "題庫"], ["mine", `只練我的題目 ${mineAll.length}`], ["bank", `預設題庫 ${st.bank.length}`]], st.src, (v) => {
+        seg([["all", "題庫"], ["mine", `只練我的題目 ${mineAll.length}`], ["bank", `常用題目 ${st.bank.length}`]], st.src, (v) => {
           if (v === "mine" && !mineAll.length) { toast("先到題庫新增你自己準備的題目"); return; }
-          if (v === "bank" && !st.bank.length) { openSettings("bank", { onChanged: refresh }); return; }
+          if (v === "bank" && !st.bank.length) { toast("先到側欄的「常用題目」新增題目"); location.hash = "#bank"; return; }
           st.src = v; draw();
         }, "題目來源"),
         h("span", { class: "hint" }, fromBank
-          ? `照預設題庫的順序問前 ${list.length} 題；開始時這些題目也會加到這個職缺的題庫`
+          ? `照常用題目的順序問前 ${list.length} 題；開始時這些題目也會加到這個職缺的題庫`
           : mine
           ? (live ? "Ava 會照你寫的題目、照順序問，再依回答追問" : `照順序問你的前 ${list.length} 題，不會補 Ava 出的題目`)
           : mineAll.length ? "照題庫順序問；你加的題目排在最前面" : "Ava 出的題目；也可以到題庫加入你自己準備的題目"))),

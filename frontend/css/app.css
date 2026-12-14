@@ -348,14 +348,7 @@ ul.ticks.warn li::before{content:"!";font-weight:700}
 .src-link{display:inline-flex;align-items:center;gap:6px}
 
 /* question bank */
-/* 設定 → 預設題庫 */
-.bq-list{margin-top:10px;border-top:1px solid var(--line)}
-.bq-row{display:flex;align-items:flex-start;gap:10px;padding:10px 4px;border-bottom:1px solid var(--line);font-size:.92rem}
-.bq-row .no{width:20px;color:var(--ink-3);font-variant-numeric:tabular-nums;text-align:right;flex:none;padding-top:2px}
-.bq-row .bd{flex:1;min-width:0;line-height:1.6;overflow-wrap:anywhere}
-.bq-row .ops{display:flex;flex:none}
-.bq-row .ops .ib:disabled{opacity:.3;cursor:default}
-.bq-row textarea,.set-body textarea.inp{width:100%;resize:vertical}
+/* 常用題目（#bank）：一行一題的輸入框 */
 .bq-add{display:flex;gap:8px;align-items:center;margin-top:12px}
 .bq-add .inp{flex:1;min-width:0}
 .bq-add .btn{flex:none}

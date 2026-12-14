@@ -1,7 +1,8 @@
-// Hash 路由：#new、#chat/{session}、#report[/{session}]、#targets[/{target}[/reports]]、#questions/{target}、#prep/{target}、#revise[/{revision}]、#career、#jobs、#admin
+// Hash 路由：#new、#chat/{session}、#report[/{session}]、#targets[/{target}[/reports]]、#questions/{target}、#prep/{target}、#revise[/{revision}]、#bank（常用題目）、#career、#jobs、#admin
 // 職缺是導覽的中心：#questions/{target}（題庫）、#prep/{target}（面試建議）、#targets/{target}/reports（報告）都是職缺頁的分頁
 import { $, clear } from "./dom.js";
 import * as admin from "./pages/admin.js";
+import * as bank from "./pages/bank.js";
 import * as career from "./pages/career.js";
 import * as chat from "./pages/chat.js";
 import * as jobs from "./pages/jobs.js";
@@ -18,7 +19,7 @@ import { closeDrawer, renderSide } from "./shell.js";
 import { feature, S } from "./store.js";
 import { closeMenu, closeModal, confirmBox } from "./ui.js";
 
-const PAGES = { new: newPage, chat, career, revise, report, questions, prep, targets, jobs, admin };
+const PAGES = { new: newPage, chat, bank, career, revise, report, questions, prep, targets, jobs, admin };
 let cleanup = null;
 let seq = 0;
 let shown = location.hash;       // 目前畫面對應的網址（離開被取消時改回這個）

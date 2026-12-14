@@ -1,4 +1,4 @@
-"""預設題庫：管理、套用到職缺、新增職缺時自動加入、開始面試時只練預設題庫。"""
+"""常用題目：管理、套用到職缺、新增職缺時自動加入、開始面試時只練常用題目。"""
 import uuid
 
 from app.core import db
@@ -52,7 +52,7 @@ def test_manage_bank(client):
 def test_apply_to_one_or_all_targets(client):
     user = _user(client)
     t1, t2 = _target(client, user), _target(client, user)
-    assert client.post(f"{BANK}/apply", headers=user, json={}).status_code == 400       # 預設題庫是空的
+    assert client.post(f"{BANK}/apply", headers=user, json={}).status_code == 400       # 常用題目是空的
     client.post(BANK, headers=user, json={"texts": ["請自我介紹", "為什麼想離開現職？"]})
     client.post(f"{API}/targets/{t1}/questions/bulk", headers=user, json={"texts": ["請自我介紹"]})
     r = client.post(f"{BANK}/apply", headers=user, json={"target_ids": [t1]})
@@ -85,7 +85,7 @@ def test_interview_with_bank_questions(client):
     assert r.status_code == 400 and r.json()["error"]["code"] == "NO_BANK_QUESTIONS"
     client.post(f"{API}/targets/{tid}/questions/bulk", headers=user, json={"texts": ["職缺裡自己加的題目"]})
     client.post(BANK, headers=user, json={"texts": ["請自我介紹", "為什麼想離開現職？"]})
-    r = start()                     # Ava 還沒出完題也可以開始；只問預設題庫的 2 題，照預設題庫的順序
+    r = start()                     # Ava 還沒出完題也可以開始；只問常用題目的 2 題，照常用題目的順序
     assert r.status_code in (200, 201), r.text
     sid = r.json()["session"]["id"]
 
@@ -94,5 +94,5 @@ def test_interview_with_bank_questions(client):
             return [x["text"] for x in await conn.fetch(
                 "SELECT text FROM session_questions WHERE session_id = $1 AND kind = 'main' ORDER BY order_no", uuid.UUID(sid))]
     assert client.portal.call(texts) == ["請自我介紹", "為什麼想離開現職？"]
-    # 預設題庫的題目也複製進了這個職缺的題庫
+    # 常用題目的題目也複製進了這個職缺的題庫
     assert {t for t, _ in _texts(client, user, tid)} >= {"請自我介紹", "為什麼想離開現職？", "職缺裡自己加的題目"}
