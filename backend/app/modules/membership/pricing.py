@@ -54,6 +54,7 @@ def stt_seconds(audio_bytes: int) -> float:
 # 依 Notion「AI 功能成本」的典型用量估算；之後可以用 llm_calls 的實際平均值校正。
 SCRIPTED_ESTIMATE = {"quick": 8, "standard": 12, "deep": 19}
 LIVE_ANALYSIS = 10                # Live 面試除了通話費，還有開場準備、即時回饋、分段整理、評分、報告
+CAREER_ESTIMATE = 15              # 能力落差分析（含讀 GitHub repo），只用來說明點數夠做幾次
 
 
 def live_credits_per_min() -> float:
@@ -66,17 +67,16 @@ def interview_estimate(voice_mode: str, length_mode: str, live_minutes: int) -> 
     return SCRIPTED_ESTIMATE.get(length_mode, 12)
 
 
-def plan_estimate(monthly_credits: float | None, live_max_minutes: int | None) -> dict | None:
-    """方案說明用：每月點數大約夠幾場標準面試、幾場 Live（依上面的開始前預估，無條件捨去）。
-    Live 用方案允許的最長長度（不限就用標準 15 分鐘）。不限點數回 None。"""
-    if monthly_credits is None:
-        return None
+def pack_estimate(credits: float, live_max_minutes: int | None = None) -> dict:
+    """點數說明用：這些點數大約夠幾場標準面試、幾場 Live、幾次能力落差分析（依上面的預估，無條件捨去）。
+    Live 用標準 15 分鐘；有長度上限（免費會員）就用上限內最接近標準的長度。"""
     from app.ai.agents.interviewer import LIVE_MINUTES
-    out = {"interviews": int(monthly_credits // SCRIPTED_ESTIMATE["standard"]), "live": 0, "live_minutes": None}
+    out = {"interviews": int(credits // SCRIPTED_ESTIMATE["standard"]), "career": int(credits // CAREER_ESTIMATE),
+           "live": 0, "live_minutes": None}
     if live_max_minutes != 0:
         fits = [(m, k) for k, m in LIVE_MINUTES.items() if live_max_minutes is None or m <= live_max_minutes]
         if fits:
             minutes, mode = min(fits, key=lambda x: abs(x[0] - LIVE_MINUTES["standard"]))
-            out["live"] = int(monthly_credits // interview_estimate("live", mode, minutes))
+            out["live"] = int(credits // interview_estimate("live", mode, minutes))
             out["live_minutes"] = minutes
     return out

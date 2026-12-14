@@ -40,7 +40,7 @@ function bindShell() {
     { header: true, label: S.me.user.display_name, sub: S.me.user.email },
     { icon: "file", label: "履歷", v: "resume" },
     { icon: "gear", label: "設定", v: "general" },
-    { icon: "brief", label: "方案與點數", v: "pricing" },
+    { icon: "brief", label: "購買點數", v: "pricing" },
     { icon: "bulb", label: "使用教學", v: "tour" },
     { sep: true },
     { icon: isDark() ? "sun" : "moon", label: isDark() ? "切換為淺色" : "切換為深色", v: "theme" },
@@ -65,7 +65,7 @@ function guestMenu(anchor) {
   openMenu(anchor, [
     { icon: "user", label: "登入", v: "login" },
     { icon: "plus", label: "註冊新帳號", v: "register" },
-    { icon: "brief", label: "方案與價格", v: "pricing" },
+    { icon: "brief", label: "點數與價格", v: "pricing" },
     { icon: "bulb", label: "使用教學", v: "tour" },
     { sep: true },
     { icon: isDark() ? "sun" : "moon", label: isDark() ? "切換為淺色" : "切換為深色", v: "theme" },
@@ -134,21 +134,21 @@ async function paymentReturn() {
   const no = q.get("payment");
   if (!no || S.guest) return;
   history.replaceState(null, "", location.pathname + location.hash);
-  if (no === "unknown") { toast("付款結果無法確認，請到「方案與點數」查看，或聯絡我們"); return; }
+  if (no === "unknown") { toast("付款結果無法確認，請到「設定 → 帳號」查看點數，或聯絡我們"); return; }
   for (let i = 0; i < 5; i++) {
     let o;
     try { o = await get(`/billing/orders/${encodeURIComponent(no)}`); } catch { break; }
     if (o.status === "paid") {
       await loadMe();
       renderSide();
-      toast(o.credits ? `付款成功，已加入 ${o.credits} 點` : "付款成功，方案已更新");
+      toast(`付款成功，已加入 ${o.credits} 點`);
       openSettings("account");
       return;
     }
     if (o.status === "failed") { toast(`付款沒有成功${o.failure_message ? `：${o.failure_message}` : ""}`); return; }
     await new Promise((r) => setTimeout(r, 1500));
   }
-  toast("付款處理中，完成後點數或方案會自動更新");
+  toast("付款處理中，完成後點數會自動加入");
 }
 
 // MCP 連接器授權完成後，後端導回 /?mcp_connected=… 或 /?mcp_error=…；顯示一次後從網址移除

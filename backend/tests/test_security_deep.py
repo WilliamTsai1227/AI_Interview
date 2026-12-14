@@ -128,8 +128,7 @@ def test_tool_chat_failing_midway_charges_finished_rounds(client, real_ai):
 
 def test_hard_limit_stops_before_paying_openai(client, console, real_ai):
     user, uid = _uid(client)
-    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2], json={"credit_limit_override": 1})
-    client.portal.call(lambda: _record(uid, 1.3))          # 超過硬上限 1 × 1.2
+    client.portal.call(lambda: _record(uid, 30 + quota.HARD_BUFFER))   # 註冊贈點用完，再欠到硬上限
     fake = real_ai([_resp(10, 10, parsed=Out(ok=True))])
     with pytest.raises(ai.QuotaExceeded):
         client.portal.call(lambda: ai.structured(purpose="question_gen", schema=Out, system="s", user="u",
@@ -146,18 +145,17 @@ async def _record(uid, credits):
         await quota.record(conn, uuid.UUID(uid), 1, 1, credits=credits)
 
 
-def test_concurrent_usage_never_overspends_bonus(client, console):
-    """20 筆用量同時寫入：加購點數不會被扣兩次、不會變負數，總數正確。"""
+def test_concurrent_usage_never_overspends_credits(client, console):
+    """40 筆用量同時寫入：點數不會被扣兩次、不會變負數，超出的部分記成欠款，總數正確。"""
     user, uid = _uid(client)
-    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2],
-                 json={"credit_limit_override": 10, "add_bonus_credits": 5})
+    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2], json={"add_credits": 5})   # 30 + 5
 
     async def burst():
-        await asyncio.gather(*[_record(uid, 1) for _ in range(20)])
+        await asyncio.gather(*[_record(uid, 1) for _ in range(40)])
     client.portal.call(burst)
     q = client.portal.call(lambda: _status(uid))
-    assert q.credits_used == pytest.approx(20) and q.bonus_spent == pytest.approx(5)
-    assert q.bonus_credits == 0 and q.credits_remaining == 0
+    assert q.credits_used == pytest.approx(40) and q.open_credits == 0
+    assert q.debt == pytest.approx(5) and q.credits_remaining == pytest.approx(-5)
 
 
 async def _status(uid):
@@ -170,7 +168,8 @@ def test_interview_needs_its_estimated_credits(client, console):
     user, uid = _uid(client)
     tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
     _drain(client, since)
-    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2], json={"credit_limit_override": 10})
+    left = client.get(f"{API}/me", headers=user).json()["usage"]["credits_remaining"]
+    client.patch(f"{API}/admin/users/{uid}/membership", headers=console[2], json={"add_credits": -round(left - 10, 2)})   # 剩 10 點
     r = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "length_mode": "standard", "recording_consent": True})
     assert r.status_code == 403 and r.json()["error"]["details"]["need"] == pricing.SCRIPTED_ESTIMATE["standard"]
     r = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "length_mode": "quick", "recording_consent": True})
@@ -248,12 +247,12 @@ def test_callbacks_rejected_when_payments_not_configured(client, monkeypatch):
     assert r.headers["location"] == "/?payment=unknown#new"
 
 
-@pytest.mark.parametrize("amt,ok", [("399", True), (399, True), ("399.0", True), (" 399 ", True), ("399.5", False),
-                                    ("0399", True), ("NaN", False), ("Infinity", False), ("", False), ("3.99e2", True),
-                                    ("400", False), ("-399", False)])
+@pytest.mark.parametrize("amt,ok", [("449", True), (449, True), ("449.0", True), (" 449 ", True), ("449.5", False),
+                                    ("0449", True), ("NaN", False), ("Infinity", False), ("", False), ("4.49e2", True),
+                                    ("450", False), ("-449", False)])
 def test_paid_amount_must_match_order_exactly(client, pay, amt, ok):
     user, uid = _uid(client)
-    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "plus_month"}).json()
+    c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_200"}).json()
     assert client.post(f"{API}/billing/newebpay/notify", data=_cb(c["order_no"], amt)).status_code == 200
     o = client.get(f"{API}/billing/orders/{c['order_no']}", headers=user).json()
     assert (o["status"] == "paid") is ok

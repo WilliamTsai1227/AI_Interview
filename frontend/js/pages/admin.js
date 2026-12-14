@@ -1,15 +1,14 @@
-// 管理後台（#admin）：會員方案與點數額度（1 點約等於 NT$1 的 AI 成本）。
+// 管理後台（#admin）：會員點數與點數設定（購買制；1 點約等於 NT$1 的 AI 成本）。
 // 進入條件（後端每個 API 都會檢查）：帳號在 ADMIN_GOOGLE_EMAILS 名單、這次用 Google 登入、輸入後台帳號密碼。
 // 後台工作階段只存在 sessionStorage（關掉分頁就失效），到期後要重新輸入密碼。
 import { api } from "../api.js";
 import { dots, h, icon, replace } from "../dom.js";
-import { fmtDate, S } from "../store.js";
+import { fmtDate, fmtDay, S } from "../store.js";
 import { closeModal, errorToast, openModal, seg, setHead, toast } from "../ui.js";
 
 const KEY = "ai-admin-session";
 const fmtN = (n) => (n == null ? "不限" : Number(n).toLocaleString());
 const fmtP = (n) => (n == null ? "不限" : (Math.round(Number(n) * 10) / 10).toLocaleString());
-const pct = (used, lim) => (lim == null ? null : lim === 0 ? 100 : Math.min(999, Math.round((used / lim) * 100)));
 
 function loadSession() {
   try {
@@ -82,11 +81,11 @@ async function dashboard(wrap, state, draw) {
       h("h1", null, "管理後台"),
       h("span", { class: "faint", style: "font-size:.84rem" }, `工作階段到 ${new Date(s.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`),
       h("button", { class: "btn out sm", type: "button", onclick: () => { saveSession(null); draw(); } }, icon("lock", 14), "鎖定")),
-    h("div", { style: "margin:18px 0 16px" }, seg([["members", "會員"], ["plans", "方案"]], state.tab, (t) => { state.tab = t; draw(); })),
+    h("div", { style: "margin:18px 0 16px" }, seg([["members", "會員"], ["plans", "點數設定"]], state.tab, (t) => { state.tab = t; draw(); })),
     body);
   try {
     const plans = (await adm("/plans")).items;
-    if (state.tab === "plans") plansTab(body, plans, (await adm("/credit-packs")).items, draw);
+    if (state.tab === "plans") settingsTab(body, plans, (await adm("/credit-packs")).items, await adm("/credit-settings"), draw);
     else await membersTab(body, plans, state);
   } catch (e) {
     if (e.code !== "ADMIN_SESSION_REQUIRED") replace(body, h("p", { class: "form-err" }, e.message));
@@ -97,10 +96,10 @@ async function dashboard(wrap, state, draw) {
 async function membersTab(body, plans, state) {
   const planName = Object.fromEntries(plans.map((p) => [p.code, p.name]));
   const q = h("input", { class: "inp", value: state.q, placeholder: "搜尋 Email 或名稱", "aria-label": "搜尋會員", style: "max-width:260px" });
-  const planSel = h("select", { class: "selx", "aria-label": "方案", onchange: (e) => { state.plan = e.target.value; load(); } },
-    h("option", { value: "" }, "全部方案"), plans.map((p) => h("option", { value: p.code, selected: p.code === state.plan }, p.name)));
+  const planSel = h("select", { class: "selx", "aria-label": "等級", onchange: (e) => { state.plan = e.target.value; load(); } },
+    h("option", { value: "" }, "全部等級"), plans.map((p) => h("option", { value: p.code, selected: p.code === state.plan }, p.name)));
   const over = h("label", { class: "row", style: "font-size:.88rem;gap:6px" },
-    h("input", { type: "checkbox", checked: state.over, onchange: (e) => { state.over = e.target.checked; load(); } }), "只看已達上限");
+    h("input", { type: "checkbox", checked: state.over, onchange: (e) => { state.over = e.target.checked; load(); } }), "只看點數用完的");
   let t;
   q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { state.q = q.value.trim(); load(); }, 300); });
   const list = h("div", { class: "tbl-w" });
@@ -116,61 +115,58 @@ async function membersTab(body, plans, state) {
     try { items = (await adm(`/users?${p}`)).items; } catch (e) { replace(list, h("p", { class: "form-err", style: "padding:14px" }, e.message)); return; }
     if (!items.length) { replace(list, h("p", { class: "muted", style: "padding:14px" }, "沒有符合的會員")); return; }
     replace(list, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, "會員"), h("th", null, "方案"), h("th", null, "本月點數"), h("th", { class: "n" }, "呼叫"), h("th", null, "到期"))),
-      h("tbody", null, items.map((u) => {
-        const pc = pct(u.credits_used, u.credit_limit);
-        return h("tr", { class: "adm-row", tabindex: "0", onclick: () => memberModal(u.id, plans, load),
-          onkeydown: (e) => { if (e.key === "Enter") memberModal(u.id, plans, load); } },
-        h("td", null, h("b", null, u.display_name),
-          h("div", { class: "faint", style: "font-size:.82rem" }, u.email)),
-        h("td", null, planName[u.plan] || u.plan, u.credit_limit_override != null ? h("span", { class: "adm-tag" }, "自訂上限") : null,
-          u.bonus_credits > 0 ? h("span", { class: "adm-tag" }, `加購 ${fmtP(u.bonus_credits)}`) : null),
-        h("td", null, h("div", null, `${fmtP(u.credits_used)} / ${fmtP(u.credit_limit)}`),
-          pc != null ? h("div", { class: `adm-meter${pc >= 100 ? " over" : pc >= 80 ? " warn" : ""}` }, h("i", { style: `width:${Math.min(100, pc)}%` })) : null),
-        h("td", { class: "n" }, u.calls),
-        h("td", null, u.plan_expires_at ? fmtDate(u.plan_expires_at) : "—"));
-      }))));
+      h("thead", null, h("tr", null, h("th", null, "會員"), h("th", null, "等級"), h("th", { class: "n" }, "剩餘點數"),
+        h("th", { class: "n" }, "本月用掉"), h("th", { class: "n" }, "呼叫"))),
+      h("tbody", null, items.map((u) => h("tr", { class: "adm-row", tabindex: "0", onclick: () => memberModal(u.id, plans, load),
+        onkeydown: (e) => { if (e.key === "Enter") memberModal(u.id, plans, load); } },
+      h("td", null, h("b", null, u.display_name),
+        h("div", { class: "faint", style: "font-size:.82rem" }, u.email)),
+      h("td", null, planName[u.plan] || u.plan, u.plan_expires_at ? h("div", { class: "faint", style: "font-size:.82rem" }, `${fmtDay(u.plan_expires_at)} 到期`) : null),
+      h("td", { class: "n" }, u.unlimited ? "不限" : h("span", { class: u.balance <= 0 ? "adm-neg" : "" }, fmtP(u.balance))),
+      h("td", { class: "n" }, fmtP(u.credits_used)),
+      h("td", { class: "n" }, u.calls))))));
   }
   await load();
 }
 
 async function memberModal(uid, plans, reload) {
-  openModal({ title: "會員額度", body: [h("div", { class: "center-load" }, dots())] });
+  openModal({ title: "會員點數", body: [h("div", { class: "center-load" }, dots())] });
   let d;
   try { d = await adm(`/users/${uid}/usage`); } catch (e) { closeModal(); if (e.code !== "ADMIN_SESSION_REQUIRED") errorToast(e); return; }
   const m = d.membership;
-  const planSel = h("select", { class: "selx", "aria-label": "方案" },
-    plans.filter((p) => p.is_active || p.code === m.raw_plan).map((p) => h("option", { value: p.code, selected: p.code === m.raw_plan }, `${p.name}（${fmtP(p.monthly_credits)} 點）`)));
-  const exp = h("input", { class: "inp", type: "date", "aria-label": "方案到期日", value: m.plan_expires_at ? m.plan_expires_at.slice(0, 10) : "" });
-  const ovr = h("input", { class: "inp", type: "number", min: "0", step: "1", placeholder: "留白＝依方案", "aria-label": "自訂每月點數",
-    value: m.credit_limit_overridden ? String(m.credits_limit) : "" });
-  const bonus = h("input", { class: "inp", type: "number", step: "1", placeholder: "例如 80；負數＝收回", "aria-label": "補發加購點數" });
-  const reason = h("input", { class: "inp", maxlength: 300, placeholder: "原因（選填，會記在異動紀錄）", "aria-label": "原因" });
+  const planSel = h("select", { class: "selx", "aria-label": "等級" },
+    plans.filter((p) => p.is_active || p.code === m.raw_plan).map((p) => h("option", { value: p.code, selected: p.code === m.raw_plan }, p.name)));
+  const exp = h("input", { class: "inp", type: "date", "aria-label": "等級到期日", value: m.plan_expires_at ? m.plan_expires_at.slice(0, 10) : "" });
+  const add = h("input", { class: "inp", type: "number", step: "1", placeholder: "例如 100；負數＝收回", "aria-label": "補發點數" });
+  const reason = h("input", { class: "inp", maxlength: 300, placeholder: "原因（選填，會記在紀錄裡）", "aria-label": "原因" });
   const err = h("div", { class: "form-err" });
   const save = h("button", { class: "btn pri", type: "button", onclick: async () => {
     err.textContent = "";
     const body = { plan: planSel.value, reason: reason.value.trim() || null,
-      plan_expires_at: exp.value ? new Date(`${exp.value}T23:59:59`).toISOString() : null,
-      credit_limit_override: ovr.value === "" ? null : Number(ovr.value) };
-    if (bonus.value !== "" && Number(bonus.value) !== 0) body.add_bonus_credits = Number(bonus.value);
+      plan_expires_at: exp.value ? new Date(`${exp.value}T23:59:59`).toISOString() : null };
+    if (add.value !== "" && Number(add.value) !== 0) body.add_credits = Number(add.value);
     save.disabled = true;
     try { await adm(`/users/${uid}/membership`, { method: "PATCH", body }); toast("已更新"); closeModal(); reload(); }
     catch (e) { err.textContent = e.message; }
     finally { save.disabled = false; }
   } }, "儲存");
-  const pc = pct(m.credits_used, m.credits_limit);
-  openModal({ title: "會員額度", body: [
+  const nx = m.next_expiry;
+  openModal({ title: "會員點數", body: [
     h("div", { class: "adm-stats" },
-      stat("生效方案", m.plan_name + (m.plan !== m.raw_plan ? "（已到期）" : "")),
-      stat("本月已用", `${fmtP(m.credits_used)} 點${pc != null ? `（${pc}%）` : ""}`),
-      stat("每月 / 硬上限", `${fmtP(m.credits_limit)} / ${fmtP(m.hard_limit)}`),
-      stat("剩餘（含加購）", `${fmtP(m.credits_remaining)}（加購 ${fmtP(m.bonus_credits)}）`),
-      stat("重置", fmtDate(m.resets_at))),
+      stat("等級", m.plan_name + (m.plan !== m.raw_plan ? "（已到期）" : "")),
+      stat("剩餘點數", m.unlimited ? "不限" : fmtP(m.credits_remaining)),
+      stat("欠款", fmtP(m.debt)),
+      stat("最近到期", nx ? `${fmtP(nx.credits)} 點・${fmtDay(nx.at)}` : "—"),
+      stat("本月用掉", `${fmtP(m.credits_used)} 點`)),
     h("div", { class: "adm-form" },
-      field("方案", planSel), field("到期日（留白＝不到期）", exp), field("自訂每月點數", ovr), field("補發加購點數", bonus), field("原因", reason)),
+      field("等級", planSel), field("等級到期日（留白＝不到期）", exp), field("補發點數（一年後過期）", add), field("原因", reason)),
+    h("p", { class: "faint", style: "font-size:.82rem;margin-top:8px" }, "補發的點數從今天起一年後過期；收回時先收最早到期的。付費會員：Live 不限長度；不限（內部）：不扣點。"),
     err,
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
       h("button", { class: "btn out", type: "button", onclick: closeModal }, "取消"), save),
+    d.grants?.length ? [h("h3", { class: "adm-h" }, "點數紀錄"), miniTable(["入帳", "來源", "點數", "剩下", "到期", "備註"],
+      d.grants.map((g) => [fmtDate(g.created_at), g.source_label, fmtP(g.credits), fmtP(g.remaining),
+        `${fmtDay(g.expires_at)}${g.expired ? "（已過期）" : ""}`, g.note || ""]))] : null,
     d.this_month_by_purpose.length ? [h("h3", { class: "adm-h" }, "本月各功能用量"), miniTable(["功能", "呼叫", "點數", "輸入", "輸出"],
       d.this_month_by_purpose.map((r) => [r.purpose, r.calls, fmtP(r.credits), fmtN(r.input_tokens), fmtN(r.output_tokens)]))] : null,
     d.payments?.length ? [h("h3", { class: "adm-h" }, "付款紀錄"), miniTable(["時間", "訂單", "商品", "金額", "狀態"],
@@ -178,31 +174,49 @@ async function memberModal(uid, plans, reload) {
         { paid: "已付款", failed: "失敗", pending: "未完成" }[p.status] + (p.failure_message ? `（${p.failure_message}）` : "")]))] : null,
     d.history.length ? [h("h3", { class: "adm-h" }, "每月用量"), miniTable(["月份", "呼叫", "點數", "token"],
       d.history.map((r) => [r.period_start.slice(0, 7), r.call_count, fmtP(r.credits_used), fmtN(r.total_tokens)]))] : null,
-    d.plan_changes.length ? [h("h3", { class: "adm-h" }, "方案異動"), miniTable(["時間", "異動", "每月點數", "加購", "原因"],
-      d.plan_changes.map((c) => [fmtDate(c.created_at), `${c.from_plan || "—"} → ${c.to_plan}`, c.credit_limit_override != null ? fmtP(c.credit_limit_override) : "依方案",
-        c.bonus_credits_added ? fmtP(c.bonus_credits_added) : "", c.reason || ""]))] : null,
+    d.plan_changes.length ? [h("h3", { class: "adm-h" }, "異動紀錄"), miniTable(["時間", "等級", "點數", "原因"],
+      d.plan_changes.map((c) => [fmtDate(c.created_at), c.from_plan === c.to_plan ? c.to_plan : `${c.from_plan || "—"} → ${c.to_plan}`,
+        c.credits_added ? (c.credits_added > 0 ? `+${fmtP(c.credits_added)}` : fmtP(c.credits_added)) : "", c.reason || ""]))] : null,
   ] });
 }
 
-// ---------- 方案 ----------
-function plansTab(body, plans, packs, draw) {
+// ---------- 點數設定：註冊贈點、會員等級、點數包價格 ----------
+function settingsTab(body, plans, packs, cfg, draw) {
+  const signup = h("input", { class: "inp", type: "number", min: "0", step: "1", value: String(cfg.signup_credits), "aria-label": "註冊贈點",
+    style: "max-width:120px" });
+  const sErr = h("span", { class: "form-err" });
+  const sSave = h("button", { class: "btn out sm", type: "button", onclick: async () => {
+    sErr.textContent = "";
+    const v = Number(signup.value);
+    if (!(v >= 0)) { sErr.textContent = "請填 0 以上的數字"; return; }
+    sSave.disabled = true;
+    try { await adm("/credit-settings", { method: "PUT", body: { signup_credits: v } }); toast("已儲存"); draw(); }
+    catch (e) { sErr.textContent = e.message; }
+    finally { sSave.disabled = false; }
+  } }, "儲存");
   replace(body,
+    h("h3", { class: "adm-h", style: "margin-top:0" }, "註冊贈點"),
+    h("div", { class: "row", style: "gap:10px" }, signup, h("span", null, "點"), sSave, sErr),
+    h("p", { class: "faint", style: "font-size:.82rem;margin-top:6px" },
+      `新帳號註冊時送的點數（0＝不送），只影響之後註冊的人。每一筆點數都是 ${Math.round(cfg.valid_days / 365)} 年後過期。`),
+    h("h3", { class: "adm-h" }, "點數包"),
     h("div", { class: "tbl-w" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, "方案"), h("th", null, "每月點數"), h("th", null, "Live 上限"), h("th", null, "硬上限倍數"),
-        h("th", null, "價格"), h("th", { class: "n" }, "會員"), h("th", null, ""))),
-      h("tbody", null, plans.map((p) => h("tr", null,
-        h("td", null, h("b", null, p.name), h("div", { class: "faint", style: "font-size:.82rem" }, p.code), !p.is_active ? h("span", { class: "adm-tag" }, "停用") : null),
-        h("td", null, fmtP(p.monthly_credits)), h("td", null, p.live_max_minutes == null ? "不限" : p.live_max_minutes === 0 ? "不能用" : `${p.live_max_minutes} 分鐘`), h("td", null, `× ${p.hard_limit_ratio}`),
-        h("td", null, p.price_twd ? `NT$${p.price_twd}` : "—"), h("td", { class: "n" }, p.members),
-        h("td", null, h("button", { class: "btn out sm", type: "button", onclick: () => planModal(p, draw) }, icon("pencil", 14), "編輯"))))))),
-    h("button", { class: "addrow", type: "button", style: "margin-top:12px", onclick: () => planModal(null, draw) }, icon("plus"), "新增方案"),
-    h("h3", { class: "adm-h" }, "加購點數包"),
-    h("div", { class: "tbl-w" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, "點數包"), h("th", null, "點數"), h("th", null, "價格"), h("th", null, ""))),
+      h("thead", null, h("tr", null, h("th", null, "點數包"), h("th", null, "價格"), h("th", null, "每點"), h("th", null, ""))),
       h("tbody", null, packs.map((k) => h("tr", null,
-        h("td", null, h("b", null, `加購 ${fmtP(k.credits)} 點`), h("div", { class: "faint", style: "font-size:.82rem" }, k.code)),
-        h("td", null, fmtP(k.credits)), h("td", null, `NT$${k.price_twd.toLocaleString()}`),
-        h("td", null, h("button", { class: "btn out sm", type: "button", onclick: () => packModal(k, draw) }, icon("pencil", 14), "編輯"))))))));
+        h("td", null, h("b", null, `${fmtP(k.credits)} 點`), h("div", { class: "faint", style: "font-size:.82rem" }, k.code)),
+        h("td", null, `NT$${k.price_twd.toLocaleString()}`), h("td", null, `NT$${(k.price_twd / k.credits).toFixed(2)}`),
+        h("td", null, h("button", { class: "btn out sm", type: "button", onclick: () => packModal(k, draw) }, icon("pencil", 14), "編輯"))))))),
+    h("h3", { class: "adm-h" }, "會員等級"),
+    h("div", { class: "tbl-w" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "等級"), h("th", null, "扣點"), h("th", null, "Live 上限"), h("th", { class: "n" }, "會員"), h("th", null, ""))),
+      h("tbody", null, plans.filter((p) => p.is_active).map((p) => h("tr", null,
+        h("td", null, h("b", null, p.name), h("div", { class: "faint", style: "font-size:.82rem" }, p.code)),
+        h("td", null, p.unlimited ? "不扣點" : "扣點"),
+        h("td", null, p.live_max_minutes == null ? "不限" : p.live_max_minutes === 0 ? "不能用" : `${p.live_max_minutes} 分鐘`),
+        h("td", { class: "n" }, p.members),
+        h("td", null, h("button", { class: "btn out sm", type: "button", onclick: () => planModal(p, draw) }, icon("pencil", 14), "編輯"))))))),
+    h("p", { class: "faint", style: "font-size:.82rem;margin-top:6px" },
+      "免費會員：還沒買過點數的人。付費會員：買過點數的人（付款成功會自動升級）。不限：內部或測試帳號，不扣點。"));
 }
 
 function packModal(k, draw) {
@@ -219,9 +233,9 @@ function packModal(k, draw) {
     } catch (e) { err.textContent = e.message; }
     finally { save.disabled = false; }
   } }, "儲存");
-  openModal({ title: `編輯點數包：加購 ${fmtP(k.credits)} 點`, body: [
+  openModal({ title: `編輯點數包：${fmtP(k.credits)} 點`, body: [
     h("div", { class: "adm-form" }, field("價格（NT$）", price)),
-    h("p", { class: "faint", style: "font-size:.82rem;margin-top:10px" }, "改價格會立即套用到方案頁與之後建立的訂單。"),
+    h("p", { class: "faint", style: "font-size:.82rem;margin-top:10px" }, "改價格會立即套用到購買頁與之後建立的訂單。"),
     err,
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
       h("button", { class: "btn out", type: "button", onclick: closeModal }, "取消"), save),
@@ -229,39 +243,24 @@ function packModal(k, draw) {
 }
 
 function planModal(p, draw) {
-  const isNew = !p;
-  const code = h("input", { class: "inp", value: p?.code || "", disabled: !isNew, placeholder: "例如 team（小寫英數與底線）", "aria-label": "方案代碼" });
-  const name = h("input", { class: "inp", value: p?.name || "", maxlength: 40, "aria-label": "顯示名稱" });
-  const num = (v, ph, label) => h("input", { class: "inp", type: "number", min: "0", value: v == null ? "" : String(v), placeholder: ph, "aria-label": label });
-  const pts = num(p?.monthly_credits, "留白＝不限", "每月點數");
-  const live = num(p?.live_max_minutes, "留白＝不限；0＝不能用", "Live 最長分鐘");
-  const itv = num(p?.monthly_interview_limit, "留白＝不限", "每月面試次數");
-  const ratio = h("input", { class: "inp", type: "number", min: "1", max: "5", step: "0.05", value: String(p?.hard_limit_ratio ?? 1.2), "aria-label": "硬上限倍數" });
-  const price = num(p?.price_twd ?? 0, "0", "價格");
-  const sort = num(p?.sort_order ?? 50, "0", "排序");
-  const active = h("input", { type: "checkbox", checked: p ? p.is_active : true });
+  const name = h("input", { class: "inp", value: p.name, maxlength: 40, "aria-label": "顯示名稱" });
+  const live = h("input", { class: "inp", type: "number", min: "0", value: p.live_max_minutes == null ? "" : String(p.live_max_minutes),
+    placeholder: "留白＝不限；0＝不能用", "aria-label": "Live 最長分鐘" });
   const err = h("div", { class: "form-err" });
-  const nOrNull = (el) => (el.value === "" ? null : Number(el.value));
   const save = h("button", { class: "btn pri", type: "button", onclick: async () => {
     err.textContent = "";
-    if (!code.value.trim() || !name.value.trim()) { err.textContent = "請填方案代碼與名稱"; return; }
+    if (!name.value.trim()) { err.textContent = "請填名稱"; return; }
     save.disabled = true;
     try {
-      await adm(`/plans/${encodeURIComponent(code.value.trim())}`, { method: "PUT", body: {
-        name: name.value.trim(), monthly_credits: nOrNull(pts), live_max_minutes: nOrNull(live),
-        monthly_token_limit: p?.monthly_token_limit ?? null, monthly_interview_limit: nOrNull(itv),
-        hard_limit_ratio: Number(ratio.value || 1.2), price_twd: Number(price.value || 0), is_active: active.checked,
-        sort_order: Number(sort.value || 0) } });
+      await adm(`/plans/${encodeURIComponent(p.code)}`, { method: "PUT", body: {
+        name: name.value.trim(), live_max_minutes: live.value === "" ? null : Number(live.value) } });
       toast("已儲存"); closeModal(); draw();
     } catch (e) { err.textContent = e.message; }
     finally { save.disabled = false; }
   } }, "儲存");
-  openModal({ title: isNew ? "新增方案" : `編輯方案：${p.name}`, body: [
-    h("div", { class: "adm-form" },
-      field("方案代碼", code), field("顯示名稱", name), field("每月點數（1 點約 NT$1 的 AI 成本）", pts), field("Live 對談最長分鐘", live), field("每月面試次數", itv),
-      field("硬上限倍數（已開始的面試可超用到上限 × 倍數）", ratio), field("價格（NT$）", price), field("排序", sort),
-      h("label", { class: "row", style: "gap:6px;font-size:.9rem" }, active, "開放指派給會員")),
-    !isNew ? h("p", { class: "faint", style: "font-size:.82rem;margin-top:10px" }, "改上限會立即套用到這個方案的所有會員。") : null,
+  openModal({ title: `編輯等級：${p.name}`, body: [
+    h("div", { class: "adm-form" }, field("顯示名稱", name), field("Live 對談最長分鐘", live)),
+    h("p", { class: "faint", style: "font-size:.82rem;margin-top:10px" }, "改了會立即套用到這個等級的所有會員。"),
     err,
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
       h("button", { class: "btn out", type: "button", onclick: closeModal }, "取消"), save),

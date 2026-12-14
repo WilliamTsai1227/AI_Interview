@@ -11,7 +11,7 @@ export function toast(msg) {
 
 export function errorToast(e) {
   if (e?.code === "LOGIN_REQUIRED") return;     // 訪客：登入框已經打開了
-  // 點數不夠或方案不支援（例如 Free 開 15 分鐘的 Live）：直接打開方案與點數，讓使用者看怎麼升級
+  // 點數不夠或免費會員開 15 分鐘的 Live：直接打開購買點數
   if (e?.code === "TOKEN_QUOTA_EXCEEDED" || e?.code === "PLAN_LIMIT_REACHED") {
     import("./components/pricing.js").then((m) => m.openPricing({ reason: e.message }));
     return;

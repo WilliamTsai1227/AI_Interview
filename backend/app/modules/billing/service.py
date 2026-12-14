@@ -1,7 +1,7 @@
 """付款：建立訂單 → 前端把加密好的訂單 POST 到藍新付款頁 → 藍新背景通知（NotifyURL）或付款後導回（ReturnURL）
-→ 驗章、解密、核對金額 → 延長方案或加點（同一張訂單只處理一次）。
+→ 驗章、解密、核對金額 → 入帳點數（同一張訂單只處理一次）。
 
-只做一次付清（30 天、365 天方案與點數包）。藍新個人會員的信用卡定期定額審核通過後再加自動續訂。
+只賣點數包，一次付清。買到的點數從付款成功起一年後過期；第一次購買會把免費會員升成付費會員（Live 不限長度）。
 """
 import datetime as dt
 import secrets
@@ -14,61 +14,41 @@ from app.core import db, redis
 from app.core.config import settings
 from app.core.errors import AppError, bad_request, not_found
 from app.modules.billing import newebpay
-from app.modules.billing.catalog import PRODUCTS, Product, plan_price
-from app.modules.membership.pricing import plan_estimate
+from app.modules.billing.catalog import PRODUCTS, Product
+from app.modules.membership import quota
+from app.modules.membership.pricing import pack_estimate
 
 log = structlog.get_logger()
 
 
 class NeedsReview(Exception):
-    """付款成功但不能自動處理（例如付款時已經有更貴的方案）：訂單記成已付款、需要人工處理。"""
-
-
-PAID_FOREVER = {"unlimited"}     # 這些方案不會到期，不需要購買
+    """付款成功但不能自動處理：訂單記成已付款、需要人工處理。"""
 
 
 def _unavailable() -> AppError:
     return AppError(503, "PAYMENTS_UNAVAILABLE", "目前還不能線上付款，請稍後再試")
 
 
-async def _plans(conn) -> dict:
-    plans = {r["code"]: r for r in await conn.fetch("SELECT code, name, price_twd, monthly_credits, live_max_minutes, is_active FROM plans")}
-    plans["_packs"] = {r["code"]: r["price_twd"] for r in await conn.fetch("SELECT code, price_twd FROM credit_packs")}
-    return plans
+async def _prices(conn) -> dict:
+    return {r["code"]: r["price_twd"] for r in await conn.fetch("SELECT code, price_twd FROM credit_packs")}
 
 
-def _credits(v) -> float | None:
-    return None if v is None else float(v)
-
-
-def _product_out(p: Product, plans: dict) -> dict | None:
-    if p.kind == "credits":
-        return {"code": p.code, "kind": "credits", "name": f"加購 {p.credits:g} 點", "credits": p.credits,
-                "amount_twd": plans["_packs"].get(p.code, p.price_twd)}
-    plan = plans.get(p.plan_code)
-    if not plan or not plan["is_active"] or not plan["price_twd"]:
-        return None
-    year = p.days > 31
-    return {"code": p.code, "kind": "plan", "plan_code": p.plan_code, "name": f"{plan['name']}・{'年繳' if year else '月繳'}",
-            "plan_name": plan["name"], "days": p.days, "amount_twd": plan_price(plan["price_twd"], p.days),
-            "monthly_price_twd": plan["price_twd"],
-            "monthly_credits": _credits(plan["monthly_credits"]), "live_max_minutes": plan["live_max_minutes"],
-            "estimate": plan_estimate(_credits(plan["monthly_credits"]), plan["live_max_minutes"])}
+def _product_out(p: Product, prices: dict) -> dict:
+    amount = prices.get(p.code, p.price_twd)
+    return {"code": p.code, "name": f"{p.credits:g} 點", "credits": p.credits, "amount_twd": amount,
+            "per_credit_twd": round(amount / p.credits, 2), "estimate": pack_estimate(p.credits)}
 
 
 async def products() -> dict:
-    """free：免費方案的點數與 Live 上限（管理後台改了會直接反映在方案頁）；estimate：每月點數約夠幾場面試。"""
+    """free：免費會員的註冊贈點與 Live 上限（管理後台改了會直接反映在購買頁）；estimate：點數約夠做幾次。"""
     async with db.connection() as conn:
-        plans = await _plans(conn)
-    items = [o for p in PRODUCTS.values() if (o := _product_out(p, plans))]
-    f = plans.get("free")
-    free = f and {"name": f["name"], "monthly_credits": _credits(f["monthly_credits"]), "live_max_minutes": f["live_max_minutes"],
-                  "estimate": plan_estimate(_credits(f["monthly_credits"]), f["live_max_minutes"])}
-    return {"enabled": settings.payments_enabled, "free": free or None, "items": items}
-
-
-def _active(u) -> bool:
-    return u["plan_expires_at"] is None or u["plan_expires_at"] > dt.datetime.now(dt.timezone.utc)
+        prices = await _prices(conn)
+        f = await conn.fetchrow("SELECT name, live_max_minutes FROM plans WHERE code = 'free'")
+        signup = float(await quota.get_setting(conn, "signup_credits") or 0)
+    items = [_product_out(p, prices) for p in PRODUCTS.values()]
+    free = {"name": f["name"] if f else "免費會員", "live_max_minutes": f["live_max_minutes"] if f else 8, "signup_credits": signup,
+            "estimate": pack_estimate(signup, f["live_max_minutes"] if f else 8) if signup else None}
+    return {"enabled": settings.payments_enabled, "valid_days": quota.VALID_DAYS, "free": free, "items": items}
 
 
 async def checkout(user_id: UUID, product_code: str) -> dict:
@@ -79,31 +59,18 @@ async def checkout(user_id: UUID, product_code: str) -> dict:
         raise bad_request("沒有這個商品", {"product": "invalid"})
     await redis.rate_limit("checkout", str(user_id))
     async with db.transaction() as conn:
-        u = await conn.fetchrow("SELECT email, plan, plan_expires_at FROM users WHERE id = $1", user_id)
+        u = await conn.fetchrow("SELECT email FROM users WHERE id = $1", user_id)
         if not u:
             raise not_found()
-        plans = await _plans(conn)
-        out = _product_out(p, plans)
-        if not out:
-            raise bad_request("這個方案目前不能購買", {"product": "unavailable"})
-        if p.kind == "plan":
-            cur = plans.get(u["plan"])
-            cur_paid = cur and u["plan"] != "free" and _active(u)
-            if u["plan"] in PAID_FOREVER or (cur_paid and u["plan_expires_at"] is None):
-                raise AppError(409, "PLAN_NOT_EXPIRING", "你的方案不會到期，不需要購買")
-            if cur_paid and u["plan"] != p.plan_code and (cur["price_twd"] or 0) > plans[p.plan_code]["price_twd"]:
-                raise AppError(409, "DOWNGRADE_WHILE_ACTIVE",
-                               f"你的 {cur['name']} 方案還沒到期，到期後才能改買 {plans[p.plan_code]['name']}",
-                               {"plan_expires_at": u["plan_expires_at"].isoformat()})
+        out = _product_out(p, await _prices(conn))
         order_no = f"AI{dt.datetime.now(dt.timezone.utc):%y%m%d%H%M%S}{secrets.token_hex(4).upper()}"
         await conn.execute(
-            """INSERT INTO payment_orders (order_no, user_id, product, plan_code, days, credits, amount_twd)
-               VALUES ($1,$2,$3,$4,$5,$6,$7)""",
-            order_no, user_id, p.code, p.plan_code, p.days, None if p.credits is None else Decimal(str(p.credits)), out["amount_twd"])
+            """INSERT INTO payment_orders (order_no, user_id, product, credits, amount_twd) VALUES ($1,$2,$3,$4,$5)""",
+            order_no, user_id, p.code, Decimal(str(p.credits)), out["amount_twd"])
     base = settings.base_url.rstrip("/")
     params = {"MerchantID": settings.newebpay_merchant_id, "RespondType": "JSON", "TimeStamp": int(dt.datetime.now().timestamp()),
               "Version": settings.newebpay_mpg_version, "LangType": "zh-tw", "MerchantOrderNo": order_no,
-              "Amt": out["amount_twd"], "ItemDesc": f"AI Interview {out['name']}"[:50], "TradeLimit": 600,
+              "Amt": out["amount_twd"], "ItemDesc": f"AI Interview 點數 {out['name']}"[:50], "TradeLimit": 600,
               "ReturnURL": f"{base}/api/v1/billing/newebpay/return", "NotifyURL": f"{base}/api/v1/billing/newebpay/notify",
               "ClientBackURL": f"{base}/#new", "EmailModify": 1, "CREDIT": 1}
     if u["email"] and len(u["email"]) <= 50:
@@ -166,35 +133,23 @@ def _amount(v) -> int | None:
 
 
 async def _fulfill(conn, o) -> dt.datetime | None:
-    """付款成功：延長方案或加點。同方案還沒到期 → 從到期日往後延；換方案（升級）或已到期 → 從現在開始算。"""
+    """付款成功：入帳點數（一年後過期）；免費會員升成付費會員。回傳這筆點數的到期日（記在訂單上，客服查詢用）。"""
     uid = o["user_id"]
     if not uid:            # 付款後帳號被刪了：只記錄，不處理
         return None
+    if not o["credits"]:   # 改成購買制之前建立的方案訂單
+        raise NeedsReview("這是舊的方案訂單，購買制已經沒有方案，需要人工退款或改成點數")
     reason = f"藍新付款 {o['order_no']}"
-    if o["credits"]:
-        await conn.execute("UPDATE users SET bonus_credits = bonus_credits + $2 WHERE id = $1", uid, o["credits"])
-        u = await conn.fetchrow("SELECT plan, plan_expires_at FROM users WHERE id = $1", uid)
-        await conn.execute(
-            """INSERT INTO user_plan_changes (user_id, from_plan, to_plan, plan_expires_at, bonus_credits_added, reason)
-               VALUES ($1, $2, $2, $3, $4, $5)""", uid, u["plan"], u["plan_expires_at"], o["credits"], reason)
-        return None
+    g = await quota.grant(conn, uid, float(o["credits"]), "purchase", order_id=o["id"], note=reason)
     u = await conn.fetchrow("SELECT plan, plan_expires_at FROM users WHERE id = $1 FOR UPDATE", uid)
-    now = dt.datetime.now(dt.timezone.utc)
-    # 建單後到付款前（最多 10 分鐘），使用者可能已經換成更貴的方案或不會到期的方案：不能被降級，也不能拿便宜的價格延長貴的方案。
-    # 這種訂單標記成需要人工處理（退款或改成延長），不動方案。
-    prices = {r["code"]: r["price_twd"] for r in await conn.fetch("SELECT code, price_twd FROM plans")}
-    active = u["plan"] != "free" and (u["plan_expires_at"] is None or u["plan_expires_at"] > now)
-    if u["plan"] != o["plan_code"] and active and (
-            u["plan_expires_at"] is None or u["plan"] in PAID_FOREVER or prices.get(u["plan"], 0) > prices.get(o["plan_code"], 0)):
-        log.error("payment_needs_manual_review", order_no=o["order_no"], current_plan=u["plan"], bought=o["plan_code"])
-        raise NeedsReview(f"付款時已經是 {u['plan']} 方案（較高或不會到期），需要人工退款或改成延長")
-    start = u["plan_expires_at"] if u["plan"] == o["plan_code"] and u["plan_expires_at"] and u["plan_expires_at"] > now else now
-    expires = start + dt.timedelta(days=o["days"])
-    await conn.execute("UPDATE users SET plan = $2, plan_expires_at = $3 WHERE id = $1", uid, o["plan_code"], expires)
+    expired = u["plan_expires_at"] is not None and u["plan_expires_at"] <= dt.datetime.now(dt.timezone.utc)
+    to_plan = "pro" if u["plan"] == "free" or expired else u["plan"]
+    if to_plan != u["plan"] or expired:
+        await conn.execute("UPDATE users SET plan = $2, plan_expires_at = NULL WHERE id = $1", uid, to_plan)
     await conn.execute(
-        """INSERT INTO user_plan_changes (user_id, from_plan, to_plan, plan_expires_at, reason) VALUES ($1, $2, $3, $4, $5)""",
-        uid, u["plan"], o["plan_code"], expires, reason)
-    return expires
+        """INSERT INTO user_plan_changes (user_id, from_plan, to_plan, plan_expires_at, bonus_credits_added, reason)
+           VALUES ($1, $2, $3, NULL, $4, $5)""", uid, u["plan"], to_plan, o["credits"], reason)
+    return g["expires_at"]
 
 
 def order_out(o) -> dict:

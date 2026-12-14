@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from app.core.db import Connection, Record
+from app.modules.membership import quota
 
 
 async def get_user_by_email(conn: Connection, email: str) -> Record | None:
@@ -12,12 +13,14 @@ async def get_user(conn: Connection, user_id: UUID) -> Record | None:
 
 
 async def insert_user(conn: Connection, email: str, password_hash: str, display_name: str) -> Record:
-    return await conn.fetchrow(
+    u = await conn.fetchrow(
         """
         INSERT INTO users (email, password_hash, display_name, last_login_at)
         VALUES ($1, $2, $3, now())
         RETURNING *
         """, email, password_hash, display_name)
+    await quota.signup_gift(conn, u["id"])
+    return u
 
 
 async def touch_login(conn: Connection, user_id: UUID) -> None:

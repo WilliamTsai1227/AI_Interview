@@ -226,21 +226,15 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
             raise AppError(503, "SERVICE_BUSY", "目前同時面試的人比較多，請稍候再試", {"estimated_wait_sec": 30},
                            headers={"Retry-After": "30"})
         u = await conn.fetchrow("SELECT * FROM users WHERE id = $1", user_id)
-        q = await quota.status(conn, user_id)     # 方案上限在 plans 表（monthly_interview_limit；NULL = 不限）
+        q = await quota.status(conn, user_id)     # Live 長度上限依會員等級（plans.live_max_minutes；免費會員 8 分鐘）
         live_min = iva.LIVE_MINUTES.get(length_mode, 15)
         if voice_mode == "live" and q and q.live_max_minutes is not None and live_min > q.live_max_minutes:
             raise AppError(403, "PLAN_LIMIT_REACHED",
-                           "你的方案不能使用 Live 對談" if q.live_max_minutes == 0
-                           else f"你的方案 Live 對談最長 {q.live_max_minutes} 分鐘，請改選較短的長度或升級方案",
+                           "你的帳號不能使用 Live 對談" if q.live_max_minutes == 0
+                           else f"{q.plan_name}的 Live 對談最長 {q.live_max_minutes} 分鐘，請改選較短的長度，或購買點數成為付費會員",
                            {"live_max_minutes": q.live_max_minutes})
         # 點數要夠付這場面試的預估成本，避免面試做到一半點數就用完
         await quota.ensure_tokens(conn, user_id, pricing.interview_estimate(voice_mode, length_mode, live_min))
-        if not settings.is_dev and q and q.interview_limit is not None:
-            used = await conn.fetchval(
-                "SELECT count(*) FROM interview_sessions WHERE user_id = $1 AND created_at >= date_trunc('month', now())", user_id)
-            if used >= q.interview_limit:
-                raise AppError(403, "PLAN_LIMIT_REACHED", "這個月的面試次數已經用完了",
-                               {"used": used, "limit": q.interview_limit})
         t = await conn.fetchrow(
             """SELECT t.*, qs.id AS set_id, qs.status AS set_status FROM target_jobs t
                  JOIN question_sets qs ON qs.target_job_id = t.id WHERE t.id = $1 AND t.user_id = $2 AND t.status = 'active'""",

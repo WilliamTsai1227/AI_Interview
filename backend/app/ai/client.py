@@ -27,7 +27,7 @@ class AIError(Exception):
 
 
 class QuotaExceeded(AIError, quota.QuotaExceeded):
-    """使用者本月點數超過硬上限：不呼叫 OpenAI；背景工作不重試。"""
+    """使用者點數欠款超過硬上限：不呼叫 OpenAI；背景工作不重試。"""
 
 
 async def _guard(user_id, purpose: str) -> None:

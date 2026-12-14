@@ -6,10 +6,10 @@ import { requireLogin } from "../guest.js";
 import { fmtDay, fmtSize, LANGS, loadMe, loadResumes, MODES, PERSONAS, prefs, resumesFull, S } from "../store.js";
 import { closeModal, confirmBox, errorToast, openModal, toast } from "../ui.js";
 import { chooseNotionPage } from "./notion.js";
+import { balanceText, openPricing } from "./pricing.js";
 import { field, ghInput, listRepos, profileFields } from "./profile.js";
 import { openResumePreview } from "./resumePreview.js";
 
-const fmtPts = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString();
 
 // 「個人資料」和能力落差分析的補充資料是同一份（/career/profile），兩邊都能改
 const TABS = [["general", "一般", "gear"], ["profile", "個人資料", "brief"], ["resume", "履歷", "file"], ["mcp", "連接 Notion", "link"], ["account", "帳號", "user"]];
@@ -215,19 +215,14 @@ function account() {
     h("div", { class: "srow" }, h("span", null, "Email"), h("span", { class: "sv" }, me.user.email)),
     h("div", { class: "srow" }, h("span", null, "登入方式"), h("span", { class: "sv" },
       [me.user.has_password ? "Email 與密碼" : null, (me.user.providers || []).includes("google") ? "Google" : null].filter(Boolean).join("、") || "Email 與密碼")),
-    h("div", { class: "srow" }, h("span", null, "方案"),
-      h("span", { class: "sv" }, [me.membership?.plan_name || (me.user.plan === "pro" ? "Plus" : "Free"),
-        me.usage.interviews_limit == null ? null : `本月剩 ${Math.max(0, me.usage.interviews_limit - me.usage.interviews_used)} 場面試`,
-        me.usage.live_max_minutes === 0 ? "不含 Live 對談" : me.usage.live_max_minutes ? `Live 對談最長 ${me.usage.live_max_minutes} 分鐘` : null,
-        me.membership?.plan_expires_at ? `${fmtDay(me.membership.plan_expires_at)} 到期` : null].filter(Boolean).join("・")),
-      h("button", { class: "btn out sm", type: "button", onclick: () => import("./pricing.js").then((m) => m.openPricing()) },
-        me.membership?.plan && me.membership.plan !== "free" ? "續購／升級" : "升級方案")),
-    // 點數：1 點約等於 NT$1 的 AI 成本；每月點數用完才扣加購點數
-    h("div", { class: "srow" }, h("span", null, "本月點數"),
-      h("span", { class: "sv" }, me.usage.credits_limit == null ? "不限"
-        : [`剩 ${fmtPts(me.usage.credits_remaining)} 點（每月 ${fmtPts(me.usage.credits_limit)} 點）`,
-          me.usage.bonus_credits > 0 ? `含加購 ${fmtPts(me.usage.bonus_credits)} 點` : null,
-          me.membership?.resets_at ? `${fmtDay(me.membership.resets_at)} 重置` : null].filter(Boolean).join("・"))),
+    // 購買制：沒有每月點數，每一筆點數一年後過期（先扣最早到期的）；免費會員的 Live 有長度上限
+    h("div", { class: "srow" }, h("span", null, "會員"),
+      h("span", { class: "sv" }, [me.membership?.plan_name || "免費會員",
+        me.usage.live_max_minutes === 0 ? "不含 Live 面試" : me.usage.live_max_minutes ? `Live 面試最長 ${me.usage.live_max_minutes} 分鐘` : null,
+        me.membership?.plan_expires_at ? `${fmtDay(me.membership.plan_expires_at)} 到期` : null].filter(Boolean).join("・"))),
+    h("div", { class: "srow" }, h("span", null, "點數"),
+      h("span", { class: "sv" }, balanceText(me.usage, me.membership)),
+      me.membership?.unlimited ? null : h("button", { class: "btn out sm", type: "button", onclick: () => openPricing() }, "購買點數")),
     h("div", { class: "srow" }, h("span", null, "刪除所有面試紀錄與錄音"),
       h("button", { class: "btn out sm danger", type: "button", onclick: async () => {
         if (!(await confirmBox({ title: "刪除所有面試紀錄？", text: "所有面試報告、逐字稿和錄音都會刪除，無法復原。", ok: "全部刪除", danger: true }))) return;

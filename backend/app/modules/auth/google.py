@@ -29,6 +29,7 @@ from app.core.errors import AppError
 from app.core.types import strip_angle_brackets
 from app.modules.auth import repository as repo
 from app.modules.auth import service
+from app.modules.membership import quota
 
 log = structlog.get_logger()
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -140,6 +141,7 @@ async def link_or_create(conn: db.Connection, sub: str, email: str, name: str) -
         u = await conn.fetchrow(
             """INSERT INTO users (email, password_hash, display_name, email_verified_at)
                VALUES ($1, NULL, $2, now()) RETURNING *""", email, (strip_angle_brackets(name).strip() or email.split("@")[0])[:60])
+        await quota.signup_gift(conn, u["id"])
     await conn.execute(
         "INSERT INTO oauth_identities (user_id, provider, provider_user_id) VALUES ($1, 'google', $2) ON CONFLICT DO NOTHING",
         u["id"], sub)
