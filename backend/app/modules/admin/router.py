@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.errors import bad_request, not_found
 from app.core.security import CurrentUser
 from app.modules.admin.console import console_admin
+from app.modules.billing.catalog import PRODUCTS
 from app.modules.jobs.service import search_text
 from app.modules.membership import quota
 
@@ -184,6 +185,32 @@ async def put_plan(code: str, body: PlanIn, _: CurrentUser = Depends(console_adm
             body.hard_limit_ratio, body.price_twd, body.is_active, body.sort_order,
             None if body.monthly_credits is None else _dec(body.monthly_credits), body.live_max_minutes)
     return _plan_out(r)
+
+
+# ---------- 加購點數包（價格） ----------
+class CreditPackIn(BaseModel):
+    price_twd: int = Field(gt=0, le=100_000)
+
+
+@router.get("/credit-packs")
+async def list_credit_packs(_: CurrentUser = Depends(console_admin)):
+    async with db.connection() as conn:
+        prices = {r["code"]: r["price_twd"] for r in await conn.fetch("SELECT code, price_twd FROM credit_packs")}
+    return {"items": [{"code": p.code, "credits": p.credits, "price_twd": prices.get(p.code, p.price_twd)}
+                      for p in PRODUCTS.values() if p.kind == "credits"]}
+
+
+@router.put("/credit-packs/{code}")
+async def put_credit_pack(code: str, body: CreditPackIn, _: CurrentUser = Depends(console_admin)):
+    """改加購點數包的價格：之後建立的訂單用新價格；已建立的訂單照原本金額核對。"""
+    p = PRODUCTS.get(code)
+    if not p or p.kind != "credits":
+        raise not_found("沒有這個點數包")
+    async with db.transaction() as conn:
+        await conn.execute(
+            """INSERT INTO credit_packs (code, price_twd) VALUES ($1, $2)
+               ON CONFLICT (code) DO UPDATE SET price_twd = EXCLUDED.price_twd""", code, body.price_twd)
+    return {"code": code, "credits": p.credits, "price_twd": body.price_twd}
 
 
 @router.get("/users")

@@ -86,7 +86,7 @@ async function dashboard(wrap, state, draw) {
     body);
   try {
     const plans = (await adm("/plans")).items;
-    if (state.tab === "plans") plansTab(body, plans, draw);
+    if (state.tab === "plans") plansTab(body, plans, (await adm("/credit-packs")).items, draw);
     else await membersTab(body, plans, state);
   } catch (e) {
     if (e.code !== "ADMIN_SESSION_REQUIRED") replace(body, h("p", { class: "form-err" }, e.message));
@@ -185,7 +185,7 @@ async function memberModal(uid, plans, reload) {
 }
 
 // ---------- 方案 ----------
-function plansTab(body, plans, draw) {
+function plansTab(body, plans, packs, draw) {
   replace(body,
     h("div", { class: "tbl-w" }, h("table", null,
       h("thead", null, h("tr", null, h("th", null, "方案"), h("th", null, "每月點數"), h("th", null, "Live 上限"), h("th", null, "硬上限倍數"),
@@ -195,7 +195,37 @@ function plansTab(body, plans, draw) {
         h("td", null, fmtP(p.monthly_credits)), h("td", null, p.live_max_minutes == null ? "不限" : p.live_max_minutes === 0 ? "不能用" : `${p.live_max_minutes} 分鐘`), h("td", null, `× ${p.hard_limit_ratio}`),
         h("td", null, p.price_twd ? `NT$${p.price_twd}` : "—"), h("td", { class: "n" }, p.members),
         h("td", null, h("button", { class: "btn out sm", type: "button", onclick: () => planModal(p, draw) }, icon("pencil", 14), "編輯"))))))),
-    h("button", { class: "addrow", type: "button", style: "margin-top:12px", onclick: () => planModal(null, draw) }, icon("plus"), "新增方案"));
+    h("button", { class: "addrow", type: "button", style: "margin-top:12px", onclick: () => planModal(null, draw) }, icon("plus"), "新增方案"),
+    h("h3", { class: "adm-h" }, "加購點數包"),
+    h("div", { class: "tbl-w" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "點數包"), h("th", null, "點數"), h("th", null, "價格"), h("th", null, ""))),
+      h("tbody", null, packs.map((k) => h("tr", null,
+        h("td", null, h("b", null, `加購 ${fmtP(k.credits)} 點`), h("div", { class: "faint", style: "font-size:.82rem" }, k.code)),
+        h("td", null, fmtP(k.credits)), h("td", null, `NT$${k.price_twd.toLocaleString()}`),
+        h("td", null, h("button", { class: "btn out sm", type: "button", onclick: () => packModal(k, draw) }, icon("pencil", 14), "編輯"))))))));
+}
+
+function packModal(k, draw) {
+  const price = h("input", { class: "inp", type: "number", min: "1", step: "1", value: String(k.price_twd), "aria-label": "價格" });
+  const err = h("div", { class: "form-err" });
+  const save = h("button", { class: "btn pri", type: "button", onclick: async () => {
+    err.textContent = "";
+    const v = Number(price.value);
+    if (!Number.isInteger(v) || v < 1) { err.textContent = "價格要是大於 0 的整數"; return; }
+    save.disabled = true;
+    try {
+      await adm(`/credit-packs/${encodeURIComponent(k.code)}`, { method: "PUT", body: { price_twd: v } });
+      toast("已儲存"); closeModal(); draw();
+    } catch (e) { err.textContent = e.message; }
+    finally { save.disabled = false; }
+  } }, "儲存");
+  openModal({ title: `編輯點數包：加購 ${fmtP(k.credits)} 點`, body: [
+    h("div", { class: "adm-form" }, field("價格（NT$）", price)),
+    h("p", { class: "faint", style: "font-size:.82rem;margin-top:10px" }, "改價格會立即套用到方案頁與之後建立的訂單。"),
+    err,
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
+      h("button", { class: "btn out", type: "button", onclick: closeModal }, "取消"), save),
+  ] });
 }
 
 function planModal(p, draw) {

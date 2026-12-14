@@ -173,3 +173,29 @@ def test_failed_payment_and_credit_pack(client, pay):
     usage = client.get(f"{API}/me", headers=user).json()["usage"]
     assert usage["bonus_credits"] == 80 and usage["credits_remaining"] == 105
     assert client.get(f"{API}/billing/orders", headers=user).json()["items"][0]["status"] == "paid"
+
+
+def test_products_show_free_plan_and_estimates(client):
+    r = client.get(f"{API}/billing/products").json()
+    assert r["free"]["monthly_credits"] == 25 and r["free"]["live_max_minutes"] == 8
+    assert r["free"]["estimate"] == {"interviews": 2, "live": 1, "live_minutes": 8}
+    items = {p["code"]: p for p in r["items"]}
+    assert items["plus_month"]["estimate"]["interviews"] == 12 and items["plus_month"]["estimate"]["live"] == 4
+    assert items["pro_month"]["estimate"]["interviews"] == 29
+
+
+def test_admin_changes_credit_pack_price(client, console, pay):
+    _, _, h = console
+    try:
+        assert client.get(f"{API}/admin/credit-packs", headers=h).json()["items"] == [
+            {"code": "credits_80", "credits": 80, "price_twd": 199}]
+        assert client.put(f"{API}/admin/credit-packs/credits_80", headers=h, json={"price_twd": 0}).status_code == 400
+        assert client.put(f"{API}/admin/credit-packs/nope", headers=h, json={"price_twd": 99}).status_code == 404
+        assert client.put(f"{API}/admin/credit-packs/credits_80", headers=h, json={"price_twd": 249}).status_code == 200
+        items = {p["code"]: p for p in client.get(f"{API}/billing/products").json()["items"]}
+        assert items["credits_80"]["amount_twd"] == 249
+        user, _ = register(client, f"pay-{uuid.uuid4().hex[:8]}@example.com")
+        c = client.post(f"{API}/billing/checkout", headers=user, json={"product": "credits_80"}).json()
+        assert c["amount_twd"] == 249
+    finally:
+        client.put(f"{API}/admin/credit-packs/credits_80", headers=h, json={"price_twd": 199})
