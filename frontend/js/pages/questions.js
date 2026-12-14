@@ -1,6 +1,7 @@
 // 題庫：職缺頁的「題庫」分頁（生成、追問規則、預設追問、排序、編輯、刪除）。沒有指定職缺時 router 會導到「我的職缺」。
 import { del, get, patch, post, put } from "../api.js";
 import { jobHead } from "../components/jobhead.js";
+import { openSettings } from "../components/settings.js";
 import { dots, h, icon, onEnter, replace, skel, trackComposition } from "../dom.js";
 import { CATS, DIFF, fuLabel, loadTargets, pickTarget } from "../store.js";
 import { setLeaveGuard } from "../router.js";
@@ -16,12 +17,13 @@ async function bank(view, tid, ctx) {
   const wrap = h("div", { class: "wrap doc" }, h("div", { class: "center-load" }, dots()));
   view.append(wrap);
   const g = { cats: new Set(), diff: "medium", n: 5, gen: null };
-  let target, data, editing = null, adding = false, poll = null;
+  let target, data, bankN = 0, editing = null, adding = false, poll = null;
   // 正在編輯或新增題目、而且有打字：離開前先確認
   setLeaveGuard(() => [...wrap.querySelectorAll(".qrow textarea")].some((ta) => ta.value.trim() && ta.value.trim() !== (ta.dataset.orig || "")));
 
   async function load() {
-    [target, data] = await Promise.all([get(`/targets/${tid}`), get(`/targets/${tid}/questions`)]);
+    [target, data, bankN] = await Promise.all([get(`/targets/${tid}`), get(`/targets/${tid}/questions`),
+      get("/me/questions").then((r) => r.items.length, () => 0)]);
   }
   try { await load(); } catch (e) {
     if (ctx.isCurrent()) replace(wrap, h("h1", null, "找不到這個職缺"), h("p", null, h("a", { href: "#targets", class: "linkb" }, "回到我的職缺")));
@@ -213,6 +215,20 @@ async function bank(view, tid, ctx) {
         h("button", { class: "btn ghost sm", type: "button", onclick: () => { adding = false; draw(); } }, "取消"))));
   }
 
+  // 預設題庫：每個職缺都想練的題目，一鍵加進這個職缺（已經有的跳過）
+  function bankRow() {
+    if (adding) return null;
+    if (!bankN) return h("p", { class: "faint bq-cta" }, "每個職缺都要練的題目（例如自我介紹）？",
+      h("button", { class: "linkb", type: "button", onclick: () => openSettings("bank") }, "放進預設題庫"), "，之後一鍵就能加到每個職缺。");
+    return h("p", { class: "faint bq-cta" },
+      h("button", { class: "linkb", type: "button", onclick: () => {
+        let r = null;
+        act(async () => { r = await post("/me/questions/apply", { target_ids: [tid] }); })
+          .then(() => { if (r) toast(r.added ? `已從預設題庫加入 ${r.added} 題，排在 Ava 的題目前面` : "預設題庫的題目都已經在這裡了"); });
+      } }, icon("plus"), `加入預設題庫的題目（${bankN} 題）`),
+      h("span", null, "・"), h("button", { class: "linkb", type: "button", onclick: () => openSettings("bank") }, "編輯預設題庫"));
+  }
+
   function draw() {
     if (!ctx.isCurrent()) return;
     const catLbl = g.cats.size ? [...g.cats].slice(0, 2).join("、") + (g.cats.size > 2 ? ` +${g.cats.size - 2}` : "") : "題目類型";
@@ -238,7 +254,7 @@ async function bank(view, tid, ctx) {
         !items().length && !loading && !preparing ? h("p", { class: "muted", style: "padding:14px 10px" }, "這個職缺還沒有題目。在上面輸入你想加強的方向，按 ↑ 讓 Ava 生成。") : null,
         items().map(row),
         loading && !preparing ? skel(2) : null,
-        addRow()));
+        addRow(), bankRow()));
   }
 
   draw();

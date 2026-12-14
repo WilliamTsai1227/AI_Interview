@@ -53,6 +53,13 @@ export const JOB_TABS = (tid, n) => [
   ["reports", "報告", `#targets/${tid}/reports`],
 ];
 
+/** 有職缺網址就放「原始職缺」按鈕，在新分頁打開 104、CakeResume 或公司官網上的原始頁面（只接受 http/https） */
+function sourceLink(j) {
+  if (!j.source_url || !/^https?:\/\//i.test(j.source_url)) return null;
+  return h("a", { class: "btn out", href: j.source_url, target: "_blank", rel: "noopener noreferrer",
+    title: "在新分頁打開這個職缺的原始網頁", "aria-label": "前往原始職缺頁（在新分頁開啟）" }, "原始職缺 ↗");
+}
+
 /** t：GET /targets/{id} 的結果；tab：目前分頁；extra：職稱下方要多放的東西（例如原文、網址連結）。 */
 export function jobHead(t, tab, { extra } = {}) {
   const j = t.job;
@@ -62,7 +69,7 @@ export function jobHead(t, tab, { extra } = {}) {
     h("div", { class: "jhd-top" },
       h("div", { class: "jhd-t" }, h("h1", null, j.title),
         h("div", { class: "muted" }, [j.company_name, j.location_text].filter(Boolean).join("・")), extra || null),
-      h("div", { class: "jhd-act" }, statusButton(t),
+      h("div", { class: "jhd-act" }, sourceLink(j), statusButton(t),
         h("a", { class: "btn pri", href: "#new", onclick: () => pickTarget(t.id) }, icon("mic"), "練習這個職缺"))),
     h("nav", { class: "tabs jtabs", "aria-label": "職缺內容" }, JOB_TABS(t.id, n).map(([k, label, href, cnt]) =>
       h("a", { href, class: tab === k ? "on" : "", "aria-current": tab === k ? "page" : null },

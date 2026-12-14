@@ -20,6 +20,7 @@ from app.modules.admin.console import router as admin_console
 from app.modules.admin.router import router as admin
 from app.modules.assistant.router import router as assistant
 from app.modules.auth.router import router as auth
+from app.modules.bank.router import router as bank
 from app.modules.billing.router import router as billing
 from app.modules.career.router import router as career
 from app.modules.interviews.router import router as interviews
@@ -83,7 +84,7 @@ async def request_context(request: Request, call_next):
     return response
 
 
-for r in (auth, account, billing, uploads, resumes, revisions, targets, questions, preps, career, jobs, assistant, interviews, reports, voice, mcp_connectors, notion, admin_console, admin):
+for r in (auth, bank, account, billing, uploads, resumes, revisions, targets, questions, preps, career, jobs, assistant, interviews, reports, voice, mcp_connectors, notion, admin_console, admin):
     app.include_router(r, prefix="/api/v1")
 
 
