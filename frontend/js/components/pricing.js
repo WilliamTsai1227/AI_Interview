@@ -53,6 +53,7 @@ function view(data, reason) {
       h("div", { class: "pr-pack-i" }, h("span", null,
         h("b", null, f.name),
         h("small", { class: "faint" }, [f.signup_credits > 0 ? `註冊送 ${fmt(f.signup_credits)} 點` : null,
+          f.invite_credits > 0 ? `用朋友的邀請碼再送 ${fmt(f.invite_credits)} 點` : null,
           f.live_max_minutes === 0 ? "不含 Live 面試" : f.live_max_minutes != null ? `Live 面試最長 ${f.live_max_minutes} 分鐘` : null,
           "買過點數就成為付費會員，Live 面試不限長度"].filter(Boolean).join("・"))))),
     h("p", { class: "faint pr-note" }, data.enabled

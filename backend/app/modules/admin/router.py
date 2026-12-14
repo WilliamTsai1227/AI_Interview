@@ -14,10 +14,11 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from app.core import db
 from app.core.config import settings
-from app.core.errors import bad_request, not_found
+from app.core.errors import AppError, bad_request, not_found
 from app.core.security import CurrentUser
 from app.modules.admin.console import console_admin
 from app.modules.billing.catalog import PRODUCTS
+from app.modules.invites import service as invites
 from app.modules.jobs.service import search_text
 from app.modules.membership import quota
 
@@ -129,7 +130,27 @@ class PlanIn(BaseModel):
 
 
 class CreditSettingsIn(BaseModel):
-    signup_credits: float = Field(ge=0, le=10_000)       # 註冊贈點；0 = 不送
+    signup_credits: float | None = Field(default=None, ge=0, le=10_000)            # 註冊贈點；0 = 不送
+    referral_invitee_credits: float | None = Field(default=None, ge=0, le=10_000)  # 填邀請碼的人拿幾點
+    referral_inviter_credits: float | None = Field(default=None, ge=0, le=10_000)  # 邀請人拿幾點
+    referral_monthly_cap: int | None = Field(default=None, ge=0, le=1000)          # 邀請人每月最多拿幾次
+    referral_window_days: int | None = Field(default=None, ge=1, le=3650)          # 註冊後幾天內可以填邀請碼
+
+
+class PromoIn(BaseModel):
+    code: str = Field(min_length=3, max_length=32)
+    credits: float = Field(gt=0, le=10_000)
+    max_uses: int | None = Field(default=None, gt=0, le=1_000_000)   # None = 不限次數
+    expires_at: dt.datetime | None = None
+    note: str | None = Field(default=None, max_length=300)
+
+
+class PromoPatch(BaseModel):
+    credits: float | None = Field(default=None, gt=0, le=10_000)
+    max_uses: int | None = Field(default=None, gt=0, le=1_000_000)
+    expires_at: dt.datetime | None = None
+    is_active: bool | None = None
+    note: str | None = Field(default=None, max_length=300)
 
 
 class MembershipIn(BaseModel):
@@ -169,18 +190,90 @@ async def put_plan(code: str, body: PlanIn, _: CurrentUser = Depends(console_adm
     return _plan_out(r)
 
 
+_SETTING_KEYS = ("signup_credits",) + invites.SETTING_KEYS
+
+
+async def _credit_settings(conn) -> dict:
+    return {k: float(await quota.get_setting(conn, k) or 0) for k in _SETTING_KEYS} | {"valid_days": quota.VALID_DAYS}
+
+
 @router.get("/credit-settings")
 async def get_credit_settings(_: CurrentUser = Depends(console_admin)):
     async with db.connection() as conn:
-        return {"signup_credits": float(await quota.get_setting(conn, "signup_credits") or 0), "valid_days": quota.VALID_DAYS}
+        return await _credit_settings(conn)
 
 
 @router.put("/credit-settings")
 async def put_credit_settings(body: CreditSettingsIn, _: CurrentUser = Depends(console_admin)):
-    """註冊贈點：之後註冊的新帳號才會用新的點數。"""
+    """註冊贈點、邀請獎勵：只改有送出的欄位；之後註冊或填碼的人才會用新的設定。"""
     async with db.transaction() as conn:
-        await quota.put_setting(conn, "signup_credits", body.signup_credits)
-    return {"signup_credits": body.signup_credits, "valid_days": quota.VALID_DAYS}
+        for k in body.model_fields_set:
+            v = getattr(body, k)
+            if v is not None:
+                await quota.put_setting(conn, k, v)
+        return await _credit_settings(conn)
+
+
+# ---------- 活動碼 ----------
+def _promo_out(r) -> dict:
+    return {"id": str(r["id"]), "code": r["code"], "credits": float(r["credits"]), "max_uses": r["max_uses"],
+            "used_count": r["used_count"], "expires_at": r["expires_at"], "is_active": r["is_active"], "note": r["note"],
+            "created_at": r["created_at"]}
+
+
+@router.get("/promo-codes")
+async def list_promo_codes(_: CurrentUser = Depends(console_admin)):
+    async with db.connection() as conn:
+        rs = await conn.fetch("SELECT * FROM promo_codes ORDER BY created_at DESC LIMIT 200")
+    return {"items": [_promo_out(r) for r in rs]}
+
+
+@router.post("/promo-codes", status_code=201)
+async def create_promo_code(body: PromoIn, admin: CurrentUser = Depends(console_admin)):
+    code = invites.normalize(body.code)
+    if not re.fullmatch(r"[A-Z0-9_-]{3,32}", code):
+        raise bad_request("活動碼只能用英文字母、數字、- 與 _，長度 3 到 32", {"code": "pattern"})
+    async with db.transaction() as conn:
+        if await conn.fetchval("SELECT 1 FROM promo_codes WHERE code = $1", code) or \
+                await conn.fetchval("SELECT 1 FROM users WHERE invite_code = $1", code):
+            raise AppError(409, "CODE_TAKEN", "這個碼已經有人用了，請換一個")
+        r = await conn.fetchrow(
+            """INSERT INTO promo_codes (code, credits, max_uses, expires_at, note, created_by)
+               VALUES ($1, $2, $3, $4, $5, $6) RETURNING *""",
+            code, Decimal(str(round(body.credits, 2))), body.max_uses, body.expires_at, body.note, admin.id)
+    return _promo_out(r)
+
+
+@router.patch("/promo-codes/{promo_id}")
+async def update_promo_code(promo_id: UUID, body: PromoPatch, _: CurrentUser = Depends(console_admin)):
+    """改點數、次數上限、到期日、停用／啟用、備註。只改有送出的欄位；max_uses、expires_at 送 null 代表不限。"""
+    sent = body.model_fields_set
+    if not sent:
+        raise bad_request("沒有要變更的欄位")
+    cols = {"credits": None if body.credits is None else Decimal(str(round(body.credits, 2))),
+            "max_uses": body.max_uses, "expires_at": body.expires_at, "is_active": body.is_active, "note": body.note}
+    sets, args = [], [promo_id]
+    for k in ("credits", "max_uses", "expires_at", "is_active", "note"):
+        if k in sent and (cols[k] is not None or k in ("max_uses", "expires_at", "note")):
+            args.append(cols[k])
+            sets.append(f"{k} = ${len(args)}")
+    if not sets:
+        raise bad_request("沒有要變更的欄位")
+    async with db.transaction() as conn:
+        r = await conn.fetchrow(f"UPDATE promo_codes SET {', '.join(sets)} WHERE id = $1 RETURNING *", *args)
+    if not r:
+        raise not_found("找不到這個活動碼")
+    return _promo_out(r)
+
+
+@router.get("/promo-codes/{promo_id}/redemptions")
+async def promo_redemptions(promo_id: UUID, _: CurrentUser = Depends(console_admin)):
+    async with db.connection() as conn:
+        rs = await conn.fetch(
+            """SELECT r.created_at, r.credits::float AS credits, u.id AS user_id, u.email, u.display_name
+                 FROM code_redemptions r LEFT JOIN users u ON u.id = r.user_id
+                WHERE r.promo_id = $1 ORDER BY r.created_at DESC LIMIT 500""", promo_id)
+    return {"items": [dict(r) | {"user_id": str(r["user_id"]) if r["user_id"] else None} for r in rs]}
 
 
 # ---------- 點數包（價格） ----------

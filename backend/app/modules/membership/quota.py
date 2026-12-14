@@ -245,7 +245,8 @@ async def has_purchased(conn: db.Connection, user_id: UUID) -> bool:
 
 
 # ---------- 管理後台可以改的設定 ----------
-SETTING_DEFAULTS = {"signup_credits": 30}
+SETTING_DEFAULTS = {"signup_credits": 30, "referral_invitee_credits": 30, "referral_inviter_credits": 30,
+                    "referral_monthly_cap": 6, "referral_window_days": 90}
 
 
 async def get_setting(conn: db.Connection, key: str):

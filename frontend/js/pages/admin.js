@@ -81,11 +81,12 @@ async function dashboard(wrap, state, draw) {
       h("h1", null, "管理後台"),
       h("span", { class: "faint", style: "font-size:.84rem" }, `工作階段到 ${new Date(s.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`),
       h("button", { class: "btn out sm", type: "button", onclick: () => { saveSession(null); draw(); } }, icon("lock", 14), "鎖定")),
-    h("div", { style: "margin:18px 0 16px" }, seg([["members", "會員"], ["plans", "點數設定"]], state.tab, (t) => { state.tab = t; draw(); })),
+    h("div", { style: "margin:18px 0 16px" }, seg([["members", "會員"], ["promos", "活動碼"], ["plans", "點數設定"]], state.tab, (t) => { state.tab = t; draw(); })),
     body);
   try {
     const plans = (await adm("/plans")).items;
     if (state.tab === "plans") settingsTab(body, plans, (await adm("/credit-packs")).items, await adm("/credit-settings"), draw);
+    else if (state.tab === "promos") promosTab(body, (await adm("/promo-codes")).items, draw);
     else await membersTab(body, plans, state);
   } catch (e) {
     if (e.code !== "ADMIN_SESSION_REQUIRED") replace(body, h("p", { class: "form-err" }, e.message));
@@ -182,23 +183,33 @@ async function memberModal(uid, plans, reload) {
 
 // ---------- 點數設定：註冊贈點、會員等級、點數包價格 ----------
 function settingsTab(body, plans, packs, cfg, draw) {
-  const signup = h("input", { class: "inp", type: "number", min: "0", step: "1", value: String(cfg.signup_credits), "aria-label": "註冊贈點",
-    style: "max-width:120px" });
-  const sErr = h("span", { class: "form-err" });
-  const sSave = h("button", { class: "btn out sm", type: "button", onclick: async () => {
+  const num = (k, label, min = 0) => h("input", { class: "inp", type: "number", min: String(min), step: "1", value: String(cfg[k]),
+    "aria-label": label, dataset: { k } });
+  const inputs = [num("signup_credits", "註冊贈點"), num("referral_invitee_credits", "被邀請的人拿幾點"),
+    num("referral_inviter_credits", "邀請人拿幾點"), num("referral_monthly_cap", "邀請人每月最多拿幾次"),
+    num("referral_window_days", "註冊後幾天內可以填邀請碼", 1)];
+  const sErr = h("div", { class: "form-err" });
+  const sSave = h("button", { class: "btn pri sm", type: "button", onclick: async () => {
     sErr.textContent = "";
-    const v = Number(signup.value);
-    if (!(v >= 0)) { sErr.textContent = "請填 0 以上的數字"; return; }
+    const body = {};
+    for (const el of inputs) {
+      const v = Number(el.value);
+      if (el.value === "" || !(v >= Number(el.min))) { sErr.textContent = `「${el.getAttribute("aria-label")}」請填 ${el.min} 以上的數字`; return; }
+      body[el.dataset.k] = v;
+    }
     sSave.disabled = true;
-    try { await adm("/credit-settings", { method: "PUT", body: { signup_credits: v } }); toast("已儲存"); draw(); }
+    try { await adm("/credit-settings", { method: "PUT", body }); toast("已儲存"); draw(); }
     catch (e) { sErr.textContent = e.message; }
     finally { sSave.disabled = false; }
-  } }, "儲存");
+  } }, "儲存設定");
   replace(body,
-    h("h3", { class: "adm-h", style: "margin-top:0" }, "註冊贈點"),
-    h("div", { class: "row", style: "gap:10px" }, signup, h("span", null, "點"), sSave, sErr),
+    h("h3", { class: "adm-h", style: "margin-top:0" }, "贈點與邀請獎勵"),
+    h("div", { class: "adm-form adm-grid" },
+      field("註冊贈點（0＝不送）", inputs[0]), field("被邀請的人拿幾點", inputs[1]), field("邀請人拿幾點", inputs[2]),
+      field("邀請人每月最多拿幾次", inputs[3]), field("註冊後幾天內可以填邀請碼", inputs[4])),
+    h("div", { class: "row", style: "gap:10px;margin-top:10px" }, sSave, sErr),
     h("p", { class: "faint", style: "font-size:.82rem;margin-top:6px" },
-      `新帳號註冊時送的點數（0＝不送），只影響之後註冊的人。每一筆點數都是 ${Math.round(cfg.valid_days / 365)} 年後過期。`),
+      `只影響之後註冊或填碼的人。邀請人在對方填碼當下就拿到點數；超過每月次數，對方照樣拿點數，邀請人這次不拿。每一筆點數都是 ${Math.round(cfg.valid_days / 365)} 年後過期。`),
     h("h3", { class: "adm-h" }, "點數包"),
     h("div", { class: "tbl-w" }, h("table", null,
       h("thead", null, h("tr", null, h("th", null, "點數包"), h("th", null, "價格"), h("th", null, "每點"), h("th", null, ""))),
@@ -217,6 +228,81 @@ function settingsTab(body, plans, packs, cfg, draw) {
         h("td", null, h("button", { class: "btn out sm", type: "button", onclick: () => planModal(p, draw) }, icon("pencil", 14), "編輯"))))))),
     h("p", { class: "faint", style: "font-size:.82rem;margin-top:6px" },
       "免費會員：還沒買過點數的人。付費會員：買過點數的人（付款成功會自動升級）。不限：內部或測試帳號，不扣點。"));
+}
+
+// ---------- 活動碼 ----------
+function promosTab(body, items, draw) {
+  const now = Date.now();
+  const status = (p) => (!p.is_active ? "已停用" : p.expires_at && new Date(p.expires_at) <= now ? "已到期"
+    : p.max_uses != null && p.used_count >= p.max_uses ? "已用完" : "可兌換");
+  replace(body,
+    h("button", { class: "addrow", type: "button", style: "margin-bottom:12px", onclick: () => promoModal(null, draw) }, icon("plus"), "建立活動碼"),
+    items.length ? h("div", { class: "tbl-w" }, h("table", null,
+      h("thead", null, h("tr", null, h("th", null, "活動碼"), h("th", { class: "n" }, "點數"), h("th", { class: "n" }, "已兌換"),
+        h("th", null, "到期"), h("th", null, "狀態"), h("th", null, ""))),
+      h("tbody", null, items.map((p) => h("tr", null,
+        h("td", null, h("b", { class: "adm-code" }, p.code), p.note ? h("div", { class: "faint", style: "font-size:.82rem" }, p.note) : null),
+        h("td", { class: "n" }, fmtP(p.credits)),
+        h("td", { class: "n" }, `${p.used_count}${p.max_uses != null ? ` / ${p.max_uses}` : ""}`),
+        h("td", null, p.expires_at ? fmtDay(p.expires_at) : "不到期"),
+        h("td", null, h("span", { class: status(p) === "可兌換" ? "" : "faint" }, status(p))),
+        h("td", null, h("div", { class: "row", style: "gap:6px;flex-wrap:nowrap" },
+          h("button", { class: "btn out sm", type: "button", onclick: () => redemptions(p) }, "兌換名單"),
+          h("button", { class: "btn out sm", type: "button", onclick: () => promoModal(p, draw) }, icon("pencil", 14), "編輯"))))))))
+      : h("p", { class: "muted" }, "還沒有活動碼。建立一個，送點數給親朋好友或活動參加者。"),
+    h("p", { class: "faint", style: "font-size:.82rem;margin-top:10px" },
+      "使用者在「設定 → 邀請朋友」輸入活動碼兌換，每個人每個碼只能兌換一次。點數一年後過期。"));
+}
+
+function promoModal(p, draw) {
+  const isNew = !p;
+  const code = h("input", { class: "inp", value: p?.code || "", disabled: !isNew, maxlength: 32, placeholder: "例如 FRIENDS2027",
+    "aria-label": "活動碼", autocapitalize: "characters", style: "text-transform:uppercase" });
+  const credits = h("input", { class: "inp", type: "number", min: "1", step: "1", value: p ? String(p.credits) : "100", "aria-label": "送幾點" });
+  const uses = h("input", { class: "inp", type: "number", min: "1", step: "1", value: p?.max_uses != null ? String(p.max_uses) : "",
+    placeholder: "留白＝不限", "aria-label": "總共能用幾次" });
+  const exp = h("input", { class: "inp", type: "date", value: p?.expires_at ? p.expires_at.slice(0, 10) : "", "aria-label": "到期日" });
+  const note = h("input", { class: "inp", maxlength: 300, value: p?.note || "", placeholder: "例如：送親朋好友（只有後台看得到）", "aria-label": "備註" });
+  const active = h("input", { type: "checkbox", checked: p ? p.is_active : true });
+  const err = h("div", { class: "form-err" });
+  const save = h("button", { class: "btn pri", type: "button", onclick: async () => {
+    err.textContent = "";
+    const c = Number(credits.value);
+    if (!(c > 0)) { err.textContent = "點數要大於 0"; return; }
+    if (uses.value !== "" && !(Number(uses.value) >= 1)) { err.textContent = "次數要是 1 以上，或留白＝不限"; return; }
+    const body = { credits: c, max_uses: uses.value === "" ? null : Number(uses.value),
+      expires_at: exp.value ? new Date(`${exp.value}T23:59:59`).toISOString() : null, note: note.value.trim() || null };
+    save.disabled = true;
+    try {
+      if (isNew) {
+        if (!code.value.trim()) { err.textContent = "請填活動碼"; return; }
+        await adm("/promo-codes", { method: "POST", body: { ...body, code: code.value.trim() } });
+      } else {
+        await adm(`/promo-codes/${p.id}`, { method: "PATCH", body: { ...body, is_active: active.checked } });
+      }
+      toast("已儲存"); closeModal(); draw();
+    } catch (e) { err.textContent = e.message; }
+    finally { save.disabled = false; }
+  } }, isNew ? "建立" : "儲存");
+  openModal({ title: isNew ? "建立活動碼" : `編輯活動碼：${p.code}`, body: [
+    h("div", { class: "adm-form" },
+      field("活動碼（英數、- 與 _，3–32 字）", code), field("送幾點（一年後過期）", credits), field("總共能用幾次", uses),
+      field("到期日（留白＝不到期）", exp), field("備註", note),
+      !isNew ? h("label", { class: "row", style: "gap:6px;font-size:.9rem" }, active, "可以兌換（取消勾選＝停用）") : null),
+    err,
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" },
+      h("button", { class: "btn out", type: "button", onclick: closeModal }, "取消"), save),
+  ] });
+}
+
+async function redemptions(p) {
+  openModal({ title: `兌換名單：${p.code}`, body: [h("div", { class: "center-load" }, dots())] });
+  let d;
+  try { d = await adm(`/promo-codes/${p.id}/redemptions`); } catch (e) { closeModal(); if (e.code !== "ADMIN_SESSION_REQUIRED") errorToast(e); return; }
+  openModal({ title: `兌換名單：${p.code}`, body: [
+    d.items.length ? miniTable(["時間", "會員", "Email", "點數"], d.items.map((r) => [fmtDate(r.created_at), r.display_name || "（已刪除）", r.email || "", fmtP(r.credits)]))
+      : h("p", { class: "muted" }, "還沒有人兌換。"),
+  ] });
 }
 
 function packModal(k, draw) {

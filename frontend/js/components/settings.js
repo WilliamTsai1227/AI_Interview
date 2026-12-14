@@ -4,7 +4,7 @@ import { h, icon, replace } from "../dom.js";
 import { renderSide, setTheme } from "../shell.js";
 import { requireLogin } from "../guest.js";
 import { fmtDay, fmtSize, LANGS, loadMe, loadResumes, MODES, PERSONAS, prefs, resumesFull, S } from "../store.js";
-import { closeModal, confirmBox, errorToast, openModal, toast } from "../ui.js";
+import { closeModal, confirmBox, copyText, errorToast, openModal, toast } from "../ui.js";
 import { chooseNotionPage } from "./notion.js";
 import { balanceText, openPricing } from "./pricing.js";
 import { field, ghInput, listRepos, profileFields } from "./profile.js";
@@ -12,7 +12,7 @@ import { openResumePreview } from "./resumePreview.js";
 
 
 // 「個人資料」和能力落差分析的補充資料是同一份（/career/profile），兩邊都能改
-const TABS = [["general", "一般", "gear"], ["profile", "個人資料", "brief"], ["resume", "履歷", "file"], ["mcp", "連接 Notion", "link"], ["account", "帳號", "user"]];
+const TABS = [["general", "一般", "gear"], ["profile", "個人資料", "brief"], ["resume", "履歷", "file"], ["mcp", "連接 Notion", "link"], ["invite", "邀請朋友", "gift"], ["account", "帳號", "user"]];
 let current = "general";
 let changed = null;
 
@@ -233,6 +233,54 @@ function account() {
   ];
 }
 
+// ---------- 邀請朋友：我的邀請碼與連結、填邀請碼或活動碼 ----------
+const fmtN = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString();
+
+async function invite(box) {
+  const d = await get("/me/invite");
+  const code = h("input", { class: "inp", type: "text", placeholder: "輸入邀請碼或活動碼", "aria-label": "邀請碼或活動碼",
+    maxlength: 40, autocomplete: "off", autocapitalize: "characters", spellcheck: false });
+  const go = h("button", { class: "btn pri sm", type: "submit" }, "兌換");
+  const form = h("form", { class: "inv-redeem", onsubmit: async (e) => {
+    e.preventDefault();
+    if (!code.value.trim()) { code.focus(); return; }
+    go.disabled = true;
+    try {
+      const r = await post("/me/redeem", { code: code.value });
+      toast(r.message);
+      await loadMe(); renderSide();
+      openSettings("invite");
+    } catch (ex) { errorToast(ex); }
+    finally { go.disabled = false; }
+  } }, code, go);
+  const capLeft = Math.max(0, d.monthly_cap - d.rewarded_this_month);
+  const each = d.invitee_credits === d.inviter_credits ? `你們各拿 ${fmtN(d.inviter_credits)} 點`
+    : `朋友拿 ${fmtN(d.invitee_credits)} 點、你拿 ${fmtN(d.inviter_credits)} 點`;
+  box.append(...[
+    h("div", { class: "srow col" },
+      h("span", null, "我的邀請連結"),
+      h("p", { class: "faint", style: "margin:0;font-size:.85rem" },
+        `朋友用你的連結註冊，或註冊後填你的邀請碼，${each}。點數一年內有效。`),
+      h("div", { class: "inv-code" },
+        h("b", null, d.code),
+        h("button", { class: "btn out sm", type: "button", onclick: () => copyText(d.code, "已複製邀請碼") }, icon("copy", 14), "複製邀請碼"),
+        h("button", { class: "btn pri sm", type: "button", onclick: () => copyText(d.link, "已複製邀請連結") }, icon("link", 14), "複製連結")),
+      h("p", { class: "faint", style: "margin:0;font-size:.82rem" },
+        `已邀請 ${d.invited} 人・共拿到 ${fmtN(d.earned)} 點・這個月還能拿 ${capLeft} 次獎勵（每月最多 ${d.monthly_cap} 次）`)),
+    h("div", { class: "srow col" },
+      h("span", null, "填邀請碼或活動碼"),
+      form,
+      h("p", { class: "faint", style: "margin:0;font-size:.82rem" }, d.can_enter_invite_code
+        ? `朋友的邀請碼要在 ${fmtDay(d.invite_code_deadline)} 前填，只能填一次；活動碼隨時可以兌換。`
+        : "你已經填過邀請碼或已超過填寫期限；活動碼仍然可以兌換。")),
+    d.redeemed.length ? h("div", { class: "srow col" },
+      h("span", null, "兌換紀錄"),
+      h("ul", { class: "inv-list" }, d.redeemed.map((r) => h("li", null,
+        h("span", null, `${r.kind === "promo" ? "活動碼" : "邀請碼"} ${r.code}`),
+        h("span", { class: "faint" }, `+${fmtN(r.credits)} 點・${fmtDay(r.created_at)}`))))) : null,
+  ].filter(Boolean));
+}
+
 function deleteAccount() {
   const hasPw = S.me.user.has_password;
   const pw = hasPw ? h("input", { class: "inp", type: "password", placeholder: "輸入密碼確認", "aria-label": "密碼", autocomplete: "current-password" })
@@ -271,7 +319,7 @@ export function openSettings(tab = "general", { onChanged } = {}) {
       if (on) requestAnimationFrame(() => { const nav = b.parentElement; if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = b.offsetLeft - (nav.clientWidth - b.offsetWidth) / 2; });
     }
     const my = ++seq;
-    const fill = { resume: (box) => resume(box, () => openSettings("resume")), mcp, profile: personal }[k];
+    const fill = { resume: (box) => resume(box, () => openSettings("resume")), mcp, profile: personal, invite }[k];
     if (!fill) { replace(body, k === "account" ? account() : general()); body.scrollTop = 0; return; }
     // 要等伺服器的分頁：先畫在畫面外，好了再一次換上；超過 200ms 才顯示「載入中」，快的時候就不會閃
     const box = h("div");

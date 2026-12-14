@@ -158,7 +158,7 @@ def test_admin_only_plans_and_settings(client, users):
     try:
         assert client.put(f"{API}/admin/credit-settings", headers=admin, json={"signup_credits": -1}).status_code == 400
         r = client.put(f"{API}/admin/credit-settings", headers=admin, json={"signup_credits": 0})
-        assert r.status_code == 200 and r.json() == {"signup_credits": 0, "valid_days": 365}
+        assert r.status_code == 200 and r.json()["signup_credits"] == 0 and r.json()["valid_days"] == 365
         u2, _ = register(client, f"quota-{uuid.uuid4().hex[:8]}@example.com")
         me = client.get(f"{API}/me", headers=u2).json()["usage"]
         assert me["credits_remaining"] == 0 and me["next_expiry"] is None

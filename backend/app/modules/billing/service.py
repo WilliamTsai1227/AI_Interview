@@ -45,8 +45,10 @@ async def products() -> dict:
         prices = await _prices(conn)
         f = await conn.fetchrow("SELECT name, live_max_minutes FROM plans WHERE code = 'free'")
         signup = float(await quota.get_setting(conn, "signup_credits") or 0)
+        invited = float(await quota.get_setting(conn, "referral_invitee_credits") or 0)
     items = [_product_out(p, prices) for p in PRODUCTS.values()]
     free = {"name": f["name"] if f else "免費會員", "live_max_minutes": f["live_max_minutes"] if f else 8, "signup_credits": signup,
+            "invite_credits": invited,
             "estimate": pack_estimate(signup, f["live_max_minutes"] if f else 8) if signup else None}
     return {"enabled": settings.payments_enabled, "valid_days": quota.VALID_DAYS, "free": free, "items": items}
 
