@@ -25,15 +25,20 @@ async def handle_transcribe(payload: dict) -> None:
     if a["eval_status"] in ("done", "needs_review"):     # 工作重跑（worker 換版、當機）時已經評完；要重評時 re_evaluate 會先改回 pending
         return
     client_t = (payload.get("client_transcript") or "").strip()
-    try:
-        audio = await storage.read(a["audio_key"])
-        t = await ai.transcribe(audio, f"answer.{(a['audio_mime'] or 'audio/webm').split('/')[-1]}", a["audio_mime"] or "audio/webm",
-                                fast=False, language=a["language"], user_id=a["user_id"], session_id=a["session_id"],
-                                fake=lambda: client_t or a["quick_transcript"] or "", timeout=120)
-        status = "done" if len(t.strip()) >= 5 else "low_quality"
-    except Exception as e:
-        log.warning("final_stt_failed", attempt_id=str(aid), error=str(e))
-        t, status = a["quick_transcript"] or "", "failed" if not a["quick_transcript"] else "done"
+    quick = (a["quick_transcript"] or "").strip()
+    if settings.ai_enabled and quick and settings.stt_model == settings.stt_model_fast:
+        # 快速轉錄已經用同一個模型轉過同一段錄音，結果一樣：直接沿用，不再付一次錢
+        t, status = quick, "done" if len(quick) >= 5 else "low_quality"
+    else:
+        try:
+            audio = await storage.read(a["audio_key"])
+            t = await ai.transcribe(audio, f"answer.{(a['audio_mime'] or 'audio/webm').split('/')[-1]}", a["audio_mime"] or "audio/webm",
+                                    fast=False, language=a["language"], user_id=a["user_id"], session_id=a["session_id"],
+                                    fake=lambda: client_t or a["quick_transcript"] or "", timeout=120)
+            status = "done" if len(t.strip()) >= 5 else "low_quality"
+        except Exception as e:
+            log.warning("final_stt_failed", attempt_id=str(aid), error=str(e))
+            t, status = a["quick_transcript"] or "", "failed" if not a["quick_transcript"] else "done"
     async with tx() as conn:
         await conn.execute(
             "UPDATE answer_attempts SET final_transcript = $2, transcript_status = $3, stt_model = $4 WHERE id = $1",
@@ -89,7 +94,7 @@ async def handle_evaluate(payload: dict) -> None:
             aid, "needs_review" if res.needs_review else "done", o.score, o.dimensions.model_dump(), o.evidence,
             o.strengths, o.improvements, o.better_answer, o.highlight or None, fillers, terms,
             text.speech_rate(t, a["audio_duration_ms"], a["language"]), res.review_reason, ev.PV_EVAL,
-            ai.model_for("reasoning") if settings.ai_enabled else "fake")
+            ai.model_for("reasoning", "evaluate") if settings.ai_enabled else "fake")
     await redis.publish(f"report:{a['session_id']}", "evaluation_done", {"question_id": str(a["session_question_id"]), "score": o.score})
     await _maybe_report(a["session_id"])
 
@@ -188,7 +193,7 @@ async def _build(s) -> None:
             overall - prev["overall_score"] if prev and overall is not None else None, dims, summary, focus,
             int(stats["fillers"] or 0) if stats else 0, round(float(stats["avg_ms"]) / 1000) if stats and stats["avg_ms"] else None,
             round(float(stats["rate"]), 1) if stats and stats["rate"] else None, answered, skipped,
-            ai.model_for("fast") if settings.ai_enabled else "fake")
+            ai.model_for("fast", "report") if settings.ai_enabled else "fake")
         await conn.execute("INSERT INTO app_events (user_id, event_name, properties) VALUES ($1, 'report.ready', $2)",
                            s["user_id"], {"session_id": str(sid), "overall_score": overall})
     await redis.publish(f"report:{sid}", "report_ready", {"overall_score": overall})
