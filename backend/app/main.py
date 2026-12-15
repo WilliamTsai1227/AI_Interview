@@ -97,10 +97,19 @@ async def health():
     return {"ok": True, "ai": "openai" if settings.ai_enabled else "fake"}
 
 
+class _Revalidate(StaticFiles):
+    """JS／CSS 沒有版本號：每次都向伺服器確認（沒變就回 304），部署後使用者不會卡在舊版。"""
+
+    def file_response(self, *args, **kwargs):
+        r = super().file_response(*args, **kwargs)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
 FRONTEND = (Path(__file__).resolve().parents[1] / settings.frontend_dir).resolve()
 if FRONTEND.exists():
-    app.mount("/css", StaticFiles(directory=FRONTEND / "css"), name="css")
-    app.mount("/js", StaticFiles(directory=FRONTEND / "js"), name="js")
+    app.mount("/css", _Revalidate(directory=FRONTEND / "css"), name="css")
+    app.mount("/js", _Revalidate(directory=FRONTEND / "js"), name="js")
 
     @app.get("/", include_in_schema=False)
     async def index():
