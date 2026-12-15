@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     llm_effort_reasoning: str = "low"
     llm_effort_fast: str = "none"
     llm_timeout_reasoning: float = 150
+    # 個別功能改用別的模型（只限 OpenAI Responses API 的模型），JSON：{"jd_parse": "gpt-6-luna"}；沒列的照 reasoning／fast 分級。
+    # 功能代碼見 llm_calls.purpose（jd_parse、resume_parse、rubric、report、prep_more、revision_cards…）
+    llm_models: dict[str, str] = {}
+    # 個別功能的推理強度，JSON：{"jd_parse": "low"}；沒列的照 reasoning／fast 分級；"" ＝不送（模型預設）
+    llm_efforts: dict[str, str] = {}
     llm_timeout_fast: float = 60
     stt_model_fast: str = "gpt-transcribe"     # gpt-4o-*-transcribe 2027-02-26 停用
     stt_model: str = "gpt-transcribe"
