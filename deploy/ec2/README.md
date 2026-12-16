@@ -191,6 +191,7 @@ backend/.venv/bin/python backend/tests/rollout_drill.py --deploy ./deploy/ec2/de
 | 看 log | `kubectl logs -n ai-interview deploy/api -f`、`kubectl logs -n ai-interview -l app=worker -f` |
 | 回到上一版 | `kubectl rollout undo deployment/api -n ai-interview` |
 | 進資料庫 | `kubectl exec -it -n ai-interview db-0 -- psql -U ai ai_interview` |
+| AI 成本與毛利報表 | `kubectl exec -i -n ai-interview db-0 -- psql -U ai ai_interview < deploy/ec2/ai-cost.sql`（只讀；期間改檔案開頭的 `days`） |
 | 憑證狀態 | `kubectl get certificate -n ai-interview`、卡住時 `kubectl describe certificate -n ai-interview` |
 
 ## 備份
