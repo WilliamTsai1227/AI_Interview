@@ -374,6 +374,7 @@ export async function render(view, sid, ctx) {
           if (alive()) { toast("報告完成了"); drawDock(); }
         } else if (ev === "report_failed" || (ev === "snapshot" && data.status === "failed")) {
           st.reportReady = true;     // 不再重連；點進報告頁可以重新產生
+          loadMe().catch(() => {});  // 失敗時已退點
           sub.textContent = "報告產生失敗，點進去可以重新產生（點數已退回）";
           replace(tail, h("span", { style: "color:var(--ink-3)" }, icon("right", 18)));
         }

@@ -10,6 +10,7 @@
 - 內部帳號（plans.monthly_credits IS NULL）不扣點：hold() 回傳 None，之後的 settle／refund 自動略過。
 """
 import datetime as dt
+from contextvars import ContextVar
 from uuid import UUID
 
 from app.core import db
@@ -63,8 +64,22 @@ async def balance(conn: db.Connection, user_id: UUID) -> int:
     return int(await conn.fetchval(f"SELECT COALESCE(sum(remaining), 0) FROM credit_grants WHERE user_id = $1 AND {_OPEN}", user_id))
 
 
+# 這個 HTTP 請求有沒有動到點數：request_context 據此加上 X-Credits-Changed，前端看到就刷新側欄的剩餘點數。
+# 放的是 list（可變物件）：路由在複製出來的 context 裡跑，改內容才看得到；交易後來 rollback 頂多多刷新一次。
+_changed: ContextVar[list | None] = ContextVar("credits_changed", default=None)
+
+
+def track_changes() -> list:
+    """開始記錄這個請求的點數異動；回傳的 list 非空 = 有異動。"""
+    box: list = []
+    _changed.set(box)
+    return box
+
+
 async def _tx(conn: db.Connection, user_id: UUID, kind: str, amount: int, *, feature: str | None = None,
               charge_id: UUID | None = None, grant_id: UUID | None = None, note: str | None = None, at=None) -> None:
+    if (box := _changed.get()) is not None:
+        box.append(kind)
     await conn.execute(
         """INSERT INTO credit_tx (user_id, kind, amount, balance_after, feature, charge_id, grant_id, note, created_at)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9, now()))""",

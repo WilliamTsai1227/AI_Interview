@@ -91,6 +91,8 @@ export async function api(path, { method = "GET", body, headers = {}, idempotenc
     }
     return api(path, { method, body, headers, idempotencyKey, retry: false, keepalive });
   }
+  // 這個請求扣了或退了點數：通知側欄重抓剩餘點數（shell.js 監聽；不在這裡匯入 store，避免循環匯入）
+  if (r.headers.get("X-Credits-Changed")) window.dispatchEvent(new Event("credits:changed"));
   if (r.status === 204) return null;
   const data = await r.json().catch(() => null);
   if (!r.ok) throw new ApiError(r.status, data, r.headers);

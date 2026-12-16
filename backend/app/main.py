@@ -22,6 +22,7 @@ from app.modules.assistant.router import router as assistant
 from app.modules.auth.router import router as auth
 from app.modules.bank.router import router as bank
 from app.modules.invites.router import router as invites
+from app.modules.membership import wallet as wallet_core
 from app.modules.membership.router import router as wallet
 from app.modules.billing.router import router as billing
 from app.modules.career.router import router as career
@@ -77,8 +78,11 @@ async def request_context(request: Request, call_next):
     rid = request.headers.get("x-request-id") or f"req_{uuid.uuid4().hex[:16]}"
     request.state.request_id = rid
     t0 = time.monotonic()
+    credits = wallet_core.track_changes()
     response = await call_next(request)
     response.headers["X-Request-ID"] = rid
+    if credits:
+        response.headers["X-Credits-Changed"] = "1"
     if request.url.path.startswith("/api/"):
         log.info("request", method=request.method, path=request.url.path, status=response.status_code,
                  ms=int((time.monotonic() - t0) * 1000), request_id=rid,
