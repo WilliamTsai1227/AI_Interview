@@ -34,7 +34,12 @@ export function pickTarget(id) {
   try { localStorage.setItem("ai-last-target", id); } catch { /* ignore */ }
 }
 
-export async function loadMe() { S.me = await get("/me"); return S.me; }
+/** 重抓 /me；抓到後通知側欄更新帳號與剩餘點數（呼叫端不用再自己 renderSide）。 */
+export async function loadMe() {
+  S.me = await get("/me");
+  window.dispatchEvent(new Event("me:loaded"));
+  return S.me;
+}
 export async function loadTargets() { S.targets = (await get("/targets")).items; return S.targets; }
 export async function loadResumes() {
   const r = await get("/resumes");
