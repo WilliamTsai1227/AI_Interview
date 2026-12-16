@@ -38,6 +38,9 @@ async def report_events(sid: UUID, user: CurrentUser = Depends(current_user)):
         if first["status"] == "ready":
             yield f"event: report_ready\ndata: {json.dumps({'overall_score': first['overall_score']})}\n\n"
             return
+        if first["status"] == "failed":
+            yield "event: report_failed\ndata: {}\n\n"
+            return
         ps = redis.client().pubsub()
         try:
             await ps.subscribe(f"{redis.P}evt:report:{sid}")
@@ -50,7 +53,7 @@ async def report_events(sid: UUID, user: CurrentUser = Depends(current_user)):
                     continue
                 ev = json.loads(msg["data"])
                 yield f"event: {ev['event']}\ndata: {json.dumps(ev['data'], default=str)}\n\n"
-                if ev["event"] == "report_ready":
+                if ev["event"] in ("report_ready", "report_failed"):
                     return
         finally:
             await ps.unsubscribe()
@@ -73,6 +76,11 @@ async def add_to_set(sid: UUID, body: AddToSetIn | None = None, user: CurrentUse
 @router.post("/{sid}/questions/{qid}/re-evaluate", status_code=202)
 async def re_evaluate(sid: UUID, qid: UUID, user: CurrentUser = Depends(current_user)):
     return await service.re_evaluate(user.id, sid, qid)
+
+
+@router.post("/{sid}/report/retry", status_code=202)
+async def retry_report(sid: UUID, user: CurrentUser = Depends(current_user)):
+    return await service.retry_report(user.id, sid)
 
 
 @router.delete("/{sid}", status_code=204)

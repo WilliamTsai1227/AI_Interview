@@ -190,7 +190,7 @@ async def _build(s) -> None:
                       speech_rate = $10, answered_count = $11, skipped_count = $12, model = $13, finished_at = now(), error = NULL
                 WHERE session_id = $1""",
             sid, overall, prev["id"] if prev else None,
-            overall - prev["overall_score"] if prev and overall is not None else None, dims, summary, focus,
+            overall - prev["overall_score"] if prev and prev["overall_score"] is not None and overall is not None else None, dims, summary, focus,
             int(stats["fillers"] or 0) if stats else 0, round(float(stats["avg_ms"]) / 1000) if stats and stats["avg_ms"] else None,
             round(float(stats["rate"]), 1) if stats and stats["rate"] else None, answered, skipped,
             ai.model_for("fast", "report") if settings.ai_enabled else "fake")

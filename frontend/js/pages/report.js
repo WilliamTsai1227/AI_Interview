@@ -20,6 +20,7 @@ export function reportRow(x, { showJob = true } = {}) {
     h("span", { class: "bd" }, h("b", null, showJob ? x.job_label : meta), showJob ? h("span", { class: "m" }, meta) : null),
     h("span", { class: "hs" }, x.report_status === "ready"
       ? [h("b", { class: "num" }, x.overall_score ?? "-"), h("small", null, x.delta_vs_prev != null ? `${x.delta_vs_prev >= 0 ? "+" : ""}${x.delta_vs_prev}` : "首次")]
+      : x.report_status === "failed" ? h("span", { class: "proc" }, "產生失敗")
       : h("span", { class: "proc" }, dots(), "評分中")),
     h("span", { class: "ch" }, icon("right")));
 }
@@ -57,13 +58,14 @@ async function list(view, ctx) {
     h("p", { class: "muted", style: "margin-top:6px" }, `共 ${sm.total} 場・平均 ${sm.avg_score ?? "-"} 分・最高 ${sm.best_score ?? "-"} 分。點一場面試，看逐題評分與改善建議。`),
     h("label", { class: "search", style: "margin-top:20px" }, icon("search"), input), box);
   drawList(data.items);
-  // 有評分中的報告：輕量輪詢，完成時更新
-  if (data.items.some((x) => x.report_status !== "ready")) {
+  // 有評分中的報告：輕量輪詢，完成時更新（產生失敗的不算，等使用者自己按重新產生）
+  const busy = (items) => items.some((x) => x.report_status === "pending" || x.report_status === "processing");
+  if (busy(data.items)) {
     const poll = setInterval(async () => {
       if (!ctx.isCurrent()) return clearInterval(poll);
       try {
         const r = await get("/interviews?limit=50");
-        if (!r.items.some((x) => x.report_status !== "ready")) { clearInterval(poll); toast("報告完成了"); }
+        if (!busy(r.items)) { clearInterval(poll); toast(r.items.some((x) => x.report_status === "failed") ? "有報告產生失敗，點進去可以重新產生" : "報告完成了"); }
         if (ctx.isCurrent() && !input.value) drawList(r.items);
       } catch { /* ignore */ }
     }, 4000);
@@ -119,10 +121,11 @@ async function detail(view, sid, ctx) {
     await notionReady;
     if (!ctx.isCurrent()) return;
     draw(r);
-    if (r.status !== "ready" && !stop) {
+    if (r.status !== "ready" && r.status !== "failed" && !stop) {
       stop = sse(`/interviews/${sid}/report/events`, (ev) => {
-        if (ev === "evaluation_done" || ev === "report_ready") load();
+        if (ev === "evaluation_done" || ev === "report_ready" || ev === "report_failed") load();
         if (ev === "report_ready") { toast("報告完成了"); stop?.(); stop = null; }
+        if (ev === "report_failed") { stop?.(); stop = null; }
       }, () => {     // 連線結束（伺服器 120 秒時限、部署換版、網路瞬斷）但報告還沒好：重新整理並再接上
         if (stop && ctx.isCurrent()) setTimeout(() => { stop = null; load(); }, 3000);
       });
@@ -142,6 +145,20 @@ async function detail(view, sid, ctx) {
         if (!(await confirmBox({ title: "刪除這份報告？", text: "報告、逐字稿和錄音都會刪除，無法復原。", ok: "刪除", danger: true }))) return;
         try { await del(`/interviews/${sid}`); await loadMe(); renderSide(); location.hash = "#report"; toast("已刪除"); } catch (e) { errorToast(e); }
       }) }, icon("more"))]);
+    if (r.status === "failed") {
+      let busy = false;
+      const again = async (e) => {
+        if (busy) return;
+        const btn = e.currentTarget;
+        busy = btn.disabled = true;
+        try { await post(`/interviews/${sid}/report/retry`); toast("已重新排入，完成後會通知你"); load(); } catch (err) { errorToast(err); busy = btn.disabled = false; }
+      };
+      replace(wrap, backLink("#report", "所有面試報告"), h("div", { class: "eyebrow" }, meta), h("h1", null, s.job_label),
+        h("p", { class: "muted", style: "margin-top:14px" }, "這份報告產生失敗了，這場的點數已經全數退回。可以再試一次，不會另外扣點。"),
+        h("div", { class: "row", style: "margin-top:16px" },
+          h("button", { class: "btn pri", type: "button", onclick: again }, icon("redo"), "重新產生報告")));
+      return;
+    }
     if (r.status !== "ready") {
       replace(wrap, backLink("#report", "所有面試報告"), h("div", { class: "eyebrow" }, meta), h("h1", null, s.job_label),
         h("p", { class: "muted", style: "margin-top:14px;display:flex;align-items:center;gap:10px" }, dots(),
