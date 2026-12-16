@@ -108,6 +108,7 @@ async def _fail(j, e: BaseException) -> None:
         await queue.dispatch(j["id"], j["kind"], j["queue"], dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=delay))
     if dead and n != "UPDATE 0":
         await _refund_dead(j)
+        await _fail_report(j, e)
 
 
 async def _refund_dead(j) -> None:
@@ -121,6 +122,23 @@ async def _refund_dead(j) -> None:
                 await wallet.refund_ref(conn, "interview", UUID(p["session_id"]), "報告產生失敗，全數退回")
     except Exception as e:
         log.error("dead_job_refund_failed", job_id=j["id"], kind=j["kind"], error=repr(e))
+
+
+async def _fail_report(j, e: BaseException) -> None:
+    """產生報告的工作放棄了：報告標成 failed，開著報告頁的人會收到 report_failed，不會一直轉圈。"""
+    p = j["payload"] or {}
+    if j["kind"] not in ("build_report", "segment_live") or not p.get("session_id"):
+        return
+    sid = UUID(p["session_id"])
+    try:
+        async with db.connection() as conn:
+            n = await conn.execute(
+                "UPDATE interview_reports SET status = 'failed', error = $2 WHERE session_id = $1 AND status <> 'ready'",
+                sid, repr(e)[:1000])
+        if n != "UPDATE 0":
+            await redis.publish(f"report:{sid}", "report_failed", {})
+    except Exception as x:
+        log.error("report_fail_mark_failed", job_id=j["id"], error=repr(x))
 
 
 async def _release(j) -> None:

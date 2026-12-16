@@ -73,6 +73,7 @@ LIMITS: dict[str, tuple[int, int]] = {          # action: (次數, 視窗秒數)
     "checkout": (20, 3600),
     "redeem": (10, 3600),                         # 填邀請碼或活動碼（每人）：擋猜碼
     "re_evaluate": (10, 3600),                    # 重新評分（每人）                       # 建立付款訂單（每人）
+    "report_retry": (5, 3600),                    # 重新產生失敗的報告（每人）
     "interview_create": (10, 86400) if not settings.is_dev else (200, 86400),
     "mcp_connect": (20, 3600),
     "notion_write": (60, 3600),        # 建立頁面、匯出紀錄（每次會呼叫好幾個 Notion 工具）
