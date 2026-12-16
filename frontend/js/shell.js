@@ -1,7 +1,7 @@
 // 外框：主題、側欄。給各頁面共用（避免頁面與 main.js 循環匯入）。
 import { $, append, clear, h, icon, replace } from "./dom.js";
 import { patch } from "./api.js";
-import { APP_STATUS, feature, loadTargets, S } from "./store.js";
+import { APP_STATUS, feature, loadMe, loadTargets, S } from "./store.js";
 import { closeModal, errorToast, openMenu, openModal, toast } from "./ui.js";
 
 // ---------- 主題 ----------
@@ -172,14 +172,37 @@ export function renderSide() {
   list.append(navItem("career", "能力落差分析", "brief", S.route === "career"));
   if (feature("job_search")) list.append(navItem("jobs", "職缺搜尋", "search", S.route === "jobs"));
   if (S.me?.admin_console) list.append(navItem("admin", "管理後台", "lock", S.route === "admin"));
-  const u = S.me?.user;
+  renderMe();
+}
+
+// 側欄左下角的帳號按鈕：名稱＋剩餘點數
+function renderMe() {
+  const btn = $("#meBtn");
+  if (!btn) return;
   if (S.guest) {
-    replace($("#meBtn"), h("span", { class: "av" }, icon("user", 16)), h("span", null, h("b", null, "訪客"), h("small", null, "登入／註冊")));
+    replace(btn, h("span", { class: "av" }, icon("user", 16)), h("span", null, h("b", null, "訪客"), h("small", null, "登入／註冊")));
     return;
   }
-  replace($("#meBtn"), h("span", { class: "av" }, (u?.display_name || "?").slice(-1)),
+  const u = S.me?.user;
+  replace(btn, h("span", { class: "av" }, (u?.display_name || "?").slice(-1)),
     h("span", null, h("b", null, u?.display_name || ""), h("small", null, sideCredits())));
 }
+
+// 剩餘點數自動刷新：任何地方重抓了 /me（me:loaded）、API 回應說這次扣／退了點數（credits:changed），
+// 或切回這個分頁（背景工作失敗退點不會經過前端的請求，最多 30 秒查一次）
+let creditsTimer = null;
+let lastVisibleSync = 0;
+function syncCredits() {
+  clearTimeout(creditsTimer);
+  creditsTimer = setTimeout(() => { if (S.me && !S.guest) loadMe().catch(() => {}); }, 300);
+}
+window.addEventListener("me:loaded", renderMe);
+window.addEventListener("credits:changed", syncCredits);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || Date.now() - lastVisibleSync < 30000) return;
+  lastVisibleSync = Date.now();
+  syncCredits();
+});
 
 // 側欄帳號按鈕的副標：剩幾點（內部帳號顯示等級名稱）
 function sideCredits() {
