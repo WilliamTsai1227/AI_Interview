@@ -300,7 +300,7 @@ async function reportsTab(wrap, t, ctx) {
       : h("div", { class: "empty-note" }, h("p", null, "這個職缺還沒有面試報告。練一場之後，逐題評分和改善建議會出現在這裡。"),
         h("a", { class: "btn pri", href: "#new", onclick: () => pickTarget(tid) }, icon("mic"), "練習這個職缺")));
     clearTimeout(poll);
-    if (data.items.some((x) => x.report_status !== "ready")) poll = setTimeout(() => ctx.isCurrent() && load(), 4000);
+    if (data.items.some((x) => x.report_status === "pending" || x.report_status === "processing")) poll = setTimeout(() => ctx.isCurrent() && load(), 4000);
   };
   await load();
   return () => clearTimeout(poll);

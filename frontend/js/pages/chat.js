@@ -421,6 +421,10 @@ export async function render(view, sid, ctx) {
           sub.textContent = `總分 ${data.overall_score ?? ""}・逐題評分與改善建議`;
           replace(tail, h("span", { style: "color:var(--ink-3)" }, icon("right", 18)));
           if (alive()) { toast("報告完成了"); drawDock(); }
+        } else if (ev === "report_failed" || (ev === "snapshot" && data.status === "failed")) {
+          st.reportReady = true;     // 不再重連；點進報告頁可以重新產生
+          sub.textContent = "報告產生失敗，點進去可以重新產生（點數已退回）";
+          replace(tail, h("span", { style: "color:var(--ink-3)" }, icon("right", 18)));
         }
       }, () => {     // 連線結束（伺服器 120 秒時限、部署換版）但報告還沒好：稍等再接上
         if (!st.reportReady && alive()) setTimeout(() => { if (!st.reportReady && alive()) listen(); }, 3000);

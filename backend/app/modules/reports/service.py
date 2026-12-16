@@ -181,6 +181,22 @@ async def re_evaluate(user_id: UUID, sid: UUID, qid: UUID) -> dict:
     return {"status": "pending"}
 
 
+async def retry_report(user_id: UUID, sid: UUID) -> dict:
+    """報告產生失敗（工作重試到放棄）後重新產生：重排當初放棄的那個工作。點數在放棄時已經退回，這次不另外扣。"""
+    await redis.rate_limit("report_retry", str(user_id))
+    async with tx() as conn:
+        await _session(conn, user_id, sid)
+        n = await conn.execute(
+            "UPDATE interview_reports SET status = 'processing', error = NULL WHERE session_id = $1 AND status = 'failed'", sid)
+        if n == "UPDATE 0":
+            raise AppError(409, "STATE_CONFLICT", "這份報告不需要重新產生")
+        kind = await conn.fetchval(
+            """SELECT kind FROM background_jobs WHERE dedupe_key = ANY($1::text[]) AND status = 'dead'
+                ORDER BY id DESC LIMIT 1""", [f"segment_live:{sid}", f"build_report:{sid}"]) or "build_report"
+        await enqueue(conn, kind, {"session_id": str(sid)}, dedupe_key=f"{kind}:{sid}")
+    return {"status": "processing"}
+
+
 async def delete(user_id: UUID, sid: UUID) -> None:
     async with db.transaction() as conn:
         s = await _session(conn, user_id, sid)
