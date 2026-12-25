@@ -14,6 +14,7 @@ import * as revise from "./pages/revise.js";
 import * as targets from "./pages/targets.js";
 import * as guest from "./pages/guest.js";
 import { stopTour } from "./components/tour.js";
+import { handleImport, takeImportHash } from "./components/importer.js";
 import { openLogin } from "./guest.js";
 import { closeDrawer, renderSide, setCollapsed } from "./shell.js";
 import { feature, S } from "./store.js";
@@ -52,6 +53,8 @@ function immersive(on) {
 }
 
 export async function route(opts = {}) {
+  // #import/{資料}：一鍵匯入（書籤小工具）帶來的職缺；網址先換回 #new，畫面畫完再加入
+  const imported = takeImportHash();
   let [name, arg, sub] = (location.hash || "#new").slice(1).split("/");
   // #login（產品介紹頁的「登入」）：留在新面試頁，訪客打開登入框
   const askLogin = name === "login" && S.guest;
@@ -93,4 +96,5 @@ export async function route(opts = {}) {
   view.scrollTop = opts.keepScroll ? scroll : (next === "chat" ? view.scrollHeight : 0);
   renderSide();
   if (askLogin) openLogin();      // 畫面畫完才開，換頁時的 closeModal 才不會把它關掉
+  if (imported) handleImport(imported);
 }

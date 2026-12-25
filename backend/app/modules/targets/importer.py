@@ -57,7 +57,7 @@ class Imported:
     raw_text: str
     title: str | None = None
     company_name: str | None = None
-    via: str = "page"            # greenhouse／lever／ashby／jsonld／page
+    via: str = "page"            # greenhouse／lever／ashby／jsonld／page／browser（書籤小工具）
 
     def out(self) -> dict:
         return {"source_url": self.source_url, "raw_text": self.raw_text, "title": self.title,
@@ -126,7 +126,7 @@ async def _get(client: httpx.AsyncClient, url: str, *, accept: str = "text/html,
                     continue
                 if r.status_code == 429 or r.headers.get("cf-mitigated") == "challenge" or (
                         r.status_code in (403, 503) and "cloudflare" in r.headers.get("server", "").lower()):
-                    raise ImportFailed("blocked", "這個網站不讓系統自動讀取，請把職缺內容貼到下面")
+                    raise ImportFailed("blocked", "這個網站會擋系統自動讀取，請改用「一鍵匯入」或把職缺內容貼到下面")
                 if r.status_code == 404 or r.status_code == 410:
                     raise ImportFailed("not_found", "這個網址找不到職缺，可能已經下架")
                 if r.status_code in (401, 403):
@@ -151,7 +151,7 @@ async def _get(client: httpx.AsyncClient, url: str, *, accept: str = "text/html,
 
 
 def _blocked(name: str) -> ImportFailed:
-    return ImportFailed("unsupported_site", f"{name} 不開放其他網站自動讀取職缺，請到職缺頁把內容複製貼到下面", site=name)
+    return ImportFailed("unsupported_site", f"{name} 不開放其他網站自動讀取職缺，請改用「一鍵匯入」或把職缺內容貼到下面", site=name)
 
 
 # ---------- HTML → 文字 ----------
@@ -380,23 +380,62 @@ def from_ats(kind: str, data, jid: str, board: str) -> Imported | None:
 
 
 # ---------- 主流程 ----------
-def from_page(html: str) -> Imported:
+_SEARCH_PATH = re.compile(r"search|results|/jobs/?$|/careers/?$|/openings/?$", re.I)
+_SEARCH_QUERY = {"keyword", "keywords", "q", "query", "search", "kw", "location", "lastselectedfacet"}
+
+
+def looks_like_search(url: str) -> bool:
+    """職缺搜尋結果頁（一頁很多個職缺）：路徑有 search／results，或網址參數是關鍵字、篩選條件。"""
+    u = urlsplit(url)
+    return bool(_SEARCH_PATH.search(u.path) or _SEARCH_QUERY & {k.lower() for k in parse_qs(u.query)})
+
+
+def _search_page() -> ImportFailed:
+    return ImportFailed("search_page", "這是職缺搜尋結果頁，裡面有很多個職缺。請先點進你要的那一個職缺，再複製那一頁的網址")
+
+
+def _one_job(ld_blocks: list[str]) -> Imported | None:
+    """頁面上剛好一筆 JobPosting 才採用；好幾筆代表是職缺列表。"""
+    jobs = [j for raw in ld_blocks for j in _jobs_in(_loads(raw))]
+    if len(jobs) > 1:
+        raise _search_page()
+    return from_jsonld(jobs[0]) if jobs else None
+
+
+def from_page(html: str, url: str = "") -> Imported:
     p = _Text(page=True)
     try:
         p.feed(html)
         p.close()
     except Exception:
         pass
-    for raw in p.ld:
-        for job in _jobs_in(_loads(raw)):
-            if got := from_jsonld(job):
-                return got
+    if got := _one_job(p.ld):
+        return got
     body = p.text()
     if len(body) < MIN_TEXT:
+        if url and looks_like_search(url):
+            raise _search_page()
         raise ImportFailed("no_content", "這個網頁讀不到職缺內容（可能要登入，或內容是用程式載入的），請把職缺內容貼到下面")
     title = p.meta.get("og:title") or p.title.strip()
-    head = f"頁面標題：{title}\n\n" if title else ""
+    head = f"{title}\n\n" if title else ""      # 頁面標題常是「職稱｜公司｜網站」：放第一行，粗解析就能先抓到職稱和公司
     return Imported("", (head + body)[:RAW_CAP], None, None, "page")
+
+
+def from_browser(url: str, title: str, ld: list[str], text: str) -> Imported:
+    """書籤小工具從使用者自己的瀏覽器送來的頁面內容（已經載入完成、通過網站的驗證）。不連任何網站。"""
+    try:
+        src = urls.public_url(url)
+    except urls.UnsafeUrl:
+        src = ""
+    got = _one_job(ld)
+    if not got:
+        body = _tidy(text)
+        if len(body) < MIN_TEXT:
+            raise ImportFailed("no_content", "這一頁讀不到職缺內容，請確認已經打開職缺頁，或把職缺內容貼上")
+        head = f"{title.strip()}\n\n" if title.strip() else ""
+        got = Imported("", (head + body)[:RAW_CAP], None, None, "browser")
+    got.source_url = src
+    return got
 
 
 async def fetch_job(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> Imported:
@@ -421,7 +460,7 @@ async def fetch_job(url: str, *, transport: httpx.AsyncBaseTransport | None = No
                 got.source_url = url
                 return got
         final, body = await _get(client, url)
-        got = from_page(body)
+        got = from_page(body, final)
         got.source_url = url
         log.info("job_import_ok", host=urlsplit(final).hostname, via=got.via, chars=len(got.raw_text))
         return got
