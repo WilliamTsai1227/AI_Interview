@@ -709,6 +709,11 @@ details.cmore[open] summary > svg{transform:rotate(180deg)}
 .selfview{position:absolute;right:14px;bottom:14px;width:min(26%,200px);aspect-ratio:4/3;border-radius:12px;overflow:hidden;
   box-shadow:0 0 0 2px rgba(255,255,255,.25);background:#000}
 .selfview video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+/* Live 超時倒數：疊在人像上方，最後 10 秒變紅 */
+.countdown{position:absolute;left:50%;top:56px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:12px 26px 10px;border-radius:16px;color:#fff;background:rgba(0,0,0,.66);backdrop-filter:blur(8px);font-size:.9rem;white-space:nowrap}
+.countdown b{font-size:3.2rem;line-height:1.1;font-weight:600}
+.countdown.last{background:rgba(176,32,23,.9)}
 .tile-tools{position:absolute;right:12px;top:10px;display:flex;gap:6px}
 .tile-btn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.45);backdrop-filter:blur(6px)}
 .tile-btn:hover{background:rgba(0,0,0,.65)}

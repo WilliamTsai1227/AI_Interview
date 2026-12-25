@@ -187,6 +187,38 @@ def test_live_without_candidate_speech_is_aborted(client, dev_ai):
     assert client.get(f"{API}/wallet", headers=user).json()["available"] == 34      # 沒說話：Live 預扣全數退回
 
 
+def test_live_cannot_reconnect_after_overtime(client, dev_ai, monkeypatch):
+    """時間到之後只能再超時 30 秒：超時內還能重連，超過就回 LIVE_TIME_UP（前端同時倒數並強制結束）。"""
+    from app.ai import client as ai
+    since = dt.datetime.now(dt.timezone.utc)
+    user, _ = register(client, f"live-{uuid.uuid4().hex[:8]}@example.com")
+    tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
+    _drain(client, since)
+    sid = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "voice_mode": "live", "length_mode": "quick",
+                                                                "recording_consent": True}).json()["session"]["id"]
+    _drain(client, since)
+    s = client.get(f"{API}/interviews/{sid}", headers=user).json()
+    assert s["live"]["overtime_sec"] == 30 and s["live"]["time_up_cue"]
+    client.post(f"{API}/interviews/{sid}/start", headers=user, json={"expected_version": s["state_version"]})
+
+    async def fake_live(session, sdp, **_):
+        return {"id": "live_test", "sdp": "v=0"}
+    monkeypatch.setattr(settings, "openai_api_key", "test-key")
+    monkeypatch.setattr(ai, "live_session", fake_live)
+
+    def connect_at(sec: int):
+        async def shift():
+            async with db.connection() as conn:
+                await conn.execute("UPDATE interview_sessions SET started_at = now() - make_interval(secs => $2) WHERE id = $1",
+                                   uuid.UUID(sid), sec)
+                await conn.execute("UPDATE voice_events SET created_at = created_at - interval '1 minute' WHERE session_id = $1", uuid.UUID(sid))
+        client.portal.call(shift)
+        return client.post(f"{API}/interviews/{sid}/live/connect", headers=user, json={"sdp": "v=0\r\no=- fake"})
+    assert connect_at(8 * 60 + 15).status_code == 200
+    r = connect_at(8 * 60 + 35)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "LIVE_TIME_UP"
+
+
 def test_avatar_connect_gives_token_only_when_configured(client, dev_ai, monkeypatch):
     """擬真人像：沒設定 Simli 回 503（前端用插畫人像）；有設定時換 token，次數有上限。"""
     from app.ai import client as ai

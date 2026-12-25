@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     # Responses delegation 的後端模型：面試官靠它呼叫 end_interview／mark_topic_done（另計 token 費用）。
     # 空白＝不委派，結束靠時間上限或使用者按「結束面試」
     live_delegate_model: str = "gpt-6.1-terra"
-    live_wrap_up_sec: int = 90            # 剩這麼多秒時提醒 Ava 收尾；超過上限 60 秒自動結束
+    live_wrap_up_sec: int = 90            # 剩這麼多秒時提醒 Ava 收尾；時間到之後最多超時 30 秒就強制結束
     # 面試官的擬真人像（Simli，依分鐘計費）：後端用金鑰換 5 分鐘有效的 session token 給瀏覽器；空白＝用瀏覽器內的插畫人像
     simli_api_key: str = ""
     simli_face_id: str = "084479bf-de7c-4df0-8d9c-5484193ecd27"   # Simli 預設臉 Mei（華人女性，像 HR）；後台可以換其他臉

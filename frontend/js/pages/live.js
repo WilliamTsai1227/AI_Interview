@@ -10,7 +10,8 @@ import { fmtClock, LANGS, loadMe, PERSONAS } from "../store.js";
 import { closeModal, confirmBox, errorToast, openModal, setHead, toast } from "../ui.js";
 
 const FLUSH_MS = 3000;
-const OVERTIME_SEC = 60;       // 超過時間上限這麼久就自動結束
+const OVERTIME_SEC = 30;       // 時間到之後最多再講這麼久就強制結束（以後端給的 overtime_sec 為準）
+const CLOCK_JUMP_SEC = 90;     // 時鐘一次跳這麼多＝電腦睡眠過：後端可能已經暫停計時，改問後端
 const END_DELAY_MS = 3500;     // Ava 呼叫 end_interview 後，等結語說完再斷線
 // end_interview 沒收到時的保險：提醒收尾後雙方都安靜這麼久就自動結束（時間已到就等短一點，讓結語播完）
 const WRAP_QUIET_MS = 15000;
@@ -22,7 +23,7 @@ export async function render(view, sid, ctx) {
   const dock = $("#dock");
   const st = {
     s: null, local: "loading", note: "", stream: null, call: null, talking: null, clock: null, hb: null, flusher: null,
-    pending: [], events: [], bubbles: new Map(), done: new Set(), wrapped: false, ending: false, ended: false, left: false, lastTalk: 0,
+    pending: [], events: [], bubbles: new Map(), done: new Set(), wrapped: false, timeUp: false, tickAt: 0, retryAt: 0, ending: false, ended: false, left: false, lastTalk: 0,
     reportStop: null, reportReady: false,
   };
   const alive = () => ctx.isCurrent() && !st.left;
@@ -51,6 +52,14 @@ export async function render(view, sid, ctx) {
   function clockText() {
     const r = remaining();
     return r >= 0 ? `剩 ${fmtClock(r)}` : `超時 ${fmtClock(-r)}`;
+  }
+
+  // 超時倒數：時間到之後顯示在人像上，數到 0 就強制結束
+  const overtime = () => live().overtime_sec || OVERTIME_SEC;
+  function drawOvertime() {
+    const r = remaining();
+    const on = st.s?.status === "in_progress" && live().time_limit_sec > 0 && r <= 0 && !st.ending;
+    ui.setCountdown(on ? Math.max(0, overtime() + r) : null);
   }
 
   function head() {
@@ -111,20 +120,38 @@ export async function render(view, sid, ctx) {
     st.local = L; st.note = note;
     if (L !== "live") ui.setState(["connecting", "preparing", "ending"].includes(L) ? "thinking" : "idle");
     else if (!st.talking) ui.setState("listening");
+    drawOvertime();
     drawDock();
   };
 
   // ---------- 計時、心跳、存檔 ----------
   function startTimers() {
     clearInterval(st.clock); clearInterval(st.hb); clearInterval(st.flusher);
+    st.tickAt = Date.now();
     st.clock = setInterval(() => {
       if (!st.s || st.s.status !== "in_progress") return;
-      st.s.elapsed_sec += 1;
+      // 用實際經過的時間算：分頁在背景時瀏覽器會放慢計時器，只加 1 會愈走愈慢、時間到了也不會結束
+      const passed = Math.floor((Date.now() - st.tickAt) / 1000);
+      if (passed < 1) return;
+      if (passed > CLOCK_JUMP_SEC) { resyncClock(); return; }
+      st.tickAt += passed * 1000;
+      const before = st.s.elapsed_sec;
+      st.s.elapsed_sec += passed;
       const b = $("#hBadge");
       if (b) b.textContent = clockText();
-      if (st.s.elapsed_sec % 15 === 0) drawDock();
+      if (Math.floor(st.s.elapsed_sec / 15) !== Math.floor(before / 15)) drawDock();
       const r = remaining();
-      if (!st.wrapped && st.call && r <= (live().wrap_up_sec || 90)) {
+      drawOvertime();
+      if (r <= -overtime()) {                                  // 倒數完：不管誰在說話都強制結束（失敗就隔幾秒再試）
+        if (!st.ending && Date.now() >= st.retryAt) finish("completed");
+        return;
+      }
+      if (r <= 0 && !st.timeUp && st.local === "live") {       // 時間到：請 Ava 立刻道別
+        st.timeUp = st.wrapped = true;
+        st.call?.instruct(live().time_up_cue);
+        st.events.push({ type: "live_time_up", at: new Date().toISOString() });
+        st.lastTalk = Date.now();
+      } else if (!st.wrapped && st.local === "live" && r <= (live().wrap_up_sec || 90)) {
         st.wrapped = true;
         st.call.instruct(live().wrap_up_cue);
         st.events.push({ type: "live_wrap_up", at: new Date().toISOString() });
@@ -133,8 +160,8 @@ export async function render(view, sid, ctx) {
       const quiet = Date.now() - st.lastTalk;
       if (st.wrapped && st.local === "live" && !st.ending && (quiet >= WRAP_QUIET_MS || (r <= 0 && quiet >= TIME_UP_QUIET_MS))) {
         finish("completed");
-      } else if (r <= -OVERTIME_SEC && !st.ending) finish("completed");
-    }, 1000);
+      }
+    }, 250);
     st.hb = setInterval(() => {
       if (!st.s || st.s.status !== "in_progress") return;
       const events = st.events.splice(0);
@@ -142,6 +169,17 @@ export async function render(view, sid, ctx) {
         .catch(() => st.events.unshift(...events));
     }, (st.s?.limits?.heartbeat_sec || 15) * 1000);
     st.flusher = setInterval(() => flushTurns(), FLUSH_MS);
+  }
+
+  /** 電腦睡眠醒來：以後端的時間為準；後端已經因為沒有心跳而暫停時，走一般的回到面試流程。 */
+  async function resyncClock() {
+    st.tickAt = Date.now();
+    let s;
+    try { s = await get(`/interviews/${sid}`); } catch { return; }
+    if (!alive() || st.ending) return;
+    if (s.status !== "in_progress") { sync(); return; }
+    st.s.elapsed_sec = s.elapsed_sec;
+    st.tickAt = Date.now();
   }
 
   function stopTimers() { clearInterval(st.clock); clearInterval(st.hb); clearInterval(st.flusher); }
@@ -248,6 +286,7 @@ export async function render(view, sid, ctx) {
       await call.connect(async (sdp) => {
         const r = await post(`/interviews/${sid}/live/connect`, { sdp });
         st.s.elapsed_sec = r.elapsed_sec;
+        st.tickAt = Date.now();
         return r.sdp;
       });
       if (st.local === "connecting") setLocal("live");
@@ -333,13 +372,18 @@ export async function render(view, sid, ctx) {
   async function finish(reason) {
     if (st.ending) return;
     st.ending = true;
+    drawOvertime();
     setLocal("ending");
+    // 先切斷雙方的聲音，再等通話正常關閉（最多 5 秒）與存檔，不讓 Ava 在這段時間繼續說
+    ui.stopAvatar();
+    if (st.call?.audio) st.call.audio.muted = true;
+    st.call?.mute(true);
     await hangUp();
     try {
       const r = await post(`/interviews/${sid}/end`, { expected_version: null, reason });
       st.s = r.session;
       st.ended = true;
-    } catch (e) { st.ending = false; errorToast(e); setLocal("error"); return; }
+    } catch (e) { st.ending = false; st.retryAt = Date.now() + 5000; errorToast(e); setLocal("error"); return; }
     return finished();
   }
 
