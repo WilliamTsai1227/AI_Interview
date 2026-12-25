@@ -410,7 +410,9 @@ export async function render(view, sid, ctx) {
     await finished();
     // 剛在這裡結束（時間到或按結束）：直接帶去報告頁，報告頁會顯示評分進度、好了會通知。
     // 重新打開已經結束的面試不會走到這裡，可以留下來看對話紀錄
-    if (st.s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，面試官正在整理報告"); }
+    if (!alive()) return;
+    if (st.s.status === "completed") { location.hash = `#report/${sid}`; toast("面試結束，面試官正在整理報告"); }
+    else { location.hash = "#new"; toast("面試已結束，這場沒有回答內容，不會產生報告"); }     // 沒聊到內容：不用再按「回到開始面試」
   }
 
   async function finished() {
