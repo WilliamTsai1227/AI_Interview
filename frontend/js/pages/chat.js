@@ -406,6 +406,7 @@ export async function render(view, sid, ctx) {
     await loadMe(); renderSide();
     // 剛在這裡問完最後一題（live）：直接帶去報告頁；重新打開已經結束的面試則留在這裡看對話
     if (live && s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，面試官正在評分"); return; }
+    if (live && alive()) { location.hash = "#new"; toast("面試已結束，這場沒有回答內容，不會產生報告"); return; }
     if (s.status === "completed") reportCard();
     setLocal("done");
   }

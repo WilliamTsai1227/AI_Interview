@@ -2,6 +2,7 @@
 // 前端只負責：連線、顯示雙方字幕、把字幕一段一段存回後端、時間到提醒收尾。題目切分與評分在結束後由後端做。
 import { api, get, post, sse } from "../api.js";
 import { $, clear, dots, h, icon, replace } from "../dom.js";
+import { coach } from "../components/coach.js";
 import { LiveCall } from "../interview/live.js";
 import { fullscreenBtn, stage } from "../interview/stage.js";
 import { requestMic } from "../interview/recorder.js";
@@ -87,14 +88,19 @@ export async function render(view, sid, ctx) {
     if (L === "loading" || L === "preparing") { mid = [dots(), L === "preparing" ? "面試官正在讀你的履歷和職缺⋯" : "載入中⋯"]; tip = "面試官會先看過履歷與職缺，整理好要問的重點。"; }
     else if (L === "start" || L === "rejoin") {
       mid = [L === "start" ? "準備好就開始，面試官會先打招呼" : "對談中斷了，按下按鈕重新接上"];
-      btn = h("button", { class: "btn pri sm", type: "button", onclick: () => (L === "start" ? begin() : connect()) }, icon("mic"), L === "start" ? "開始對談" : "繼續對談");
+      btn = h("button", { class: L === "start" ? "btn pri" : "btn pri sm", id: L === "start" ? "liveStart" : null, type: "button",
+        onclick: () => (L === "start" ? begin() : connect()) }, icon("mic"), L === "start" ? "開始對談" : "繼續對談");
     } else if (L === "connecting") { mid = [dots(), "正在接通面試官⋯"]; }
     else if (L === "live") {
       left = h("button", { class: "btn ghost sm", type: "button", "aria-pressed": String(!!st.call?.muted), onclick: () => toggleMute() },
         icon("mic"), st.call?.muted ? "取消靜音" : "靜音");
+      // 每次接通都是面試官先開口（開場招呼或接回時的提示），他開口前不要叫使用者先講
+      const waiting = !st.avaSpoke && st.talking !== "you";
       mid = st.call?.muted ? ["已靜音，面試官聽不到你"]
         : st.talking === "ava" ? [dots(), "面試官正在說話⋯"]
-          : [h("span", { class: "recdot" }), st.talking === "you" ? "正在聽你說⋯" : "面試官在聽，直接開口回答"];
+          : waiting ? [dots(), st.waitLong ? "面試官還沒開口？可以先說聲「你好」" : "已接通，面試官會先開口，請稍等⋯"]
+            : [h("span", { class: "recdot" }), st.talking === "you" ? "正在聽你說⋯" : "面試官在聽，直接開口回答"];
+      if (waiting) tip = "等面試官說完第一個問題再回答；之後直接開口就好，想插話也可以直接說。";
     } else if (L === "lost") {
       mid = ["連線中斷了，剛才的對話都已保存"];
       btn = h("button", { class: "btn pri sm", type: "button", onclick: () => reconnect() }, "重新連線");
@@ -119,10 +125,23 @@ export async function render(view, sid, ctx) {
     if (L === "live" && st.local !== "live") st.lastTalk = Date.now();     // 剛接通（含暫停後回來）重新計算安靜時間
     st.local = L; st.note = note;
     if (L !== "live") ui.setState(["connecting", "preparing", "ending"].includes(L) ? "thinking" : "idle");
-    else if (!st.talking) ui.setState("listening");
+    else if (!st.talking) ui.setState(st.avaSpoke ? "listening" : "thinking");
     drawOvertime();
     drawDock();
+    syncCoach();
   };
+
+  // 面試官準備好、等使用者按「開始對談」：打亮按鈕並跳出提示（按了、關掉提示、或狀態改變就收起來）
+  function syncCoach() {
+    const want = st.local === "start" && !st.coachOff && alive();
+    if (want && !st.coachStop) {
+      st.coachStop = coach(() => document.getElementById("liveStart"), {
+        title: "面試官準備好了",
+        body: "按「開始對談」，面試官會先跟你打招呼，之後直接開口回答就好。",
+        onClose: () => { st.coachOff = true; st.coachStop = null; },
+      });
+    } else if (!want && st.coachStop) { st.coachStop(); st.coachStop = null; }
+  }
 
   // ---------- 計時、心跳、存檔 ----------
   function startTimers() {
@@ -264,16 +283,22 @@ export async function render(view, sid, ctx) {
     if (!alive()) return;
     const next = Math.max(live().next_seq || 0, st.call?.seq || 0);
     st.call?.teardown();
+    clearTimeout(st.waitTimer); st.waitTimer = null; st.avaSpoke = false; st.waitLong = false; st.talking = null;
     const call = new LiveCall(st.stream, {
       onState: (x, info) => {
         if (call !== st.call || !alive()) return;
         // info：斷線原因與當下的網路／分頁／連線狀態（見 interview/live.js 的 diag），立刻送出，不等下一次心跳
         if (x === "lost") { st.events.push({ type: "rtc_lost", ...info, at: new Date().toISOString() }); beat(); flushTurns(); setLocal("lost"); return; }
         if (x === "ava" || x === "you") {
+          if (x === "ava" && !st.avaSpoke) { st.avaSpoke = true; clearTimeout(st.waitTimer); }
           if (st.talking !== x) { st.talking = x; ui.setState(x === "ava" ? "speaking" : "listening"); if (x === "you") ui.setCaption(""); drawDock(); }
           return;
         }
-        if (x === "live") setLocal("live");
+        if (x === "live") {
+          // 面試官遲遲沒開口（模型偶爾會等使用者先出聲），10 秒後改提示，讓使用者知道可以先打招呼
+          if (!st.avaSpoke && !st.waitTimer) st.waitTimer = setTimeout(() => { if (call === st.call && alive() && !st.avaSpoke) { st.waitLong = true; drawDock(); } }, 10000);
+          setLocal("live");
+        }
       },
       onAudio: (stream) => ui.voice(stream, call.audio),
       onDelta: (t) => bubble(t),
@@ -395,7 +420,9 @@ export async function render(view, sid, ctx) {
     await finished();
     // 剛在這裡結束（時間到或按結束）：直接帶去報告頁，報告頁會顯示評分進度、好了會通知。
     // 重新打開已經結束的面試不會走到這裡，可以留下來看對話紀錄
-    if (st.s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，面試官正在整理報告"); }
+    if (!alive()) return;
+    if (st.s.status === "completed") { location.hash = `#report/${sid}`; toast("面試結束，面試官正在整理報告"); }
+    else { location.hash = "#new"; toast("面試已結束，這場沒有回答內容，不會產生報告"); }     // 沒聊到內容：不用再按「回到開始面試」
   }
 
   async function finished() {
@@ -456,6 +483,7 @@ export async function render(view, sid, ctx) {
 
   return async () => {
     st.left = true;
+    st.coachStop?.(); clearTimeout(st.waitTimer);
     window.removeEventListener("pagehide", onUnload);
     stopTimers();
     st.reportStop?.();
