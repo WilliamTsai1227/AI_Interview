@@ -137,6 +137,7 @@ async def _live_out(conn: db.Connection, s) -> dict:
             "wrap_up_sec": settings.live_wrap_up_sec, "wrap_up_cue": iva.wrap_up_cue(s["language"]),
             "turn_count": turns["n"], "next_seq": turns["next_seq"],
             "tools": bool(settings.live_delegate_model),
+            "off_task_cue": iva.off_task_cue(s["language"]), "too_long_cue": iva.too_long_cue(s["language"]),
             "topics": [{"id": t["id"], "title": t["title"], "category": t["category"]} for t in brief.get("topics", [])]}
 
 

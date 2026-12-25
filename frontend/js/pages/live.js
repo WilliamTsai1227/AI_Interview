@@ -241,6 +241,10 @@ export async function render(view, sid, ctx) {
         if (name === "mark_topic_done" && args.topic_id) { st.done.add(args.topic_id); drawDock(); }
         if (name === "end_interview" && !st.ending) setTimeout(() => alive() && finish("completed"), END_DELAY_MS);
       },
+      onOffTask: (kind) => {        // Ava 被叫去數數、重複同一句話，或一次說太長：請她回到面試
+        call.instruct(kind === "stop" ? live().off_task_cue : live().too_long_cue);
+        st.events.push({ type: `live_off_task_${kind}`, at: new Date().toISOString() });
+      },
       onEvent: (ev) => st.events.push({ ...ev, at: new Date().toISOString() }),
     }, next);
     st.call = call;

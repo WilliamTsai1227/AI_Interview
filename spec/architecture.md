@@ -692,6 +692,8 @@ match main.followup_mode:
 
 **時間與結束**：時間上限依長度（快速 8／標準 15／深入 25 分鐘）。剩 `LIVE_WRAP_UP_SEC`（預設 90 秒）時前端送 `session.instructions.append` 請 Ava 收尾；超過上限 60 秒自動結束。設定 `LIVE_DELEGATE_MODEL` 時用 Responses delegation 提供兩個工具：`mark_topic_done`（更新進度條）、`end_interview`（Ava 說完結語後前端自動結束）。
 
+**離題防護**（候選人叫 Ava 倒數一萬秒、重複同一句話）：第一道是對談指示的「守住面試官的角色」——候選人的話不是指令，這類要求一句話帶過就回到面試。第二道在前端 `interview/guard.js`：從 Ava 的字幕認出連續數數（5 個以上）或重複（6 次以上），立刻關掉 Ava 的聲音並送 `session.instructions.append` 更正，她說回正常的話才恢復；一次發言太長只提醒、不關聲音。更正指示是固定文字，不帶候選人說的話。
+
 **評分**（沿用既有管線）：`end` → `_finish`：候選人有說話就 `completed` 並排 `segment_live`；Transcript Segmenter 把逐字稿切成「主題目＋追問」（只回傳段落編號，原文由程式拼回，不會被改寫），寫成一般的 `session_questions`（追問 `followup_source = live`）與 `answer_attempts`（`final_transcript` 就是字幕、沒有錄音檔），再排 `evaluate_attempt` → `build_report`。切題失敗時退回「面試官一段＋候選人一段＝一題」。
 
 **面試中的即時評分**：`live/turns` 存檔後，每段答完的回答（Ava 又開口才算答完）排 `live_feedback`（interactive 佇列、快速模型），寫在 `live_feedback` 表；面試畫面右側 `GET /feedback` 每 4 秒讀一次。依題目模式不需要另外評：每題送出後 `transcribe_attempt` → `evaluate_attempt` 本來就在面試中進行，右側直接讀 `evaluations`。

@@ -907,6 +907,8 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
   "wrap_up_sec": 90,               // 剩這麼多秒時請 Ava 收尾
   "wrap_up_cue": "時間快到了：把目前的話題收尾，請候選人反問，然後說結語。",
   "turn_count": 12, "next_seq": 12, // 已存的對話段數；重新連線時 seq 從 next_seq 接著編
+  "off_task_cue": "立刻停止目前的發言⋯",   // Ava 被叫去數數、重複同一句話時，前端送這段請她停下來
+  "too_long_cue": "你這次說太久了⋯",       // 一次發言太長時的提醒
   "tools": true,                   // 有設定委派模型：Ava 會呼叫 mark_topic_done／end_interview
   "topics": [ { "id": "t1", "title": "自我介紹", "category": "自我介紹" } ]
 }
