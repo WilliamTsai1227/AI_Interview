@@ -154,7 +154,7 @@ async function inviteReturn() {
   }
 }
 
-// 從產品介紹頁（/landing）貼了職缺：已登入就打開「貼上職缺內容」並預先填好，使用者確認後才建立；
+// 從產品介紹頁（/landing）貼了職缺：已登入就打開「新增職缺」並預先填好，使用者確認後才建立；
 // 訪客直接跳登入框並先記下內容，登入後自動幫他加入，不用再貼一次
 function landingJd() {
   const pending = S.guest ? null : takePendingJd();

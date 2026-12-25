@@ -63,6 +63,7 @@ LIMITS: dict[str, tuple[int, int]] = {          # action: (次數, 視窗秒數)
     "resume_upload": (20, 86400),
     "upload": (60, 3600),
     "target_create": (20, 3600),
+    "job_import": (30, 3600),                     # 貼網址讀職缺（每人）：每次會連外部網站
     "question_gen": (20, 3600),
     "question_gen_burst": (2, 10),                # 再出題：10 秒內最多 2 次（防連按）
     "prep_gen": (20, 3600),

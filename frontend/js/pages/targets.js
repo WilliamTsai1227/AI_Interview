@@ -39,7 +39,7 @@ async function list(view, ctx) {
         h("button", { class: "linkb", type: "button", onclick: () => { showAllJobs(); rerender(); } }, "全部顯示在側欄")) : null,
       tg.length ? h("button", { class: "addrow", type: "button", onclick: (e) => openMenu(e.currentTarget, addTargetMenuItems(), onAddTargetPick) }, icon("plus"), "新增職缺")
         : h("div", { class: "empty-note" }, h("p", null, feature("job_search") ? "還沒有職缺。貼上你想應徵的職缺，或到「職缺搜尋」挑一個。" : "還沒有職缺。貼上你想應徵的職缺就能開始準備。"),
-          h("button", { class: "btn pri", type: "button", onclick: () => openJd() }, icon("plus"), "貼上職缺內容"))));
+          h("button", { class: "btn pri", type: "button", onclick: () => openJd() }, icon("plus"), "新增職缺"))));
 }
 
 async function detail(view, tid, ctx) {
