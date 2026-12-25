@@ -1,4 +1,4 @@
-// 職缺詳情視窗：只顯示事實與 Ava 整理的摘要；一律提供「前往原始職缺頁」。
+// 職缺詳情視窗：只顯示事實與 AI 整理的摘要；一律提供「前往原始職缺頁」。
 import { del, get, post } from "../api.js";
 import { h, icon } from "../dom.js";
 import { renderSide } from "../shell.js";
@@ -12,7 +12,7 @@ export const jobType = (j) => [j.employment_type || "全職", MODE[j.work_mode] 
 export function sourceLine(j) {
   if (j.source === "user") return h("div", { class: "faint", style: "margin-top:10px" }, "這是你貼上的職缺內容");
   return h("div", { class: "faint", style: "margin-top:10px" },
-    `資料來源：${j.source_site_label || j.source_site || "外部網站"}・${ago(j.last_verified_at)}確認仍在招募・內容為 Ava 整理的摘要`);
+    `資料來源：${j.source_site_label || j.source_site || "外部網站"}・${ago(j.last_verified_at)}確認仍在招募・內容為 AI 整理的摘要`);
 }
 
 export function sourceButton(j, cls = "btn out") {
@@ -38,7 +38,7 @@ export async function openJob(jobId, { onChange } = {}) {
       pickTarget(tid);
       closeModal();
       location.hash = where === "new" ? "#new" : `#${where}/${tid}`;
-      if (!j.target_id) toast("已加入我的職缺，Ava 正在出題");
+      if (!j.target_id) toast("已加入我的職缺，AI 正在出題");
     } catch (e) { errorToast(e); }
   };
   const tags = h("div", { class: "row", style: "justify-content:center;margin-top:12px" },
@@ -75,6 +75,6 @@ export async function openJob(jobId, { onChange } = {}) {
           } catch (e) { errorToast(e); }
         } }, "刪除這個職缺"))
       : h("p", { class: "faint", style: "text-align:center;margin-top:14px" },
-        "練習後會自動加入我的職缺，Ava 會先幫你出好題目。職缺庫只有摘要，到原始職缺頁複製完整內容貼上，題目會更準。"),
+        "練習後會自動加入我的職缺，AI 會先幫你出好題目。職缺庫只有摘要，到原始職缺頁複製完整內容貼上，題目會更準。"),
   ] });
 }

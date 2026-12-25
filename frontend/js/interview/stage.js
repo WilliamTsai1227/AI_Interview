@@ -1,4 +1,4 @@
-// 面試畫面（依題目與 Live 共用）：左邊是 Ava 的即時人像與字幕，右邊是目前的問題、每題回答的評分與建議、對話紀錄。
+// 面試畫面（依題目與 Live 共用）：左邊是面試官的即時人像與字幕，右邊是目前的問題、每題回答的評分與建議、對話紀錄。
 // 側欄在進入面試時由 router 自動收起；第一次在面試畫面點擊時進入瀏覽器全螢幕（之後按 Esc 或右上角按鈕可離開）。
 // 人像：平常是「沒開鏡頭」的頭貼；後端有設定 Simli 時，開始面試後換成擬真人像（startAvatar），連不上或中途斷線就換回頭貼，面試照常進行。
 import { get } from "../api.js";
@@ -66,12 +66,12 @@ export function stage(view, sid) {
     h("span", { class: "cd-t" }, h("strong", null, "時間到，即將結束"), h("small", null, "倒數結束會自動掛斷")));
 
   const tile = h("div", { class: "tile" }, avatar.el,
-    h("div", { class: "tile-top" }, h("span", { class: "who" }, "Ava・面試官"), stateTag),
+    h("div", { class: "tile-top" }, h("span", { class: "who" }, "面試官"), stateTag),
     caption, countdown, selfBox, h("div", { class: "tile-tools" }, camBtn));
 
   // 右側欄
   const qLabel = h("div", { class: "faint" }, "目前的問題");
-  const qText = h("div", { class: "qtext" }, "Ava 還沒開始提問");
+  const qText = h("div", { class: "qtext" }, "面試官還沒開始提問");
   const fbList = h("div", { class: "fb-list" });
   const fbNote = h("p", { class: "faint fb-note", hidden: true });
   const announcer = h("div", { class: "sr-only", "aria-live": "polite" });    // 評分出來時給螢幕閱讀器念一句
@@ -147,7 +147,7 @@ export function stage(view, sid) {
     if (voiceStream) avatar.attach(voiceStream);
   }
 
-  /** Live：Ava 的音軌。擬真人像在用時交給它對嘴並播出，原本的 <audio> 靜音；否則給頭貼量音量。 */
+  /** Live：面試官的音軌。擬真人像在用時交給它對嘴並播出，原本的 <audio> 靜音；否則給頭貼量音量。 */
   function voice(stream, audioEl) {
     voiceStream = stream;
     voiceEl = audioEl;
@@ -208,7 +208,7 @@ export function stage(view, sid) {
     chatBox, avatar, scrollEnd, voice, startAvatar, stopAvatar,
     setState(x) {
       avatar.setState(x);
-      if (x === "listening") simli?.interrupt();      // 換你說話：丟掉 Ava 還沒播完的嘴型
+      if (x === "listening") simli?.interrupt();      // 換你說話：丟掉面試官還沒播完的嘴型
       stateTag.hidden = !STATE_TEXT[x];
       stateTag.textContent = STATE_TEXT[x] || "";
       stateTag.dataset.state = x;

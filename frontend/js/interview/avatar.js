@@ -1,5 +1,5 @@
-// 面試官 Ava 沒有影像時的畫面：像視訊會議裡對方沒開鏡頭，中間一個圓形頭貼。
-// Ava 說話時頭貼外圈會亮起並跟著音量起伏（Live 讀 WebRTC 音軌的音量；依題目模式的 TTS 沒有音軌可讀，說話時用節奏模擬）。
+// 面試官沒有影像時的畫面：像視訊會議裡對方沒開鏡頭，中間一個圓形頭貼。
+// 面試官說話時頭貼外圈會亮起並跟著音量起伏（Live 讀 WebRTC 音軌的音量；依題目模式的 TTS 沒有音軌可讀，說話時用節奏模擬）。
 // 擬真人像（simli.js）接上後由 stage.js 換掉這個畫面；介面相同：el / setState / attach / destroy。
 import { h } from "../dom.js";
 
@@ -11,8 +11,8 @@ export class Avatar {
     this.ctx = null;
     this.buf = null;
     this.ring = h("div", { class: "ava-ring" });
-    this.el = h("div", { class: "ava-off", role: "img", "aria-label": "面試官 Ava（未開啟鏡頭）" },
-      h("div", { class: "ava-pic" }, this.ring, h("div", { class: "ava-face" }, "A")));
+    this.el = h("div", { class: "ava-off", role: "img", "aria-label": "面試官（未開啟鏡頭）" },
+      h("div", { class: "ava-pic" }, this.ring, h("div", { class: "ava-face" }, "面")));
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -22,7 +22,7 @@ export class Avatar {
     this.el.dataset.state = state;
   }
 
-  /** Ava 的聲音（WebRTC 遠端音軌）：用音量驅動外圈。 */
+  /** 面試官的聲音（WebRTC 遠端音軌）：用音量驅動外圈。 */
   attach(stream) {
     this.detach();
     try {

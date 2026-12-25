@@ -1,7 +1,7 @@
 """目標職缺：練習單位。加入時一次完成「建立職缺 → 解析 → 出第一組題目 → 產生面試建議」。
 
 使用者可以編輯自己貼上的原始職缺內容；存檔只改文字並標記 jd_outdated，不會自動呼叫 AI。
-使用者按「依新內容重新出題」（regenerate）才重新解析職缺、換掉 Ava 出的題目、重新產生面試建議。
+使用者按「依新內容重新出題」（regenerate）才重新解析職缺、換掉 AI 出的題目、重新產生面試建議。
 """
 from uuid import UUID
 
@@ -283,7 +283,7 @@ def _check_raw(raw_text: str) -> str:
 
 
 async def regenerate(user_id: UUID, target_id: UUID) -> dict:
-    """依目前的原始職缺內容重新解析 → 換掉 Ava 出的題目（使用者自己加的保留）→ 重新產生面試建議。"""
+    """依目前的原始職缺內容重新解析 → 換掉 AI 出的題目（使用者自己加的保留）→ 重新產生面試建議。"""
     await redis.rate_limit("question_gen", str(user_id))
     async with tx() as conn:
         t = await fetch(conn, user_id, target_id, active_only=True)
@@ -293,7 +293,7 @@ async def regenerate(user_id: UUID, target_id: UUID) -> dict:
             "SELECT 1 FROM background_jobs WHERE dedupe_key = $1 AND status IN ('queued','running','retrying')",
             f"parse_job:{t['job_post_id']}")
         if busy:
-            raise AppError(409, "RESOURCE_NOT_READY", "Ava 正在出題，完成後再試一次")
+            raise AppError(409, "RESOURCE_NOT_READY", "AI 正在出題，完成後再試一次")
         cid = await wallet.hold(conn, user_id, "target_regenerate",
                                 await rates.price(conn, "target_regenerate"), detail={"target_id": str(target_id)})
         await conn.execute("UPDATE job_posts SET parse_status = 'pending' WHERE id = $1", t["job_post_id"])

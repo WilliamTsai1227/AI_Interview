@@ -350,7 +350,7 @@ erDiagram
         text work_mode
         text salary_text
         text_array tags
-        text summary "Ava 寫的摘要（不轉貼原文）"
+        text summary "AI 寫的摘要（不轉貼原文）"
         jsonb duties
         jsonb requirements
         text raw_text "使用者貼上的原文"
@@ -609,8 +609,8 @@ CREATE TABLE job_posts (
   salary_period    text CHECK (salary_period IN ('month','year')),
   tags             text[] NOT NULL DEFAULT '{}',
   about            text,                     -- 使用者貼上職缺時的「關於」
-  summary          text,                     -- 平台職缺：Ava 寫的 2–3 句摘要（不轉貼原文）
-  duties           jsonb NOT NULL DEFAULT '[]',   -- 平台職缺為 Ava 改寫的重點條列
+  summary          text,                     -- 平台職缺：AI 寫的 2–3 句摘要（不轉貼原文）
+  duties           jsonb NOT NULL DEFAULT '[]',   -- 平台職缺為 AI 改寫的重點條列
   requirements     jsonb NOT NULL DEFAULT '[]',
   category_id      uuid REFERENCES job_categories(id),
   seniority        text CHECK (seniority IN ('junior','mid','senior','lead')),
@@ -666,7 +666,7 @@ CREATE TABLE target_jobs (
 CREATE INDEX ix_target_jobs_user ON target_jobs(user_id, last_practiced_at DESC NULLS LAST) WHERE status = 'active';
 -- 「刪除目標職缺」= 硬刪除 target_jobs 及其面試紀錄（使用者貼上的職缺連 job_posts 一起刪）；archived 只剩舊資料
 
--- 職缺解讀（0020）：Ava 用白話說明職缺實際在做什麼、想找什麼人、要拿哪些經驗證明。跟職缺走，所有使用者共用。
+-- 職缺解讀（0020）：AI 用白話說明職缺實際在做什麼、想找什麼人、要拿哪些經驗證明。跟職缺走，所有使用者共用。
 -- 另開一張表不寫進 job_posts：寫入 job_posts 會更新 updated_at，讓面試建議誤判職缺有改
 CREATE TABLE job_insights (
   job_post_id     uuid PRIMARY KEY REFERENCES job_posts(id) ON DELETE CASCADE,
@@ -927,12 +927,12 @@ CREATE TABLE session_turns (
   PRIMARY KEY (session_id, seq)
 );
 
--- Live 面試中的參考評分：每段回答答完（Ava 又開口）就用快速模型評一次；正式分數仍是結束後切題的 evaluations
+-- Live 面試中的參考評分：每段回答答完（面試官又開口）就用快速模型評一次；正式分數仍是結束後切題的 evaluations
 CREATE TABLE live_feedback (
   session_id   uuid NOT NULL REFERENCES interview_sessions(id) ON DELETE CASCADE,
   seq          int  NOT NULL,                -- 這段回答第一句的 seq
   answer_seqs  int[] NOT NULL,
-  question     text NOT NULL,                -- Ava 這段說的話（原文）
+  question     text NOT NULL,                -- AI 這段說的話（原文）
   answer       text NOT NULL,
   status       text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','done','skipped','failed')),
   title        text,                         -- 這題在問什麼（一句話）

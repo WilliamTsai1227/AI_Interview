@@ -25,7 +25,7 @@ class TargetIn(BaseModel):
     job_post_id: UUID | None = None
     resume_id: UUID | None = None
     source_url: str | None = Field(default=None, max_length=1000)
-    # 貼上職缺時自己填的職稱、公司名稱（選填）：有填就直接用，Ava 解析時不會覆蓋
+    # 貼上職缺時自己填的職稱、公司名稱（選填）：有填就直接用，AI 解析時不會覆蓋
     title: str | None = Field(default=None, max_length=120)
     company_name: str | None = Field(default=None, max_length=120)
 

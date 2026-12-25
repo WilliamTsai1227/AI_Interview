@@ -3,7 +3,7 @@
 - 準備：worker 讀職缺、履歷、題庫（種子），產生面試官簡報（live_brief）→ 場次 ready。
 - 對談：前端呼叫 connect，後端組好指示並代理 SDP 交換給 GPT-Live；之後音訊與字幕都是瀏覽器 ↔ OpenAI 直連，
   後端不持有長連線。前端把字幕整理成一段一段的發言，用 turns 存檔（可重送）。
-- 面試中：每段回答答完（Ava 又開口），排 live_feedback 用快速模型即時評分，給右側欄顯示（只是參考）。
+- 面試中：每段回答答完（面試官又開口），排 live_feedback 用快速模型即時評分，給右側欄顯示（只是參考）。
 - 結束：service._finish 排 segment_live → 逐字稿切成主題目＋追問，寫成一般的 session_questions／answer_attempts，
   之後沿用 evaluate_attempt → build_report。
 """

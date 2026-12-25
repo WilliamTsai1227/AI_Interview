@@ -63,7 +63,7 @@ async function bank(view, tid, ctx) {
             const had = new Set(items().map((q) => q.id));
             await load();
             g.fresh = new Set(items().filter((q) => !had.has(q.id)).map((q) => q.id));     // 剛出好的題目閃一下
-            if (r.status === "failed") toast("Ava 這次沒有出題成功，請再試一次");
+            if (r.status === "failed") toast("AI 這次沒有出題成功，請再試一次");
             else toast(r.created_item_count ? `新增了 ${r.created_item_count} 題到題庫${r.skipped_duplicates ? `，有 ${r.skipped_duplicates} 題和現有題目重複，已略過` : ""}` : "題庫裡已經有這些題目了");
             draw();
             return;
@@ -101,11 +101,11 @@ async function bank(view, tid, ctx) {
   function followupMenu(anchor, q) {
     const f = q.followup;
     openMenu(anchor, [
-      { title: "面試中，Ava 聽完你這題的回答後要不要追問？" },
+      { title: "面試中，面試官聽完你這題的回答後要不要追問？" },
       { label: "不追問", v: "none", checked: f.mode === "none" },
-      ...[1, 2, 3].map((n) => ({ label: `固定追問 ${n} 次`, sub: n === 2 ? "例如主題目加 2 個追問，共三輪" : "次數固定，內容由 Ava 依你的回答寫", v: `fixed${n}`, checked: f.mode === "fixed" && f.count === n })),
-      { label: "由 Ava 判斷（最多 1 次）", sub: "回答不夠完整時才追問", v: "adaptive1", checked: f.mode === "adaptive" && f.count === 1 },
-      { label: "由 Ava 判斷（最多 2 次）", v: "adaptive2", checked: f.mode === "adaptive" && f.count === 2 },
+      ...[1, 2, 3].map((n) => ({ label: `固定追問 ${n} 次`, sub: n === 2 ? "例如主題目加 2 個追問，共三輪" : "次數固定，內容由面試官依你的回答寫", v: `fixed${n}`, checked: f.mode === "fixed" && f.count === n })),
+      { label: "由面試官判斷（最多 1 次）", sub: "回答不夠完整時才追問", v: "adaptive1", checked: f.mode === "adaptive" && f.count === 1 },
+      { label: "由面試官判斷（最多 2 次）", v: "adaptive2", checked: f.mode === "adaptive" && f.count === 2 },
       { label: "預設追問（自己寫）", sub: "照你寫的追問依序問", v: "planned", checked: f.mode === "planned" },
     ], (v) => {
       const body = v === "none" ? { mode: "none" } : v.startsWith("fixed") ? { mode: "fixed", count: +v.slice(5) }
@@ -152,7 +152,7 @@ async function bank(view, tid, ctx) {
       h("div", { class: "bd" }, h("div", { class: "qt" }, q.text),
         h("div", { class: "meta" }, `${q.category}・${DIFF[q.difficulty]}`,
           // 寫明是「面試中」的追問：只寫「追問」時，使用者會以為是可以在這裡打字跟 AI 對話
-          h("button", { class: "fu-pill", type: "button", title: "設定模擬面試時，Ava 聽完這題的回答後要不要再追問",
+          h("button", { class: "fu-pill", type: "button", title: "設定模擬面試時，面試官聽完這題的回答後要不要再追問",
             onclick: (e) => followupMenu(e.currentTarget, q) }, icon("chat"), `面試中是否追問：${fuLabel(f)}`, icon("chev"))),
         planned),
       h("div", { class: "ops" },
@@ -180,13 +180,13 @@ async function bank(view, tid, ctx) {
           const lines = v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
           adding = false;
           if (lines.length === 1) {
-            act(() => post(`/targets/${tid}/questions`, { text: v, category: cat }), "已新增，排在 Ava 的題目前面");
+            act(() => post(`/targets/${tid}/questions`, { text: v, category: cat }), "已新增，排在 AI 的題目前面");
             return;
           }
-          // 一次貼上多題：自己的題目會排在 Ava 出的題目前面，面試時先問
+          // 一次貼上多題：自己的題目會排在 AI 出的題目前面，面試時先問
           let r = null;
           act(async () => { r = await post(`/targets/${tid}/questions/bulk`, { texts: lines, category: cat }); }).then(() => {
-            if (r) toast(`已新增 ${r.added} 題${r.skipped ? `（${r.skipped} 題重複，已略過）` : ""}，排在 Ava 的題目前面`);
+            if (r) toast(`已新增 ${r.added} 題${r.skipped ? `（${r.skipped} 題重複，已略過）` : ""}，排在 AI 的題目前面`);
           });
         } }, "儲存"), catBtn,
         h("button", { class: "btn ghost sm", type: "button", onclick: () => { adding = false; draw(); } }, "取消"))));
@@ -201,7 +201,7 @@ async function bank(view, tid, ctx) {
       h("button", { class: "linkb", type: "button", onclick: () => {
         let r = null;
         act(async () => { r = await post("/me/questions/apply", { target_ids: [tid] }); })
-          .then(() => { if (r) toast(r.added ? `已從常用題目加入 ${r.added} 題，排在 Ava 的題目前面` : "常用題目都已經在這裡了"); });
+          .then(() => { if (r) toast(r.added ? `已從常用題目加入 ${r.added} 題，排在 AI 的題目前面` : "常用題目都已經在這裡了"); });
       } }, icon("plus"), `加入常用題目（${bankN} 題）`),
       h("span", null, "・"), h("a", { class: "linkb", href: "#bank" }, "編輯常用題目"));
   }
@@ -213,13 +213,13 @@ async function bank(view, tid, ctx) {
       (v) => { g.cats.has(v) ? g.cats.delete(v) : g.cats.add(v); draw(); catMenu(wrap.querySelector("#gCat")); });
     const preparing = data.status === "preparing";
     const loading = g.sending || g.gen || data.pending_generation;
-    // 出題中：提示放在題目最上面（新題目出好也會排在最前面），使用者一眼就知道 Ava 正在出題，不會以為沒反應又按一次
+    // 出題中：提示放在題目最上面（新題目出好也會排在最前面），使用者一眼就知道 AI 正在出題，不會以為沒反應又按一次
     const genHint = loading && !preparing ? h("div", { class: "qgen", role: "status" },
-      h("p", { class: "faint qgen-t" }, dots(), g.genN ? `Ava 正在出 ${g.genN} 題，出好會排在最前面⋯` : "Ava 正在出題，出好會排在最前面⋯"),
+      h("p", { class: "faint qgen-t" }, dots(), g.genN ? `AI 正在出 ${g.genN} 題，出好會排在最前面⋯` : "AI 正在出題，出好會排在最前面⋯"),
       skel(2)) : null;
     replace(wrap,
       jobHead({ ...target, question_set: { ...target.question_set, item_count: items().length } }, "questions"),
-      h("p", { class: "muted" }, "練習這個職缺時，Ava 會照這個順序提問。想加強什麼就告訴她，她會依你的履歷和這個職缺再出幾題。",
+      h("p", { class: "muted" }, "練習這個職缺時，面試官會照這個順序提問。想加強什麼就告訴 AI，AI 會依你的履歷和這個職缺再出幾題。",
         items().length > 1 ? h("span", { class: "qtip" }, icon("grip", 14), "按住題目左邊的把手上下拖曳，就能調整順序") : null),
       h("div", { class: "composer", style: "margin-top:16px" }, note,
         h("div", { class: "c-bar" },
@@ -232,8 +232,8 @@ async function bank(view, tid, ctx) {
           costTag("questions_generate"),
           h("button", { class: "send", type: "button", "aria-label": "生成題目", disabled: !!loading || preparing, onclick: generate }, icon("up")))),
       h("div", { style: "margin-top:22px" },
-        preparing ? [skel(2), h("p", { class: "faint", style: "padding:6px 10px" }, "Ava 正在依職缺出第一組題目⋯")] : null,
-        !items().length && !loading && !preparing ? h("p", { class: "muted", style: "padding:14px 10px" }, "這個職缺還沒有題目。在上面輸入你想加強的方向，按 ↑ 讓 Ava 生成。") : null,
+        preparing ? [skel(2), h("p", { class: "faint", style: "padding:6px 10px" }, "AI 正在依職缺出第一組題目⋯")] : null,
+        !items().length && !loading && !preparing ? h("p", { class: "muted", style: "padding:14px 10px" }, "這個職缺還沒有題目。在上面輸入你想加強的方向，按 ↑ 讓 AI 生成。") : null,
         genHint,
         h("div", { class: "qlist" }, items().map(row)),
         addRow(), bankRow()));

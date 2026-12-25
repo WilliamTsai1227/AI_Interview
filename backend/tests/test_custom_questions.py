@@ -1,4 +1,4 @@
-"""自己準備的面試題目：一次貼上多題、排在 Ava 的題目前面，開始面試時可以只問自己的題目。"""
+"""自己準備的面試題目：一次貼上多題、排在 AI 的題目前面，開始面試時可以只問自己的題目。"""
 import uuid
 
 from app.core import db
@@ -14,7 +14,7 @@ def _target(client) -> tuple[dict, str]:
 
 
 def _seed_ai(client, tid: str, n: int = 2) -> None:
-    """測試環境沒有跑 worker，Ava 的題目直接寫進題組。"""
+    """測試環境沒有跑 worker，AI 的題目直接寫進題組。"""
     async def ins():
         async with db.connection() as conn:
             sid = await conn.fetchval("SELECT id FROM question_sets WHERE target_job_id = $1", uuid.UUID(tid))
@@ -43,7 +43,7 @@ def test_bulk_paste_cleans_dedupes_and_goes_first(client):
     assert [i["source"] for i in items[:4]] == ["user", "user", "user", "ai"]
     assert [i["order_no"] for i in items] == list(range(1, len(items) + 1))
 
-    # 之後再單獨加一題：接在自己的題目後面，仍在 Ava 的題目前面
+    # 之後再單獨加一題：接在自己的題目後面，仍在 AI 的題目前面
     client.post(f"{API}/targets/{tid}/questions", headers=user, json={"text": "為什麼想離開現職？"})
     items = _items(client, user, tid)
     assert items[3]["text"] == "為什麼想離開現職？" and items[4]["source"] == "ai"

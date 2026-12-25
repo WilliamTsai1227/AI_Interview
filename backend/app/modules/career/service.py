@@ -220,7 +220,7 @@ async def _read_link(url: str, user_id: UUID) -> dict:
         try:
             analysis = (await ca.analyze_repo(r, user_id=user_id)).model_dump()
         except Exception as e:
-            return {"url": url, "status": "failed", "error": f"讀到了程式碼，但 Ava 審閱失敗：{str(e)[:80]}", "kind": "repo", "repo": m,
+            return {"url": url, "status": "failed", "error": f"讀到了程式碼，但 AI 審閱失敗：{str(e)[:80]}", "kind": "repo", "repo": m,
                     "files_read": [f["path"] for f in r["files"]]}
         try:
             await redis.client().set(key, json.dumps(analysis, ensure_ascii=False), ex=REPO_CACHE_SEC)

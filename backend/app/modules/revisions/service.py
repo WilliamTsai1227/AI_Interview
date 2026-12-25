@@ -25,7 +25,7 @@ from app.workers.queue import enqueue, tx
 
 log = structlog.get_logger()
 MAX_TARGETS = 3
-MAX_CARDS = 10              # Ava 產生的卡片上限（GitHub 作品卡另外算，每個 repo 一張）
+MAX_CARDS = 10              # AI 產生的卡片上限（GitHub 作品卡另外算，每個 repo 一張）
 CHANGES = ("keep", "edit", "new", "remove")
 KINDS = ("gap", "quantify", "missing", "clarify", "prune")
 KIND_ORDER = {k: i for i, k in enumerate(("gap", "quantify", "clarify", "missing", "prune"))}
@@ -432,7 +432,7 @@ async def handle_cards(payload: dict) -> None:
     found.sort(key=lambda c: KIND_ORDER[c["kind"]])          # 先補再刪
     cards = rv.portfolio_cards(portfolio) + found + ([dict(rv.TRIM_CARD)] if found else [])
     if not cards:
-        return await _fail(rid, RuntimeError("Ava 沒有想到要問的問題，請再試一次"))
+        return await _fail(rid, RuntimeError("AI 沒有想到要問的問題，請再試一次"))
     async with db.connection() as conn:
         await conn.execute("UPDATE resume_revisions SET status = 'answering', stage = NULL, cards = $2 WHERE id = $1 AND status = 'carding'",
                            rid, cards)

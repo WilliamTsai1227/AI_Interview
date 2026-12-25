@@ -239,7 +239,7 @@ function settingsTab(body, plans, packs, cfg, rates, draw) {
 
 // ---------- 功能價格 ----------
 const RATE_LABEL = [
-  ["target_create", "新增職缺"], ["target_regenerate", "依新內容重新出題"], ["questions_generate", "請 Ava 再出題"],
+  ["target_create", "新增職缺"], ["target_regenerate", "依新內容重新出題"], ["questions_generate", "請 AI 再出題"],
   ["prep_more", "再多幾題建議"], ["interview_quick", "標準面試：快速 3 題"], ["interview_standard", "標準面試：5 題"],
   ["interview_deep", "標準面試：深入 8 題"], ["live_base", "Live：開場固定"], ["live_per_minute", "Live：每分鐘"],
   ["career_plan", "能力落差分析"], ["resume_revision", "履歷修改"], ["resume_parse", "上傳履歷"], ["assistant_chat", "找職缺助理（每問一次）"],

@@ -22,7 +22,7 @@ python3 design/forma-preserved/server.py
 
 ## 保留的設計
 
-- AI Interview 品牌、原本的圖示與 Ava。
+- AI Interview 品牌、原本的圖示與 AI。
 - 260px 可收合側欄、直接列出的職缺、面試報告／履歷修改／能力落差分析，以及底部帳號。
 - 新面試的置中版型：標題、說明、職缺／履歷／設定、開始面試、本次題目。
 - 依題目／Live、長度、面試官風格與語言的原始設定操作。

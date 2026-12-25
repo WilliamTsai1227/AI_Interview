@@ -57,7 +57,7 @@ const tools = [
     category: "面試練習",
     symbol: "circle",
     description:
-      "讓 Ava 依照你的目標職缺提問，在一次次對話中，找到回答的節奏。",
+      "讓面試官依照你的目標職缺提問，在一次次對話中，找到回答的節奏。",
     placeholder: "想特別練習哪個面向？",
   },
   {
@@ -244,7 +244,7 @@ function overview() {
         el(
           "p",
           {},
-          "準備面試，也是在整理自己。讓 Ava 陪你釐清經驗、練習表達，把每一次機會，變成有準備的選擇。",
+          "準備面試，也是在整理自己。讓 AI 陪你釐清經驗、練習表達，把每一次機會，變成有準備的選擇。",
         ),
         el(
           "div",
@@ -316,8 +316,8 @@ function overview() {
         el(
           "div",
           { class: "coach-head" },
-          el("span", {}, "Ava 的一點觀察"),
-          el("span", { class: "coach-sign" }, "Ava."),
+          el("span", {}, "AI 的一點觀察"),
+          el("span", { class: "coach-sign" }, "AI."),
         ),
         el(
           "blockquote",
@@ -527,7 +527,7 @@ function practicePage() {
       el(
         "aside",
         { class: "practice-note" },
-        el("span", { class: "coach-sign" }, "Ava."),
+        el("span", { class: "coach-sign" }, "AI."),
         el("h2", {}, "Think. Speak. Refine."),
         el(
           "p",
@@ -610,7 +610,7 @@ function stage() {
       el(
         "div",
         { class: "stage-meta" },
-        el("span", {}, `Ava / ${p.job.company} · ${p.job.role}`),
+        el("span", {}, `AI / ${p.job.company} · ${p.job.role}`),
         el(
           "span",
           {},
@@ -798,7 +798,7 @@ function identityPage() {
           {},
           el("div", { class: "serif-specimen" }, "forma. Aa"),
           el("p", {}, "Georgia / 品牌與編輯字體"),
-          el("p", {}, "Noto Serif TC / Ava 的觀察與面試提問"),
+          el("p", {}, "Noto Serif TC / 面試官的觀察與面試提問"),
         ),
         el(
           "div",
@@ -868,7 +868,7 @@ function openTool(id) {
       error.textContent = "";
       generating = true;
       submit.disabled = true;
-      submit.textContent = "Ava 正在整理…";
+      submit.textContent = "AI 正在整理…";
       const prompt = input.value.trim(),
         mode = model.value;
       generationTimer = setTimeout(() => {
@@ -945,7 +945,7 @@ function showResult(t, result, record) {
         onclick: () => d.close(),
       }),
     ),
-    el("span", { class: "result-label" }, "Ava / 示範整理"),
+    el("span", { class: "result-label" }, "AI / 示範整理"),
     el("div", { class: "result-copy" }, result),
     el(
       "p",

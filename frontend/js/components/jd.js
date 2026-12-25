@@ -1,4 +1,4 @@
-// 貼上新職缺：加入目標職缺後，Ava 自動出第一組題目並產生面試建議。
+// 貼上新職缺：加入目標職缺後，AI 自動出第一組題目並產生面試建議。
 import { post } from "../api.js";
 import { h } from "../dom.js";
 import { rerender } from "../router.js";
@@ -8,17 +8,17 @@ import { costTag, insufficientDialog, rememberReturn } from "./wallet.js";
 import { closeModal, openModal, toast } from "../ui.js";
 import { isGuest, openLogin, savePendingJd } from "../guest.js";
 
-const JD_LOGIN = "登入後就能貼上職缺，Ava 會依職缺和你的履歷出題。";
+const JD_LOGIN = "登入後就能貼上職缺，AI 會依職缺和你的履歷出題。";
 
 // text、url：預先填好的內容（從產品介紹頁貼過來的、訪客登入前貼好的）；submit：打開後直接送出（登入完回來）
 // 訪客一按就跳登入框，不先打開表單，免得誤會不用登入就能用；帶了內容（從產品介紹頁貼的）先記下來，登入後自動加入
 export function openJd({ after, text, url: link0, submit = false } = {}) {
   if (isGuest()) {
     if (text?.trim()) savePendingJd(text.trim(), (link0 || "").trim());
-    openLogin({ reason: text?.trim() ? "登入後就會把這個職缺加入「我的職缺」，Ava 會馬上開始出題。" : JD_LOGIN });
+    openLogin({ reason: text?.trim() ? "登入後就會把這個職缺加入「我的職缺」，AI 會馬上開始出題。" : JD_LOGIN });
     return;
   }
-  // 職缺名稱、公司名稱選填（沒填 Ava 會從內容整理）；有填就照填的，Ava 不會改
+  // 職缺名稱、公司名稱選填（沒填 AI 會從內容整理）；有填就照填的，AI 不會改
   const title = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Senior Frontend Engineer" });
   const company = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Acme Inc." });
   const ta = h("textarea", { class: "inp", rows: 8, style: "min-height:170px", value: text || undefined,
@@ -41,7 +41,7 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
       await Promise.all([loadTargets(), loadMe()]);
       closeModal();
       renderSide();
-      toast("已加入我的職缺，Ava 正在出題");
+      toast("已加入我的職缺，AI 正在出題");
       if (after) after(target);
       else if (location.hash !== "#new") location.hash = "#new";
       else rerender();
@@ -59,11 +59,11 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
     }
   } }, "加入我的職缺");
   openModal({ title: "貼上新職缺", cls: "sm", body: [
-    h("p", { class: "muted" }, "加入「我的職缺」後，Ava 會整理工作內容與條件，並自動出第一組題目。"),
+    h("p", { class: "muted" }, "加入「我的職缺」後，AI 會整理工作內容與條件，並自動出第一組題目。"),
     h("div", { class: "jd-names" },
       h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺名稱", h("small", null, "選填")), title),
       h("label", { class: "cfield" }, h("span", { class: "k" }, "公司名稱", h("small", null, "選填")), company)),
-    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺描述內容", h("small", null, "名稱沒填的話，Ava 會從這裡整理出來")), ta),
+    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺描述內容", h("small", null, "名稱沒填的話，AI 會從這裡整理出來")), ta),
     h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺網址", h("small", null, "選填")), url), err,
     h("div", { class: "row", style: "justify-content:flex-end;align-items:center;margin-top:14px;gap:8px" },
       costTag("target_create", "加入後扣"),
