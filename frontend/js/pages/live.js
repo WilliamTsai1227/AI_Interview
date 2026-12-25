@@ -107,7 +107,7 @@ export async function render(view, sid, ctx) {
     else if (L === "done") {
       const rid = st.s?.status === "completed" ? st.s.id : null;
       mid = [rid ? (st.reportReady ? "面試結束，報告完成了" : "面試結束，Ava 正在整理與評分") : "面試結束"];
-      btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到新面試");
+      btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到開始面試");
       tip = "";
     } else if (L === "error") { mid = [st.note || "連線出了點問題"]; btn = h("button", { class: "btn pri sm", type: "button", onclick: () => sync() }, "重試"); }
     replace(dock, h("div", { class: "dock-in" }, topics.length ? prog : null,

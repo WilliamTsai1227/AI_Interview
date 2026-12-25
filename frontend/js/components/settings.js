@@ -332,7 +332,7 @@ export function openSettings(tab = "general", { onChanged } = {}) {
       body.scrollTop = 0;
     }).catch((e) => { if (my === seq) errorToast(e); }).finally(() => clearTimeout(slow));
   }
-  const s = openModal({ title: "設定", bodyStyle: "padding:0", onClose: () => { current = null; },
+  const s = openModal({ title: "設定", cls: "set-modal", bodyStyle: "padding:0", onClose: () => { current = null; },
     body: [h("div", { class: "set" }, h("nav", { class: "set-tabs", "aria-label": "設定分類" }, tabs), body)] });
   s._settings = show;
   show(tab);

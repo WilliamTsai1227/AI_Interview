@@ -21,7 +21,7 @@ export function setTheme(t) {
 }
 
 // ---------- 側欄 ----------
-// 以職缺為中心：新面試 → 職缺（直接列出，依最近練習排序）→ 常用題目、面試報告、履歷健檢、能力落差分析
+// 以職缺為中心：開始面試 → 職缺（直接列出，依最近練習排序）→ 常用題目、面試報告、履歷健檢、能力落差分析
 const JOB_ROUTES = new Set(["targets", "questions", "prep"]);
 const MAX_JOBS = 6;
 export const mobile = () => matchMedia("(max-width:768px)").matches;
@@ -43,10 +43,15 @@ export function setCollapsed(on) {
 const navItem = (id, label, ic, on) =>
   h("a", { class: `nav-i${on ? " on" : ""}`, href: `#${id}`, "aria-current": on ? "page" : null, title: label, onclick: closeDrawer }, icon(ic), h("span", { class: "t" }, label));
 
-// 側欄偏好（只存在這台裝置）：職缺區收合、從側欄隱藏的職缺
+// 側欄偏好（只存在這台裝置）：職缺區展開、從側欄隱藏的職缺
+// 職缺區預設收合（職缺多的時候側欄才不會很亂），使用者自己打開才展開。
+// 欄位用 open 而不是舊的 folded：以前存的 folded:false 是當時的預設值，不代表使用者選過要展開
 const SIDE_KEY = "ai-side";
 function sidePrefs() {
-  try { return { folded: false, hidden: [], ...JSON.parse(localStorage.getItem(SIDE_KEY) || "{}") }; } catch { return { folded: false, hidden: [] }; }
+  try {
+    const { folded: _old, ...p } = JSON.parse(localStorage.getItem(SIDE_KEY) || "{}");
+    return { open: false, hidden: [], ...p };
+  } catch { return { open: false, hidden: [] }; }
 }
 // 正在看「全部職缺」：側欄的職缺有變（解析完、隱藏）時，列表頁也要跟著重畫
 const refreshJobList = () => { if (S.route === "targets" && !S.routeArg) import("./router.js").then((m) => m.rerender()); };
@@ -140,7 +145,7 @@ export function renderSide() {
       h("span", { class: "t" }, label),
       h("span", { class: "faint" }, "繼續"))]);
   }
-  list.append(navItem("new", "新面試", "edit", S.route === "new" || S.route === "chat"));
+  list.append(navItem("new", "開始面試", "edit", S.route === "new" || S.route === "chat"));
 
   // 職缺：可以收合整區、或把個別職缺從側欄隱藏（目前打開的職缺一定會顯示）
   const all = recentFirst(S.targets || []);
@@ -148,7 +153,7 @@ export function renderSide() {
   const sp = sidePrefs();
   const hidden = new Set(sp.hidden.filter((id) => all.some((t) => t.id === id)));
   const tg = all.filter((t) => !hidden.has(t.id) || t.id === inJob);
-  const shown = sp.folded ? tg.filter((t) => t.id === inJob) : tg.slice(0, MAX_JOBS);
+  const shown = !sp.open ? tg.filter((t) => t.id === inJob) : tg.slice(0, MAX_JOBS);
   if (inJob && !shown.some((t) => t.id === inJob)) shown.push(...tg.filter((t) => t.id === inJob));
   const add = h("button", { class: "ib sm", type: "button", "aria-label": "新增職缺", title: "新增職缺", onclick: (e) => {
     const anchor = e.currentTarget;
@@ -157,10 +162,10 @@ export function renderSide() {
       openMenu(anchor, addTargetMenuItems(), (v) => { closeDrawer(); onAddTargetPick(v); });
     });
   } }, icon("plus"));
-  const fold = h("button", { class: "side-fold", type: "button", "aria-expanded": String(!sp.folded), "aria-controls": "sideJobs",
-    title: sp.folded ? "展開職缺" : "收合職缺", onclick: () => saveSidePrefs({ ...sp, folded: !sp.folded }) },
+  const fold = h("button", { class: "side-fold", type: "button", "aria-expanded": String(sp.open), "aria-controls": "sideJobs",
+    title: sp.open ? "收合職缺" : "展開職缺", onclick: () => saveSidePrefs({ ...sp, open: !sp.open }) },
     "職缺", icon("chev", 14));
-  list.append(h("div", { class: `side-h side-grp${sp.folded ? " folded" : ""}` }, fold, add));
+  list.append(h("div", { class: `side-h side-grp${sp.open ? "" : " folded"}` }, fold, add));
   if (!all.length) list.append(h("button", { class: "nav-i nav-empty", type: "button", title: "貼上第一個職缺", onclick: () => { closeDrawer(); import("./components/jd.js").then((m) => m.openJd()); } },
     icon("plus"), h("span", { class: "t" }, "貼上第一個職缺")));
   const jobs = h("div", { id: "sideJobs" });

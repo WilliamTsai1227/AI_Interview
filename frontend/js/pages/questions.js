@@ -17,7 +17,7 @@ async function bank(view, tid, ctx) {
   setHead("target", "我的職缺");
   const wrap = h("div", { class: "wrap doc" }, h("div", { class: "center-load" }, dots()));
   view.append(wrap);
-  const g = { cats: new Set(), diff: "medium", n: 5, gen: null };
+  const g = { cats: new Set(), diff: "medium", n: 5, gen: null, sending: false, genN: 0 };
   let target, data, bankN = 0, editing = null, adding = false, poll = null;
   // 正在編輯或新增題目、而且有打字：離開前先確認
   setLeaveGuard(() => [...wrap.querySelectorAll(".qrow textarea")].some((ta) => ta.value.trim() && ta.value.trim() !== (ta.dataset.orig || "")));
@@ -37,15 +37,18 @@ async function bank(view, tid, ctx) {
   const note = trackComposition(h("textarea", { id: "gNote", rows: 1, placeholder: "想加強什麼？例如：多問一些帶人和 Code Review 的問題", "aria-label": "生成需求",
     onkeydown: onEnter(() => generate()) }));
 
+  // 送出到伺服器回應之間也要擋住：以前 g.gen 要等回應才有值，這段時間連按會重複送出
   async function generate() {
-    if (g.gen) return;
+    if (g.gen || g.sending) return;
+    g.sending = true;
+    g.genN = g.n;
+    draw();
     try {
       const r = await post(`/targets/${tid}/questions/generate`, { note: note.value.trim(), categories: [...g.cats], difficulty: g.diff, count: g.n });
       g.gen = r.id;
       note.value = "";
-      draw();
       watchGeneration();
-    } catch (e) { errorToast(e); }
+    } catch (e) { errorToast(e); } finally { g.sending = false; draw(); }
   }
 
   function watchGeneration() {
@@ -57,7 +60,9 @@ async function bank(view, tid, ctx) {
           const r = await get(`/question-generations/${g.gen}`);
           if (r.status === "succeeded" || r.status === "failed") {
             g.gen = null;
+            const had = new Set(items().map((q) => q.id));
             await load();
+            g.fresh = new Set(items().filter((q) => !had.has(q.id)).map((q) => q.id));     // 剛出好的題目閃一下
             if (r.status === "failed") toast("Ava 這次沒有出題成功，請再試一次");
             else toast(r.created_item_count ? `新增了 ${r.created_item_count} 題到題庫${r.skipped_duplicates ? `，有 ${r.skipped_duplicates} 題和現有題目重複，已略過` : ""}` : "題庫裡已經有這些題目了");
             draw();
@@ -139,7 +144,7 @@ async function bank(view, tid, ctx) {
           if (!v) return;
           savePlanned(q, [...f.planned.map((x) => x.text), v]).then(() => wrap.querySelector(`[data-fuin="${q.id}"]`)?.focus());
         }, { allowShift: false }) })) : null) : null;
-    return h("div", { class: "qrow", dataset: { qid: q.id } },
+    return h("div", { class: `qrow${g.fresh?.has(q.id) ? " qnew" : ""}`, dataset: { qid: q.id } },
       editing ? h("span", { class: "qgrip-sp" }) : h("button", { class: "qgrip", type: "button", "aria-label": `第 ${i + 1} 題，拖曳或按上下鍵調整順序`, title: "拖曳調整順序",
         onpointerdown: (e) => startDrag(e, q),
         onkeydown: (e) => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); move(i, e.key === "ArrowUp" ? -1 : 1); } } }, icon("grip", 16)),
@@ -205,7 +210,11 @@ async function bank(view, tid, ctx) {
     const catMenu = (anchor) => openMenu(anchor, [{ title: "題目類型（可複選）" }, ...CATS.map((c) => ({ label: c, v: c, checked: g.cats.has(c) }))],
       (v) => { g.cats.has(v) ? g.cats.delete(v) : g.cats.add(v); draw(); catMenu(wrap.querySelector("#gCat")); });
     const preparing = data.status === "preparing";
-    const loading = g.gen || data.pending_generation;
+    const loading = g.sending || g.gen || data.pending_generation;
+    // 出題中：提示放在題目最上面（新題目出好也會排在最前面），使用者一眼就知道 Ava 正在出題，不會以為沒反應又按一次
+    const genHint = loading && !preparing ? h("div", { class: "qgen", role: "status" },
+      h("p", { class: "faint qgen-t" }, dots(), g.genN ? `Ava 正在出 ${g.genN} 題，出好會排在最前面⋯` : "Ava 正在出題，出好會排在最前面⋯"),
+      skel(2)) : null;
     replace(wrap,
       jobHead({ ...target, question_set: { ...target.question_set, item_count: items().length } }, "questions"),
       h("p", { class: "muted" }, "練習這個職缺時，Ava 會照這個順序提問。想加強什麼就告訴她，她會依你的履歷和這個職缺再出幾題。",
@@ -223,8 +232,8 @@ async function bank(view, tid, ctx) {
       h("div", { style: "margin-top:22px" },
         preparing ? [skel(2), h("p", { class: "faint", style: "padding:6px 10px" }, "Ava 正在依職缺出第一組題目⋯")] : null,
         !items().length && !loading && !preparing ? h("p", { class: "muted", style: "padding:14px 10px" }, "這個職缺還沒有題目。在上面輸入你想加強的方向，按 ↑ 讓 Ava 生成。") : null,
-        items().map(row),
-        loading && !preparing ? skel(2) : null,
+        genHint,
+        h("div", { class: "qlist" }, items().map(row)),
         addRow(), bankRow()));
   }
 

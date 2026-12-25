@@ -372,6 +372,10 @@ ul.ticks.warn li::before{content:"!";font-weight:700}
 .bq-add .btn{flex:none}
 .qrow{display:flex;align-items:flex-start;gap:14px;padding:14px 10px;border-radius:10px;transition:background .12s}
 .qrow:hover{background:var(--hover)}
+/* 題庫：出題中的提示（放在題目最上面）、剛出好的題目閃一下 */
+.qgen-t{display:flex;align-items:center;gap:8px;padding:4px 10px 8px}
+.qrow.qnew{animation:qnew 2.4s ease-out}
+@keyframes qnew{0%,35%{background:var(--active)}}
 .qrow .no{width:22px;color:var(--ink-3);font-variant-numeric:tabular-nums;text-align:right;flex:none}
 .qrow .bd{flex:1;min-width:0}
 .qrow .qt{line-height:1.6}
@@ -382,7 +386,10 @@ ul.ticks.warn li::before{content:"!";font-weight:700}
 .qgrip{display:grid;place-items:center;border-radius:6px;color:var(--ink-3);opacity:.45;cursor:grab;touch-action:none;transition:opacity .12s,background .12s}
 .qrow:hover .qgrip,.qgrip:focus-visible{opacity:1}
 .qgrip:hover{background:var(--active)}
-.qrow.dragging{background:var(--bg);box-shadow:var(--shadow);position:relative;z-index:2}
+/* 拖曳中：整列浮起來（較深的陰影＋外框，略放大），跟著指標走；放開時（settling）滑回格子 */
+.qrow.dragging{background:var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.16),0 2px 6px rgba(0,0,0,.08),0 0 0 1px var(--line-2);position:relative;z-index:3;will-change:transform}
+.qrow.settling{box-shadow:var(--shadow)}
+body.qdragging .qrow:not(.dragging):hover{background:none}
 .qrow.dragging .qgrip{cursor:grabbing;opacity:1}
 body.qdragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .qtip{display:flex;align-items:center;gap:6px;margin-top:6px;font-size:.82rem;color:var(--ink-3)}
@@ -461,7 +468,10 @@ body.qdragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .mhead{display:flex;align-items:center;gap:8px;padding:12px 12px 12px 22px;border-bottom:1px solid var(--line)}
 .mhead h2{flex:1;font-size:1.05rem;font-weight:600}
 .mbody{overflow-y:auto;overscroll-behavior:contain;padding:20px 22px 24px}
-.set{display:flex;min-height:440px;overflow:hidden}
+/* 設定：對話框固定高度，分頁列不動、右邊內容自己捲（.set-body 有 overscroll-behavior:contain，捲動不能交給外層） */
+.modal.set-modal{height:min(680px,calc(100dvh - 32px))}
+.set-modal .mbody{flex:1;min-height:0;display:flex;overflow:hidden}
+.set{flex:1;display:flex;min-height:0;min-width:0;overflow:hidden}
 .set-tabs{width:180px;flex:none;padding:10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
 .set-tabs button{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:.9rem;text-align:left}
 .set-tabs button svg{width:17px;height:17px}

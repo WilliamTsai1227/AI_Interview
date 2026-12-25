@@ -69,6 +69,7 @@ async def start_generation(conn: db.Connection, user_id: UUID, set_id: UUID, par
 
 
 async def generate(user_id: UUID, target_id: UUID, note: str, categories: list[str], difficulty: str, count: int) -> dict:
+    await redis.rate_limit("question_gen_burst", str(user_id))     # 短時間連按（以為沒反應又按一次）先擋下
     await redis.rate_limit("question_gen", str(user_id))
     cats = [c for c in categories if c in text.CATEGORIES]
     async with tx() as conn:
@@ -101,7 +102,7 @@ async def _job_and_resume(conn: db.Connection, set_row) -> tuple[dict, dict | No
 
 async def append_items(conn: db.Connection, set_id: UUID, items: list[dict], *, source: str,
                        generation_id: UUID | None = None, at_front: bool = False) -> list[UUID]:
-    """附加題目（去重已在呼叫端處理）。at_front：報告的弱項加入題組時放在最前面。"""
+    """附加題目（去重已在呼叫端處理）。at_front：放在最前面（Ava 新出的題目、報告的弱項加入題組）。"""
     if not items:
         return []
     n = await conn.fetchval("SELECT count(*) FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL", set_id)
@@ -160,7 +161,9 @@ async def handle_generate(payload: dict) -> None:
         async with tx() as conn:
             if p.get("replace_ai"):
                 await _drop_ai_items(conn, s["id"])     # 新題目出好才換掉，出題失敗時舊題目還在
-            await append_items(conn, s["id"], items, source="ai", generation_id=gid)
+            # 「再出題」的新題目排在最前面：使用者剛出題，通常就是想先練這些，不想要可以自己拖回去。
+            # 重新出題（replace_ai）照舊接在後面：使用者自己加的題目維持在 Ava 的題目前面
+            await append_items(conn, s["id"], items, source="ai", generation_id=gid, at_front=not p.get("replace_ai"))
             await conn.execute(
                 "UPDATE question_generations SET status = 'succeeded', created_item_count = $2, finished_at = now() WHERE id = $1",
                 gid, len(items))
