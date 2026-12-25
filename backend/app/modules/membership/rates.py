@@ -17,7 +17,7 @@ from app.core import db
 DEFAULTS: dict[str, float] = {
     "target_create": 6,          # 新增職缺：解析職缺、出題、評分標準、職缺解讀、面試建議
     "target_regenerate": 3,      # 職缺內容改了，依新內容重新出題
-    "questions_generate": 2,     # 題庫「請 Ava 再出題」
+    "questions_generate": 2,     # 題庫「請 AI 再出題」
     "prep_more": 1,              # 面試建議：再多幾題可能被問的問題／準備清單
     "interview_quick": 8,        # 標準面試（逐題作答）3 題
     "interview_standard": 12,    # 5 題
@@ -41,7 +41,7 @@ LABELS: list[tuple[str, str, str]] = [
     ("resume_revision", "履歷修改", "一次完整流程：健檢、修改建議、新版履歷、HR 初篩"),
     ("resume_parse", "上傳履歷", "讀取與分析履歷內容"),
     ("target_regenerate", "依新內容重新出題", "職缺內容改了之後重新解析並出題"),
-    ("questions_generate", "請 Ava 再出題", "在題庫多出幾題"),
+    ("questions_generate", "請 AI 再出題", "在題庫多出幾題"),
     ("prep_more", "再多幾題建議", "面試建議裡的可能被問問題、準備清單"),
     ("assistant_chat", "找職缺助理", "每問一次"),
 ]

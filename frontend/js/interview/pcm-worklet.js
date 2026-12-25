@@ -1,4 +1,4 @@
-// AudioWorklet：把 Ava 的聲音轉成 Simli 要的格式（PCM16、16kHz、單聲道），每 3000 個取樣（約 0.19 秒）送回主執行緒一次。
+// AudioWorklet：把面試官的聲音轉成 Simli 要的格式（PCM16、16kHz、單聲道），每 3000 個取樣（約 0.19 秒）送回主執行緒一次。
 // 從本站載入（CSP 不允許 blob: 程式），所以不用 Simli SDK 內建的 listenTo*。
 const OUT_RATE = 16000;
 const CHUNK = 3000;

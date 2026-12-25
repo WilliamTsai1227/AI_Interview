@@ -79,7 +79,7 @@ async def start_generation(conn: db.Connection, prep_id: UUID, kind: str, params
     if running:
         if quiet:
             return None
-        raise AppError(409, "RESOURCE_NOT_READY", "Ava 正在整理建議，完成後再試一次", {"generation_id": str(running)})
+        raise AppError(409, "RESOURCE_NOT_READY", "AI 正在整理建議，完成後再試一次", {"generation_id": str(running)})
     gid = await conn.fetchval("INSERT INTO prep_generations (prep_id, kind, params) VALUES ($1, $2, $3) RETURNING id",
                               prep_id, kind, params)
     if kind == "analyze":
@@ -104,7 +104,7 @@ async def more(user_id: UUID, prep_id: UUID, kind: str, note: str, category: str
     async with tx() as conn:
         p = await _prep(conn, user_id, prep_id)
         if p["status"] != "ready":
-            raise AppError(409, "RESOURCE_NOT_READY", "Ava 還在分析，完成後再產生")
+            raise AppError(409, "RESOURCE_NOT_READY", "AI 還在分析，完成後再產生")
         gid = await start_generation(conn, prep_id, kind, {"note": note.strip()[:300], "category": category, "count": count})
         await wallet.hold(conn, user_id, "prep_more", await rates.price(conn, "prep_more"), ref_id=gid)
     return {"generation_id": str(gid), "status": "pending"}

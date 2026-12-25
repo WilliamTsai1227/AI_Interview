@@ -77,7 +77,7 @@ export function profileFields(p) {
   };
 }
 
-/** 摘要：已經填了哪些（讓使用者知道 Ava 會一起參考）。 */
+/** 摘要：已經填了哪些（讓使用者知道 AI 會一起參考）。 */
 export const profileFilled = (p) => [p.self_intro && "自我介紹", p.experience_note && "經歷補充",
   p.github_username && `GitHub ${p.github_username}`,
   (p.portfolio_links || []).length && `作品集 ${p.portfolio_links.length} 個連結`,

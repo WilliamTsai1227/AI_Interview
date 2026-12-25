@@ -115,7 +115,7 @@ sequenceDiagram
         API->>DB: INSERT resumes（pending）、ticket consumed ＋ background_jobs parse_resume（同一交易）
         API-->>FE: 202 parse_status=pending
     end
-    FE->>FE: 顯示「Ava 正在解析內容」
+    FE->>FE: 顯示「AI 正在解析內容」
     W->>DB: 取出 parse_resume
     W->>OBJ: 下載原檔
     W->>W: pdfplumber / python-docx 抽文字（≤ 10 頁、60 秒逾時、並行上限 4）
@@ -146,7 +146,7 @@ flowchart LR
         C["求職意向（選填）：職位、地點"] -->|"PATCH /me preferences"| U
         D["帳號：名稱、用量、刪除紀錄／帳號"] -->|"PATCH /me、DELETE /me/interviews、DELETE /me"| X[("users 與所有資料")]
     end
-    R --> P["GET /resumes/{id}：唯讀顯示「Ava 從履歷讀到的」經歷、技能、亮點"]
+    R --> P["GET /resumes/{id}：唯讀顯示「AI 從履歷讀到的」經歷、技能、亮點"]
     N["新面試頁每次開始面試"] -->|"自動寫回長度／風格／語言"| U
     U --> Q["下次打開新面試頁的預設值"]
 ```
@@ -179,7 +179,7 @@ sequenceDiagram
     U->>FE: 練習這個職缺／題組／面試建議
     FE->>API: POST /targets { job_post_id }（已是目標職缺則直接使用）
     API-->>FE: 202 目標職缺（題組 preparing）
-    FE->>FE: 前往新面試頁／題組頁／面試建議頁，顯示「Ava 正在出題⋯」
+    FE->>FE: 前往新面試頁／題組頁／面試建議頁，顯示「AI 正在出題⋯」
 ```
 
 ## 6. 加入目標職缺（自動出題＋面試建議）
@@ -205,7 +205,7 @@ sequenceDiagram
     else 可以解析
         API->>DB: 交易：INSERT job_posts（source=user, pending）、target_jobs、question_sets（preparing）＋ outbox parse_job
         API-->>FE: 202 目標職缺物件
-        FE->>U: 自動選好這個職缺；「本次題目」顯示「Ava 正在依職缺和履歷出題⋯」，開始按鈕暫時停用
+        FE->>U: 自動選好這個職缺；「本次題目」顯示「AI 正在依職缺和履歷出題⋯」，開始按鈕暫時停用
         W->>AI: JD Parser
         W->>DB: UPDATE job_posts（parsed）＋ embedding
         par 自動準備
@@ -218,7 +218,7 @@ sequenceDiagram
         loop 每 2 秒（直到 question_set.status = ready）
             FE->>API: GET /targets/{id}
         end
-        FE->>U: 題目預覽出現，「開始面試」可按；toast「Ava 已幫你準備 8 題」
+        FE->>U: 題目預覽出現，「開始面試」可按；toast「AI 已幫你準備 8 題」
     end
 ```
 
@@ -391,7 +391,7 @@ sequenceDiagram
         end
         API->>DB: 交易：INSERT interview_sessions（快照）、session_questions × N、outbox synthesize_tts；寫回 preferences、last_practiced_at
         API-->>FE: 201 場次＋題目清單
-        FE->>U: 對話區顯示「Ava 準備中⋯」
+        FE->>U: 對話區顯示「AI 準備中⋯」
         W->>OBJ: TTS 快取命中就沿用，否則 TTS 後上傳
         W->>DB: 全部完成 → status=ready
         FE->>API: GET /interviews/{id}（輪詢到 ready）→（realtime 模式先 realtime/connect）→ start
@@ -714,7 +714,7 @@ flowchart TD
 flowchart TD
     A["按「跳過」（輪到你回答時）"] --> B["POST questions/{qid}/skip"]
     B --> D["session_questions.status=skipped，報告顯示「已跳過」"]
-    D --> E["Ava：「沒關係，我們換下一題。」→ 下一題或結束"]
+    D --> E["AI：「沒關係，我們換下一題。」→ 下一題或結束"]
 
     R["錄音中按「重錄」"] --> R1["前端停止錄音、丟掉 Blob"]
     R1 --> R2["POST attempts/{aid}/discard"]
@@ -798,7 +798,7 @@ sequenceDiagram
     FE->>API: GET /interviews/{id}/report
     alt status = processing
         API-->>FE: 已完成題目＋其餘骨架
-        FE->>U: 「Ava 正在逐題轉錄和評分，通常不到一分鐘，完成後會通知你」
+        FE->>U: 「AI 正在逐題轉錄和評分，通常不到一分鐘，完成後會通知你」
         FE->>API: GET /report/events（SSE）
         API->>RD: SUBSCRIBE ai:evt:report:{session_id}
         API-->>FE: event snapshot（目前進度）
@@ -828,7 +828,7 @@ sequenceDiagram
 ```mermaid
 flowchart TD
     A["註冊／Google 登入"] --> B["GET /me：onboarding = { has_resume: false, has_target: false }"]
-    B --> C["新面試頁（引導狀態）：「先告訴 Ava 你想應徵哪個職缺」"]
+    B --> C["新面試頁（引導狀態）：「先告訴 AI 你想應徵哪個職缺」"]
     C --> D["主按鈕：「貼上職缺內容」；次要：「或從職缺庫挑選」"]
     C --> E["履歷列：「上傳履歷」（選填：沒有履歷也能練，題目只依職缺出）"]
     D --> F["POST /targets → 自動出題＋面試建議（約 10 秒，顯示進度）"]
@@ -841,8 +841,8 @@ flowchart TD
 
 | 畫面狀態 | 判斷依據 | 顯示 |
 |---|---|---|
-| 沒有目標職缺 | `onboarding.has_target = false` | 標題「先告訴 Ava 你想應徵哪個職缺」，主按鈕「貼上職缺內容」，開始按鈕停用並說明原因 |
-| 題組出題中 | `question_set.status = preparing` | 題目預覽骨架＋「Ava 正在依職缺和履歷出題⋯」，開始按鈕停用 |
+| 沒有目標職缺 | `onboarding.has_target = false` | 標題「先告訴 AI 你想應徵哪個職缺」，主按鈕「貼上職缺內容」，開始按鈕停用並說明原因 |
+| 題組出題中 | `question_set.status = preparing` | 題目預覽骨架＋「AI 正在依職缺和履歷出題⋯」，開始按鈕停用 |
 | 沒有履歷 | `onboarding.has_resume = false` | 履歷列顯示「上傳履歷」與「選填」說明；面試建議頁提示上傳後可看到優勢與落差 |
 | 有暫停中的面試 | `active_interview != null` | 橫幅「你有一場暫停中的面試」：繼續面試／結束並產生報告 |
 | 沒有任何報告 | 報告列表為空 | 「完成第一場面試後，逐題評分和改善建議會出現在這裡」＋「開始第一場面試」 |
@@ -929,17 +929,17 @@ sequenceDiagram
 flowchart TD
     A["註冊／登入"] --> C{"有目標職缺？"}
     C -- 沒有 --> D["貼上職缺內容（或從職缺庫挑選）"]
-    D --> E["Ava 自動出題＋產生面試建議"]
+    D --> E["AI 自動出題＋產生面試建議"]
     C -- 有 --> F["新面試頁：上次的設定已選好"]
     E --> F
     B["上傳履歷（選填）"] -.-> E
     F --> G{"想先準備？"}
     G -- 看面試建議 --> P["面試建議：優勢、補強、可能題目 → 加入題組"]
-    G -- 調整題目 --> Q["題庫生成：請 Ava 出題、編輯、排序"]
+    G -- 調整題目 --> Q["題庫生成：請 AI 出題、編輯、排序"]
     P --> F
     Q --> F
     G -- 直接開始 --> H["面試：逐題播放、回答、可重錄／跳過／暫停"]
-    H --> I["Ava 逐題評分（評分中 → 完成通知）"]
+    H --> I["AI 逐題評分（評分中 → 完成通知）"]
     I --> J["報告：逐題原題、逐字稿、聽錄音、做得好、改善建議、可以這樣說"]
     J --> K{"下一步"}
     K -- 弱項加入題組 --> F
@@ -949,7 +949,7 @@ flowchart TD
 
 ## 25. 職缺 ETL 與定期檢查
 
-只存事實與 Ava 寫的摘要，不轉貼原文；每筆平台職缺都附原始網址（詳情「前往原始職缺頁 ↗」）。
+只存事實與 AI 寫的摘要，不轉貼原文；每筆平台職缺都附原始網址（詳情「前往原始職缺頁 ↗」）。
 
 ```mermaid
 flowchart TD
@@ -1033,7 +1033,7 @@ sequenceDiagram
     API->>W: prepare_live
     W->>AI: Interview Brief：讀職缺＋履歷＋種子 → 必考能力、履歷亮點／疑點、議程
     W->>API: live_brief 寫回，status = ready
-    FE->>API: 輪詢到 ready，顯示「Ava 準備聊：…」
+    FE->>API: 輪詢到 ready，顯示「面試官準備聊：…」
     U->>FE: 開始對談（使用者手勢，瀏覽器才允許播放聲音）
     FE->>API: POST /start（phase 固定 idle）
     FE->>FE: RTCPeerConnection＋麥克風 track＋data channel oai-events → offer（等 ICE）
@@ -1041,7 +1041,7 @@ sequenceDiagram
     API->>GL: POST /v1/live/sessions { session: instructions＋input＋delegation, transport: webrtc }
     GL-->>API: SDP answer
     API-->>FE: sdp、時間上限
-    GL-->>U: Ava 打招呼、請自我介紹
+    GL-->>U: 面試官打招呼、請自我介紹
     loop 對談
         U->>GL: 直接說話（可以插話）
         GL-->>FE: input／output_transcript.delta（雙方字幕）
@@ -1052,7 +1052,7 @@ sequenceDiagram
         end
     end
     FE->>GL: 剩 90 秒：session.instructions.append「請收尾、讓候選人反問、說結語」
-    alt Ava 呼叫 end_interview
+    alt AI 呼叫 end_interview
         FE->>FE: 等 3.5 秒讓結語說完
     else 使用者按「結束面試」或超時 30 秒（畫面上倒數）
         FE->>FE: 直接結束
@@ -1065,4 +1065,4 @@ sequenceDiagram
     W->>W: 寫入 session_questions／answer_attempts（字幕即逐字稿）→ evaluate_attempt → build_report
 ```
 
-暫停、斷線：前端先 `session.close` 並補送段落，再呼叫 `pause`；繼續時 `resume` → 重新 `live/connect`，後端帶回最近 30 段對話，Ava 用一句話歡迎回來、接著剛才的話題。WebRTC 斷線時顯示「重新連線」，對話不會遺失（已送出的段落都在 `session_turns`）。
+暫停、斷線：前端先 `session.close` 並補送段落，再呼叫 `pause`；繼續時 `resume` → 重新 `live/connect`，後端帶回最近 30 段對話，AI 用一句話歡迎回來、接著剛才的話題。WebRTC 斷線時顯示「重新連線」，對話不會遺失（已送出的段落都在 `session_turns`）。

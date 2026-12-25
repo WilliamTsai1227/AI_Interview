@@ -76,7 +76,7 @@
 | 422 | `IDEMPOTENCY_KEY_REUSED` | 同一個 Idempotency-Key 搭配不同的請求內容 | 產生新 key 重送 |
 | 422 | `JD_UNREADABLE` | 貼上的內容看不出是職缺（太短或沒有職稱） | 提示「至少要有職稱和工作內容」 |
 | 429 | `RATE_LIMITED` | 請求過於頻繁，`Retry-After` 標頭 | 按鈕暫時停用並倒數 |
-| 502 | `UPSTREAM_ERROR` | AI 服務錯誤 | 顯示「Ava 暫時忙不過來，請再試一次」與重試按鈕 |
+| 502 | `UPSTREAM_ERROR` | AI 服務錯誤 | 顯示「AI 暫時忙不過來，請再試一次」與重試按鈕 |
 | 503 | `REALTIME_UNAVAILABLE` | Realtime API 無法連線 | 自動改用標準語音（`scripted`），面試照常進行 |
 | 503 | `SERVICE_BUSY` | 目前同時面試人數已達上限（新面試進場控管），附 `Retry-After` 與 `details.estimated_wait_sec` | 顯示「目前人數較多，約 30 秒後自動開始」並倒數重試；**只會發生在開始新面試時**，進行中的面試不受影響 |
 | 409 | `UPLOAD_NOT_FOUND` | 上傳單據不存在、過期，或物件儲存裡找不到檔案 | 重新取得上傳網址再上傳 |
@@ -97,7 +97,7 @@
 
 `pending` → `running` / `processing` → `ready` / `succeeded` | `failed`
 
-**UX 規則**：非同步期間畫面一定顯示「正在做什麼」（例如「Ava 正在依職缺出題⋯」）與骨架，不顯示空白；失敗時顯示可重試的按鈕，不讓使用者卡住。
+**UX 規則**：非同步期間畫面一定顯示「正在做什麼」（例如「AI 正在依職缺出題⋯」）與骨架，不顯示空白；失敗時顯示可重試的按鈕，不讓使用者卡住。
 
 ### 1.6 冪等與並行控制
 
@@ -164,7 +164,7 @@ Redis 不可用時 fail-open，改用程序內記憶體計數。
 | | POST | `/targets` | 加入目標職缺（貼上 JD 或從職缺庫）＋自動出題＋面試建議 | 貼上新職缺、職缺詳情 |
 | | GET | `/targets/{id}` | 目標職缺詳情＋準備進度 | 目標職缺詳情 |
 | | PATCH | `/targets/{id}` | 換預設履歷、修正職缺內容 | 新面試・履歷選單、面試建議・依據卡片 |
-| | POST | `/targets/{id}/insight` | 職缺解讀失敗時重新產生 | 目標職缺詳情・Ava 怎麼看這個職缺 |
+| | POST | `/targets/{id}/insight` | 職缺解讀失敗時重新產生 | 目標職缺詳情・AI 怎麼看這個職缺 |
 | | DELETE | `/targets/{id}` | 刪除目標職缺（題庫、建議、面試紀錄、報告、錄音一併刪除） | 目標職缺詳情 |
 | Questions | GET | `/targets/{id}/questions` | 題組 | 題庫生成、新面試・本次題目 |
 | | POST | `/targets/{id}/questions/generate` | 依需求生成題目 | 題庫生成・輸入框 |
@@ -183,7 +183,7 @@ Redis 不可用時 fail-open，改用程序內記憶體計數。
 | | POST | `/preps/{id}/likely-questions/add-to-set` | 可能題目加入題組 | 加入題組、全部加入題組 |
 | Jobs | GET | `/jobs` | 職缺庫搜尋（含契合度） | 職缺搜尋 |
 | | GET | `/jobs/{id}` | 職缺詳情 | 職缺詳情視窗 |
-| Assistant | POST | `/assistant/chat` | 求職助理 Ava 的一回合對話（回覆＋職缺卡片） | 懸浮助理 |
+| Assistant | POST | `/assistant/chat` | 求職 AI 助理的一回合對話（回覆＋職缺卡片） | 懸浮助理 |
 | Interviews | POST | `/interviews` | 建立面試 | 新面試・開始面試 |
 | | GET | `/interviews/active` | 未結束（含暫停中）的面試 | 新面試橫幅、側欄 |
 | | GET | `/interviews/{id}` | 場次狀態（重新整理、繼續用） | 面試進行中 |
@@ -381,7 +381,7 @@ Body `{ "password": "…" }`（Google 帳號改為 `{ "confirm": "DELETE" }`）�
 }
 ```
 
-設定頁以唯讀方式顯示 `parsed`（「Ava 從履歷讀到的」），讓使用者確認 Ava 讀對了。
+設定頁以唯讀方式顯示 `parsed`（「AI 從履歷讀到的」），讓使用者確認 AI 讀對了。
 
 ### `GET /resumes/{id}/file`
 
@@ -503,7 +503,7 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 }
 ```
 
-`question_set.status = preparing` 時，前端顯示「Ava 正在依職缺出題⋯」並停用「開始面試」按鈕。`prep` 與 `last_report` 用於目標職缺詳情的「準備進度」（題庫題數、建議與清單完成度、最近一場分數）。介面上 `question_set` 稱為「面試題庫」。
+`question_set.status = preparing` 時，前端顯示「AI 正在依職缺出題⋯」並停用「開始面試」按鈕。`prep` 與 `last_report` 用於目標職缺詳情的「準備進度」（題庫題數、建議與清單完成度、最近一場分數）。介面上 `question_set` 稱為「面試題庫」。
 
 ### `GET /targets`
 
@@ -538,7 +538,7 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 
 目標職缺物件，`job` 內含完整職缺內容（`about`、`duties`、`requirements`、`salary_text`…）與 `insight`（職缺解讀）。
 
-`job.insight`：Ava 用白話說明這個職缺實際在做什麼、想找什麼樣的人、要拿哪些經驗證明，讓使用者知道要準備哪些故事。
+`job.insight`：AI 用白話說明這個職缺實際在做什麼、想找什麼樣的人、要拿哪些經驗證明，讓使用者知道要準備哪些故事。
 跟職缺走，不看履歷（同一個平台職缺所有人共用一份）；和履歷的比對在面試建議。
 
 ```json
@@ -585,9 +585,9 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 | `followup_mode` | 意思 | 次數 | 追問內容 |
 |---|---|---|---|
 | `none` | 不追問 | 0 | — |
-| `fixed` | **固定追問 N 次**（例如 2 → 主題目加追問共三輪） | `followup_count`（1–3），**由程式計數，一定問滿** | Ava 依使用者剛才的回答寫 |
-| `planned` | 預設追問，依序問完 | 預設追問的數量（1–5） | 使用者或 Ava 事先寫好的子題目 |
-| `adaptive` | 由 Ava 判斷要不要追問 | 最多 `followup_count`（1–2） | Ava 判斷後寫 |
+| `fixed` | **固定追問 N 次**（例如 2 → 主題目加追問共三輪） | `followup_count`（1–3），**由程式計數，一定問滿** | 面試官依使用者剛才的回答寫 |
+| `planned` | 預設追問，依序問完 | 預設追問的數量（1–5） | 使用者或面試官事先寫好的子題目 |
+| `adaptive` | 由面試官判斷要不要追問 | 最多 `followup_count`（1–2） | 面試官判斷後寫 |
 
 新題目的預設：自我介紹、動機與規劃為 `none`；其他題型為 `adaptive`（最多 1 次）。使用者可在題庫生成頁每一題的「追問」選單修改。
 
@@ -630,7 +630,7 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 | 欄位 | 規則 | 預設 |
 |---|---|---|
 | `note` | 選填，≤ 300 字 | 空 |
-| `categories` | 0–6 個：自我介紹、技術深度、系統設計、團隊合作、情境題、動機與規劃 | 空＝由 Ava 依 `note` 與職缺決定 |
+| `categories` | 0–6 個：自我介紹、技術深度、系統設計、團隊合作、情境題、動機與規劃 | 空＝由 AI 依 `note` 與職缺決定 |
 | `difficulty` | `basic` / `medium` / `advanced` | `medium` |
 | `count` | 3–10 | 5 |
 
@@ -722,7 +722,7 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 }
 ```
 
-- `status = pending / running` 時前端顯示骨架與「Ava 正在比對職缺內容和你的履歷⋯」，「重新分析」按鈕停用。
+- `status = pending / running` 時前端顯示骨架與「AI 正在比對職缺內容和你的履歷⋯」，「重新分析」按鈕停用。
 - `basis.stale = true`：職缺內容（`job.updated_at`）或履歷（換了履歷、重新上傳）在 `analyzed_at` 之後有變動，前端在依據卡片提示「職缺或履歷有更新，建議重新分析」。
 - `source`：`initial`（第一次分析）／`more`（使用者按「再多產生」）／`reanalyze`（重新分析時新發現）。前端把最近一次產生的項目標上「新」。
 - 沒有履歷時 `basis.resume = null`、`strengths` 為空，`verdict_text` 提示「上傳履歷後可以看到你的優勢與落差」。
@@ -802,7 +802,7 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 
 > 職缺搜尋是**選用的探索功能**（P4）。核心流程只需要「貼上職缺內容」，不依賴職缺庫。資料來源與 ETL 見 [architecture.md §12](architecture.md)。
 
-**原則**：只存事實欄位（職稱、公司、地點、薪資、刊登日期）與 **Ava 自己寫的 2–3 句摘要**，不轉貼原文；每個職缺都有 `source_url`，詳情一律提供「前往原始職缺頁」。
+**原則**：只存事實欄位（職稱、公司、地點、薪資、刊登日期）與 **AI 自己寫的 2–3 句摘要**，不轉貼原文；每個職缺都有 `source_url`，詳情一律提供「前往原始職缺頁」。
 
 ### `GET /jobs`
 
@@ -847,7 +847,7 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 
 ### `GET /jobs/{id}`
 
-列表欄位，加上 `summary`（Ava 寫的摘要）、`duties`、`requirements`（重點條列，Ava 改寫，不是原文）。前端顯示「資料來源：104 人力銀行・2 天前確認仍在招募・內容為 Ava 整理的摘要」與「**前往原始職缺頁**」按鈕（新分頁開啟 `source_url`）。
+列表欄位，加上 `summary`（AI 寫的摘要）、`duties`、`requirements`（重點條列，AI 改寫，不是原文）。前端顯示「資料來源：104 人力銀行・2 天前確認仍在招募・內容為 AI 整理的摘要」與「**前往原始職缺頁**」按鈕（新分頁開啟 `source_url`）。
 
 職缺詳情的「練習這個職缺／面試題庫／面試建議」會先呼叫 `POST /targets`（已是目標職缺則直接使用）。因為職缺庫只有摘要，加入目標職缺時前端提示：「到原始職缺頁複製完整內容貼上，題目會更準」（選填，貼上後以 `PATCH /targets/{id}` 更新職缺內容）。
 
@@ -904,14 +904,14 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 "live": {
   "brief_ready": true,             // 面試官簡報已產生（status 會同時變成 ready）
   "time_limit_sec": 900,           // 快速 480／標準 900／深入 1500
-  "wrap_up_sec": 90,               // 剩這麼多秒時請 Ava 收尾
+  "wrap_up_sec": 90,               // 剩這麼多秒時請面試官收尾
   "wrap_up_cue": "時間快到了：把目前的話題收尾，請候選人反問，然後說結語。",
   "overtime_sec": 30,              // 時間到之後最多再講這麼久：前端顯示倒數，數完強制結束
-  "time_up_cue": "時間到了，等一下就會自動斷線⋯",  // 時間到的當下送給 Ava，請她立刻道別
+  "time_up_cue": "時間到了，等一下就會自動斷線⋯",  // 時間到的當下送給面試官，請面試官立刻道別
   "turn_count": 12, "next_seq": 12, // 已存的對話段數；重新連線時 seq 從 next_seq 接著編
-  "off_task_cue": "立刻停止目前的發言⋯",   // Ava 被叫去數數、重複同一句話時，前端送這段請她停下來
+  "off_task_cue": "立刻停止目前的發言⋯",   // AI 被叫去數數、重複同一句話時，前端送這段請面試官停下來
   "too_long_cue": "你這次說太久了⋯",       // 一次發言太長時的提醒
-  "tools": true,                   // 有設定委派模型：Ava 會呼叫 mark_topic_done／end_interview
+  "tools": true,                   // 有設定委派模型：AI 會呼叫 mark_topic_done／end_interview
   "topics": [ { "id": "t1", "title": "自我介紹", "category": "自我介紹" } ]
 }
 ```
@@ -927,7 +927,7 @@ Live 場次沒有逐題的 `current_question`，`phase` 固定為 `idle`；`prog
 
 | status / phase | 前端畫面 | 允許的呼叫 |
 |---|---|---|
-| `in_progress` / `asking` | Ava 說話中，麥克風停用 | `playback-finished`、`skip`、`pause`、`end` |
+| `in_progress` / `asking` | 面試官說話中，麥克風停用 | `playback-finished`、`skip`、`pause`、`end` |
 | `in_progress` / `awaiting_answer` | 「輪到你了，點麥克風開始回答」 | `answers`、`skip`、`pause`、`end` |
 | `in_progress` / `answering` | 錄音中、波形、「重錄」 | `complete`、`discard`、`pause`、`end` |
 | `in_progress` / `finalizing` | 上傳中 | （等待 `complete` 回應） |
@@ -970,7 +970,7 @@ Live 場次沒有逐題的 `current_question`，`phase` 固定為 `idle`；`prog
   "questions": [ { "id": "…", "order_no": 1, "category": "自我介紹" } ] }
 ```
 
-前端輪詢 `GET /interviews/{id}` 直到 `status = ready`（通常 < 5 秒），期間畫面顯示「Ava 準備中⋯」。題組未修改時 TTS 會重用快取。
+前端輪詢 `GET /interviews/{id}` 直到 `status = ready`（通常 < 5 秒），期間畫面顯示「AI 準備中⋯」。題組未修改時 TTS 會重用快取。
 
 ### 10.3 `GET /interviews/active`
 
@@ -1014,7 +1014,7 @@ Live 場次沒有逐題的 `current_question`，`phase` 固定為 `idle`；`prog
 { "expected_version": 1 }
 // 200
 { "session": { …phase: "asking"… },
-  "intro": { "text": "你好，品妤！我是今天的面試官 Ava。我們開始吧。", "tts_url": "…" } }
+  "intro": { "text": "你好，品妤！我是今天的面試官。我們開始吧。", "tts_url": "…" } }
 ```
 
 前端依序播放 `intro.tts_url` 與 `current_question.tts_url`。
@@ -1113,7 +1113,7 @@ mode = adaptive 且 k < followup_target        → Follow-up Decider 判斷要�
 - `attempt.quick_transcript` 用來把對話中的回答泡泡更新成文字（`scripted` 回答時只顯示波形；`realtime` 回答時已有即時字幕，這裡改成較準確的版本）。
 - 報告與評分一律使用 worker 產生的最終轉錄，不使用快速轉錄或即時字幕。
 
-`followup_source`：`fixed_ai`（固定次數、Ava 寫）／`planned`（預設追問）／`adaptive_ai`（Ava 判斷）／`fixed_fallback`（Ava 逾時時用的通用追問，次數仍然問滿）。
+`followup_source`：`fixed_ai`（固定次數、面試官寫）／`planned`（預設追問）／`adaptive_ai`（面試官判斷）／`fixed_fallback`（面試官逾時時用的通用追問，次數仍然問滿）。
 
 **錯誤與重試**：上傳到物件儲存或呼叫本端點失敗時，前端保留錄音 Blob，以**同一個** `Idempotency-Key` 指數退避重試（1s、2s、4s，最多 5 次；上傳網址過期就重新取得），期間顯示「正在上傳你的回答⋯」；仍失敗時顯示「重新上傳」按鈕，**不得前進到下一題，也不得丟掉錄音**。
 
@@ -1200,7 +1200,7 @@ mode = adaptive 且 k < followup_target        → Follow-up Decider 判斷要�
 
 ```json
 // Request
-{ "turns": [ { "seq": 0, "role": "interviewer", "text": "你好，我是 Ava⋯", "started_ms": 0, "ended_ms": 4200 },
+{ "turns": [ { "seq": 0, "role": "interviewer", "text": "你好，我是面試官⋯", "started_ms": 0, "ended_ms": 4200 },
              { "seq": 1, "role": "candidate", "text": "我是小明⋯", "started_ms": 4800, "ended_ms": 52000 } ],
   "usage_seconds": 312.4 }   // 選填：session.closed 的計費秒數，記到 llm_calls
 // 204
@@ -1315,7 +1315,7 @@ mode = adaptive 且 k < followup_target        → Follow-up Decider 判斷要�
 }
 ```
 
-- `status`：`processing` / `ready` / `failed`。`processing` 時前端顯示「Ava 正在逐題轉錄和評分，通常不到一分鐘。完成後會通知你，可以先去做別的事。」與骨架；已完成的題目可先顯示。
+- `status`：`processing` / `ready` / `failed`。`processing` 時前端顯示「AI 正在逐題轉錄和評分，通常不到一分鐘。完成後會通知你，可以先去做別的事。」與骨架；已完成的題目可先顯示。
 - `evaluation.status = needs_review` 時，`review_reason` 說明原因（例如「錄音幾乎沒有聲音」），前端提供「重新評分」。
 - `status = skipped` 的題目顯示「已跳過」，沒有 `answer` 與 `evaluation`。
 - **每個子題目（追問）獨立評分、獨立給建議**；評分時會把主題目和前面的追問當作上下文，但分數只看這一題的回答。
@@ -1374,7 +1374,7 @@ data: {"overall_score":82}
 | 記住上次設定 | 新面試頁預設選上次練習的目標職缺、履歷、長度、風格、語言（`preferences`、`last_practiced_at`） |
 | 不要求先填資料 | 註冊後直接能練；履歷選填；經歷技能從履歷讀，不另外填表 |
 | 自動準備 | 加入目標職缺 → 自動出題＋面試建議；題數不足 → 開始時自動補題 |
-| 進度可見 | 所有非同步工作都顯示「Ava 正在⋯」與骨架，完成時通知 |
+| 進度可見 | 所有非同步工作都顯示「AI 正在⋯」與骨架，完成時通知 |
 | 可以後悔 | 錄音中可「重錄」；面試可暫停、24 小時內繼續；刪除目標職缺前需確認 |
 | 危險操作要確認 | 結束面試、刪除報告、刪除全部紀錄、刪除帳號都要確認視窗，並說明後果 |
 | 不讓錯誤擋路 | Realtime 失敗自動改用串接式語音；上傳失敗保留錄音並重試；`409` 先同步狀態，不跳錯誤 |

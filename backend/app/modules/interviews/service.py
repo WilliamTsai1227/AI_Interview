@@ -260,7 +260,7 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
                 "SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no", t["set_id"])}
             items = [by_text[k] for k in (questions.norm(b["text"]) for b in bank_rows) if k in by_text][:n]
         elif mine:
-            # 只問自己加的題目：照題庫順序取前 n 題，題目不夠也不補 AI 題（面試就短一點）；不用等 Ava 出完題
+            # 只問自己加的題目：照題庫順序取前 n 題，題目不夠也不補 AI 題（面試就短一點）；不用等面試官出完題
             items = await conn.fetch(
                 """SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL AND source = 'user'
                     ORDER BY order_no LIMIT $2""", t["set_id"], n)
@@ -268,7 +268,7 @@ async def create(user_id: UUID, target_id: UUID, resume_id: UUID | None, resume_
                 raise AppError(400, "NO_CUSTOM_QUESTIONS", "這個職缺還沒有你自己加的題目，先到題庫新增")
         else:
             if t["set_status"] != "ready":
-                raise AppError(409, "RESOURCE_NOT_READY", "Ava 還在出題，完成後就能開始")
+                raise AppError(409, "RESOURCE_NOT_READY", "面試官還在出題，完成後就能開始")
             items = await conn.fetch(
                 "SELECT * FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no LIMIT $2", t["set_id"], n)
         job = await conn.fetchrow("SELECT * FROM job_posts WHERE id = $1", t["job_post_id"])
@@ -428,7 +428,7 @@ async def start(user_id: UUID, sid: UUID, expected: int) -> dict:
         s = await _lock(conn, user_id, sid)
         _check(s, expected, status=("ready",))
         first = await conn.fetchval("SELECT id FROM session_questions WHERE session_id = $1 AND kind = 'main' ORDER BY order_no LIMIT 1", sid)
-        live = s["voice_mode"] == "live"         # live：Ava 的開場由 GPT-Live 說，前端接著呼叫 live/connect
+        live = s["voice_mode"] == "live"         # live：面試官的開場由 GPT-Live 說，前端接著呼叫 live/connect
         s = await _bump(conn, sid, status="in_progress", phase="idle" if live else "asking", current_question_id=first,
                         started_at=_now(), last_heartbeat_at=_now())
         name = await conn.fetchval("SELECT display_name FROM users WHERE id = $1", user_id)

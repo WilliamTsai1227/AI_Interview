@@ -30,11 +30,11 @@ CUES = {
 # 說話風格指示（gpt-realtime-* 與 gpt-4o-mini-tts 都適用）。語速靠指示調；前端預設不再加速播放（變速會有電子音）
 STYLE_VERSION = "v3"     # 指示改了就改版本，舊的快取音檔就不會再被使用
 BASE_STYLE = {
-    "zh": ("你是台灣科技公司的資深面試官 Ava，用台灣口音的自然中文（台灣國語，不是大陸腔）跟求職者面對面對話。"
+    "zh": ("你是台灣科技公司的資深面試官，用台灣口音的自然中文（台灣國語，不是大陸腔）跟求職者面對面對話。"
            "像真人在會議室裡聊天，不是播音、客服或朗讀：語氣放鬆、有自然的抑揚頓挫與輕重音，"
            "語速跟一般台灣上班族講話一樣偏快，句子之間只做短暫停頓，句尾不要拖長或刻意上揚。"
            "英文技術名詞（例如 API、Kubernetes、RAG）用自然的英文發音直接念出來。"),
-    "en": ("You are Ava, a senior interviewer at a tech company, talking face to face with a candidate. "
+    "en": ("You are a senior interviewer at a tech company, talking face to face with a candidate. "
            "Sound like a real person in conversation, not a narrator: natural intonation, a brisk natural pace, short pauses."),
 }
 PERSONA_STYLE = {"warm": "語氣溫暖、友善、帶點鼓勵。", "real": "語氣專業、自然、親切。", "tough": "語氣直接、俐落，節奏明快。"}
@@ -50,8 +50,8 @@ def cues_lang(language: str) -> str:
 
 def intro_text(language: str, short_name: str) -> str:
     if language == "en":
-        return f"Hi {short_name}! I'm Ava, your interviewer today. Let's get started."
-    return f"你好，{short_name}！我是今天的面試官 Ava。我們開始吧。"
+        return f"Hi {short_name}! I'm your interviewer today. Let's get started."
+    return f"你好，{short_name}！我是今天的面試官。我們開始吧。"
 
 
 def _hash(text: str, language: str, persona: str = "real") -> str:

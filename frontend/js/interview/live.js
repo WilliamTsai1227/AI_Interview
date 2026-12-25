@@ -1,4 +1,4 @@
-// GPT-Live 連線：WebRTC（麥克風上行、Ava 語音下行）＋ data channel "oai-events"。
+// GPT-Live 連線：WebRTC（麥克風上行、面試官語音下行）＋ data channel "oai-events"。
 // SDP 交換交給後端代理（API 金鑰不給前端）；雙方字幕依「誰在說話」整理成一段一段的發言，交給呼叫端存檔。
 // 事件名稱見 OpenAI Live 文件：session.started / *_transcript.delta / response.event / session.closed。
 import { uuid } from "../api.js";
@@ -17,7 +17,7 @@ export class LiveCall {
   /**
    * @param {MediaStream} stream 麥克風
    * @param {object} hooks onState(state) / onAudio(stream) / onDelta(turn) / onTurn(turn) / onTool(name, args) / onClosed(info) / onEvent(ev)
-   *   / onOffTask(kind) Ava 被帶離題："stop"（在數數或重複，聲音已先關掉）、"long"（一次說太長）
+   *   / onOffTask(kind) 面試官被帶離題："stop"（在數數或重複，聲音已先關掉）、"long"（一次說太長）
    *   turn = { seq, role: "interviewer"|"candidate", text, started_ms, ended_ms }
    */
   constructor(stream, hooks = {}, nextSeq = 0) {
@@ -110,7 +110,7 @@ export class LiveCall {
       const remote = new MediaStream([e.track]);
       this.audio.srcObject = remote;
       this.audio.play().catch(() => {});
-      this.hooks.onAudio?.(remote);       // 給 Ava 的人像對嘴型
+      this.hooks.onAudio?.(remote);       // 給面試官的人像對嘴型
     });
     pc.addEventListener("connectionstatechange", () => {
       const st = pc.connectionState;
@@ -219,7 +219,7 @@ export class LiveCall {
     if (role === "interviewer") this.check(ev.delta);
   }
 
-  /** 離題防護：數數或重複時先關掉 Ava 的聲音，說回正常的話再打開（通話不中斷）。 */
+  /** 離題防護：數數或重複時先關掉面試官的聲音，說回正常的話再打開（通話不中斷）。 */
   check(delta) {
     const r = this.guard.push(delta);
     if (r === "stop") this.silence(true);
@@ -227,7 +227,7 @@ export class LiveCall {
     if (r === "stop" || r === "long") this.hooks.onOffTask?.(r);
   }
 
-  /** 關／開 Ava 的聲音：直接關遠端音軌，<audio> 和擬真人像都會跟著沒聲音。 */
+  /** 關／開面試官的聲音：直接關遠端音軌，<audio> 和擬真人像都會跟著沒聲音。 */
   silence(on) { this.pc?.getReceivers().forEach((r) => { if (r.track?.kind === "audio") r.track.enabled = !on; }); }
 
   flush() {
@@ -242,7 +242,7 @@ export class LiveCall {
     if (this.dc?.readyState === "open") this.dc.send(JSON.stringify({ event_id: uuid(), ...ev }));
   }
 
-  /** 對談中補充給 Ava 的指示（例如時間快到了）。 */
+  /** 對談中補充給面試官的指示（例如時間快到了）。 */
   instruct(text) { this.send({ type: "session.instructions.append", delegation_id: null, content: text }); }
 
   mute(on) {

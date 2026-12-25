@@ -48,7 +48,7 @@ async function detail(view, tid, ctx) {
             ui.busy = null;
             await load();
             draw();
-            if (g.status === "failed") toast("Ava 這次沒有產生成功，請再試一次");
+            if (g.status === "failed") toast("AI 這次沒有產生成功，請再試一次");
             else if (kind === "analyze") toast("已重新分析。原本的題目和清單都保留，新發現的放在最後");
             else toast(g.created_count ? `新增了 ${g.created_count} ${kind === "likely_more" ? "題" : "項"}，原本的都保留` : "沒有新的項目了，換個方向試試");
             return;
@@ -117,7 +117,7 @@ async function detail(view, tid, ctx) {
     const analyzing = pending || ui.busy === "analyze" || prep.pending_generation?.kind === "analyze";
     const resumes = S.resumes || [];
     const basis = h("div", { class: "basis" },
-      h("div", { class: "basis-h" }, icon("bulb"), "Ava 依據這兩份資料分析"),
+      h("div", { class: "basis-h" }, icon("bulb"), "AI 依據這兩份資料分析"),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "職缺"), h("div", { class: "v" },
         h(target.job.source === "user" ? "a" : "button", target.job.source === "user" ? { class: "picker", href: `#targets/${tid}` }
           : { class: "picker", type: "button", onclick: () => openJob(target.job.id) },
@@ -126,22 +126,22 @@ async function detail(view, tid, ctx) {
         ? h("button", { class: "picker", type: "button", onclick: (e) => openMenu(e.currentTarget,
           [{ title: "用哪份履歷分析" }, ...resumes.map((r) => ({ label: r.filename, v: r.id, checked: b.resume?.id === r.id }))], async (v) => {
             if (v === b.resume?.id) return;
-            try { await patch(`/targets/${tid}`, { resume_id: v }); toast("已切換履歷，Ava 正在重新分析"); ui.busy = "analyze"; await load(); draw(); watch(prep.pending_generation?.id, "analyze"); }
+            try { await patch(`/targets/${tid}`, { resume_id: v }); toast("已切換履歷，AI 正在重新分析"); ui.busy = "analyze"; await load(); draw(); watch(prep.pending_generation?.id, "analyze"); }
             catch (e) { errorToast(e); }
           }) }, icon("file"), h("b", null, b.resume?.filename || "選擇履歷"), icon("chev"))
         : [h("button", { class: "btn out sm", type: "button", onclick: () => openSettings("resume", { onChanged: async () => { await loadResumes(); await load(); draw(); } }) }, icon("upload"), "上傳履歷"),
-          h("span", { class: "hint" }, "上傳後 Ava 會比對你的經歷，列出你的優勢與落差")])),
+          h("span", { class: "hint" }, "上傳後 AI 會比對你的經歷，列出你的優勢與落差")])),
       h("div", { class: "basis-f" },
-        h("span", { class: "faint" }, analyzing ? "Ava 正在讀取職缺內容和你的履歷⋯"
+        h("span", { class: "faint" }, analyzing ? "AI 正在讀取職缺內容和你的履歷⋯"
           : b.stale ? "職缺或履歷有更新，建議重新分析。" : `上次分析：${fmtDate(b.analyzed_at)}。職缺或履歷有更新時，重新分析一次。`),
         h("button", { class: "btn pri sm", type: "button", disabled: analyzing, onclick: analyze }, icon("redo"), analyzing ? "分析中⋯" : "重新分析")));
 
     const back = jobHead(target, "prep");
     if (pending) {
       replace(wrap, back, basis,
-        prep.status === "failed" ? h("div", { class: "err-box", style: "margin-top:20px" }, h("span", { class: "t" }, "Ava 這次沒有分析成功。"),
+        prep.status === "failed" ? h("div", { class: "err-box", style: "margin-top:20px" }, h("span", { class: "t" }, "AI 這次沒有分析成功。"),
           h("button", { class: "btn out sm", type: "button", onclick: analyze }, "再試一次"))
-          : [h("div", { class: "center-cta" }, dots(), h("p", { class: "muted" }, "Ava 正在比對職缺內容和你的履歷，通常不到 30 秒。")), skel(3)]);
+          : [h("div", { class: "center-cta" }, dots(), h("p", { class: "muted" }, "AI 正在比對職缺內容和你的履歷，通常不到 30 秒。")), skel(3)]);
       return;
     }
     const hasResume = !!b.resume;
@@ -157,7 +157,7 @@ async function detail(view, tid, ctx) {
         h("div", { class: "tbl-w" }, h("table", null, h("tbody", null, prep.directions.map((d) => h("tr", null, h("td", null, d.label),
           h("td", { style: "width:36%" }, h("div", { class: "bar", "aria-hidden": "true" }, h("i", { style: `width:${d.probability}%` }))),
           h("td", { style: "width:88px;text-align:right;white-space:nowrap" }, likelihood(d.probability))))))),
-        h("p", { class: "faint", style: "margin-top:8px" }, "Ava 依職缺關鍵字、履歷落差與同類職缺常見題目估計，只是參考。")] : null,
+        h("p", { class: "faint", style: "margin-top:8px" }, "AI 依職缺關鍵字、履歷落差與同類職缺常見題目估計，只是參考。")] : null,
 
       h("div", { class: "sec-row" }, h("h2", null, "可能被問的題目"),
         h("button", { class: `more-btn${ui.more === "likely" ? " on" : ""}`, type: "button", onclick: () => { ui.more = ui.more === "likely" ? null : "likely"; draw(); } }, icon("plus"), "再多產生")),

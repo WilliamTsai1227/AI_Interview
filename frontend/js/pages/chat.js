@@ -105,9 +105,9 @@ export async function render(view, sid, ctx) {
       h("i", { class: done || i < cur - 1 ? "d" : i === cur - 1 ? "c" : "" })));
     let left = null, mid = [], btn = null, tip = "題目會依題庫順序提問，每題回答都會錄音存檔。";
     const L = st.local;
-    if (L === "loading" || L === "preparing") { mid = [dots(), L === "preparing" ? "Ava 準備中⋯" : "載入中⋯"]; btn = h("button", { class: "micbtn", type: "button", disabled: true }, icon("mic")); }
+    if (L === "loading" || L === "preparing") { mid = [dots(), L === "preparing" ? "面試官準備中⋯" : "載入中⋯"]; btn = h("button", { class: "micbtn", type: "button", disabled: true }, icon("mic")); }
     else if (L === "paused") { mid = ["已暫停・計時停止"]; btn = h("button", { class: "btn pri sm", type: "button", onclick: () => resume() }, "繼續"); tip = "暫停期間不計時；24 小時內都能回來繼續。"; }
-    else if (L === "speaking") { mid = [dots(), "Ava 正在說話⋯"]; btn = h("button", { class: "micbtn", type: "button", disabled: true, "aria-label": "開始回答" }, icon("mic")); }
+    else if (L === "speaking") { mid = [dots(), "面試官正在說話⋯"]; btn = h("button", { class: "micbtn", type: "button", disabled: true, "aria-label": "開始回答" }, icon("mic")); }
     else if (L === "blocked") { mid = ["瀏覽器擋住了自動播放"]; btn = h("button", { class: "btn pri sm", type: "button", onclick: () => st.unblock?.() }, icon("speak"), "播放題目"); }
     else if (L === "ready") {
       left = h("button", { class: "btn ghost sm", type: "button", onclick: () => skip() }, icon("next"), "跳過");
@@ -126,7 +126,7 @@ export async function render(view, sid, ctx) {
       tip = "請確認網路後重新上傳；不會前進到下一題。";
     } else if (L === "done") {
       const rid = s?.status === "completed" ? s.id : null;
-      mid = [rid ? (st.reportReady ? "面試結束，報告完成了" : "面試結束，Ava 正在評分") : "面試結束"];
+      mid = [rid ? (st.reportReady ? "面試結束，報告完成了" : "面試結束，面試官正在評分") : "面試結束"];
       btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到開始面試");
     } else if (L === "error") { mid = ["連線出了點問題"]; btn = h("button", { class: "btn pri sm", type: "button", onclick: () => sync() }, "重試"); }
     replace(dock, h("div", { class: "dock-in" }, prog,
@@ -405,13 +405,13 @@ export async function render(view, sid, ctx) {
     ui.stopAvatar();
     await loadMe(); renderSide();
     // 剛在這裡問完最後一題（live）：直接帶去報告頁；重新打開已經結束的面試則留在這裡看對話
-    if (live && s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，Ava 正在評分"); return; }
+    if (live && s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，面試官正在評分"); return; }
     if (s.status === "completed") reportCard();
     setLocal("done");
   }
 
   function reportCard() {
-    const sub = h("span", { class: "faint" }, "Ava 正在逐題評分，完成後會通知你");
+    const sub = h("span", { class: "faint" }, "面試官正在逐題評分，完成後會通知你");
     const tail = h("span", null, dots());
     chatBox.append(h("a", { class: "rcard", href: `#report/${sid}` }, h("span", { class: "ic" }, icon("report")),
       h("span", { style: "flex:1;min-width:0" }, h("b", null, `面試報告・${st.s.job.company_name}`), sub), tail));
@@ -496,7 +496,7 @@ export async function render(view, sid, ctx) {
       st.s = r.session;
       st.ended = true;
       await loadMe();
-      if (r.report) { location.hash = `#report/${sid}`; toast("面試已結束，Ava 正在評分"); }
+      if (r.report) { location.hash = `#report/${sid}`; toast("面試已結束，面試官正在評分"); }
       else { location.hash = "#new"; toast("面試已結束，沒有回答的題目不會產生報告"); }
     } catch (e) { st.ending = false; errorToast(e); }
   }

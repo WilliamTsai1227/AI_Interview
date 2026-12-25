@@ -1,4 +1,4 @@
-// Live 即時對談（voice_mode = live）：Ava 由 GPT-Live 即時說話，使用者直接開口回答、可以隨時打斷。
+// Live 即時對談（voice_mode = live）：面試官由 GPT-Live 即時說話，使用者直接開口回答、可以隨時打斷。
 // 前端只負責：連線、顯示雙方字幕、把字幕一段一段存回後端、時間到提醒收尾。題目切分與評分在結束後由後端做。
 import { api, get, post, sse } from "../api.js";
 import { $, clear, dots, h, icon, replace } from "../dom.js";
@@ -12,7 +12,7 @@ import { closeModal, confirmBox, errorToast, openModal, setHead, toast } from ".
 const FLUSH_MS = 3000;
 const OVERTIME_SEC = 30;       // 時間到之後最多再講這麼久就強制結束（以後端給的 overtime_sec 為準）
 const CLOCK_JUMP_SEC = 90;     // 時鐘一次跳這麼多＝電腦睡眠過：後端可能已經暫停計時，改問後端
-const END_DELAY_MS = 3500;     // Ava 呼叫 end_interview 後，等結語說完再斷線
+const END_DELAY_MS = 3500;     // 面試官呼叫 end_interview 後，等結語說完再斷線
 // end_interview 沒收到時的保險：提醒收尾後雙方都安靜這麼久就自動結束（時間已到就等短一點，讓結語播完）
 const WRAP_QUIET_MS = 15000;
 const TIME_UP_QUIET_MS = 8000;
@@ -39,13 +39,13 @@ export async function render(view, sid, ctx) {
     let el = st.bubbles.get(turn.seq);
     if (!el) {
       const tx = h("div", { class: "tx" });
-      el = turn.role === "interviewer" ? h("div", { class: "m-ai" }, h("div", { class: "lab" }, "Ava"), tx) : h("div", { class: "m-me" }, tx);
+      el = turn.role === "interviewer" ? h("div", { class: "m-ai" }, h("div", { class: "lab" }, "面試官"), tx) : h("div", { class: "m-me" }, tx);
       el.tx = tx;
       st.bubbles.set(turn.seq, el);
       chatBox.append(el);
     }
     el.tx.textContent = turn.text;
-    if (turn.role === "interviewer") { ui.setCaption(turn.text); ui.setQuestion("Ava", turn.text); }
+    if (turn.role === "interviewer") { ui.setCaption(turn.text); ui.setQuestion("面試官", turn.text); }
     scrollEnd();
   }
 
@@ -78,23 +78,23 @@ export async function render(view, sid, ctx) {
     const topics = live().topics || [];
     const frac = live().time_limit_sec ? Math.min(1, (st.s?.elapsed_sec || 0) / live().time_limit_sec) : 0;
     const finished = st.s?.status === "completed";
-    // 有工具時依 Ava 標記的主題；沒有工具時依時間估算
+    // 有工具時依面試官標記的主題；沒有工具時依時間估算
     const prog = h("div", { class: "prog", title: "面試議程" }, topics.map((t, i) => h("i", {
       class: finished || st.done.has(t.id) || (!live().tools && i < Math.floor(frac * topics.length)) ? "d"
         : (!live().tools && i === Math.floor(frac * topics.length)) ? "c" : "" })));
-    let left = null, mid = [], btn = null, tip = "直接開口回答就好，Ava 會自然接話；想插話也可以直接說。";
+    let left = null, mid = [], btn = null, tip = "直接開口回答就好，面試官會自然接話；想插話也可以直接說。";
     const L = st.local;
-    if (L === "loading" || L === "preparing") { mid = [dots(), L === "preparing" ? "Ava 正在讀你的履歷和職缺⋯" : "載入中⋯"]; tip = "Ava 會先看過履歷與職缺，整理好要問的重點。"; }
+    if (L === "loading" || L === "preparing") { mid = [dots(), L === "preparing" ? "面試官正在讀你的履歷和職缺⋯" : "載入中⋯"]; tip = "面試官會先看過履歷與職缺，整理好要問的重點。"; }
     else if (L === "start" || L === "rejoin") {
-      mid = [L === "start" ? "準備好就開始，Ava 會先打招呼" : "對談中斷了，按下按鈕重新接上"];
+      mid = [L === "start" ? "準備好就開始，面試官會先打招呼" : "對談中斷了，按下按鈕重新接上"];
       btn = h("button", { class: "btn pri sm", type: "button", onclick: () => (L === "start" ? begin() : connect()) }, icon("mic"), L === "start" ? "開始對談" : "繼續對談");
-    } else if (L === "connecting") { mid = [dots(), "正在接通 Ava⋯"]; }
+    } else if (L === "connecting") { mid = [dots(), "正在接通面試官⋯"]; }
     else if (L === "live") {
       left = h("button", { class: "btn ghost sm", type: "button", "aria-pressed": String(!!st.call?.muted), onclick: () => toggleMute() },
         icon("mic"), st.call?.muted ? "取消靜音" : "靜音");
-      mid = st.call?.muted ? ["已靜音，Ava 聽不到你"]
-        : st.talking === "ava" ? [dots(), "Ava 正在說話⋯"]
-          : [h("span", { class: "recdot" }), st.talking === "you" ? "正在聽你說⋯" : "Ava 在聽，直接開口回答"];
+      mid = st.call?.muted ? ["已靜音，面試官聽不到你"]
+        : st.talking === "ava" ? [dots(), "面試官正在說話⋯"]
+          : [h("span", { class: "recdot" }), st.talking === "you" ? "正在聽你說⋯" : "面試官在聽，直接開口回答"];
     } else if (L === "lost") {
       mid = ["連線中斷了，剛才的對話都已保存"];
       btn = h("button", { class: "btn pri sm", type: "button", onclick: () => reconnect() }, "重新連線");
@@ -103,10 +103,10 @@ export async function render(view, sid, ctx) {
       mid = [st.note || "暫時連不上 Live 對談"];
       btn = h("button", { class: "btn pri sm", type: "button", onclick: () => connect() }, "重試");
       tip = "可以稍後再試，或結束這場面試，改用「依題目」模式。";
-    } else if (L === "ending") { mid = [dots(), "正在保存對話⋯"]; tip = "保存完成後 Ava 會把對話整理成逐題評分。"; }
+    } else if (L === "ending") { mid = [dots(), "正在保存對話⋯"]; tip = "保存完成後面試官會把對話整理成逐題評分。"; }
     else if (L === "done") {
       const rid = st.s?.status === "completed" ? st.s.id : null;
-      mid = [rid ? (st.reportReady ? "面試結束，報告完成了" : "面試結束，Ava 正在整理與評分") : "面試結束"];
+      mid = [rid ? (st.reportReady ? "面試結束，報告完成了" : "面試結束，面試官正在整理與評分") : "面試結束"];
       btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到開始面試");
       tip = "";
     } else if (L === "error") { mid = [st.note || "連線出了點問題"]; btn = h("button", { class: "btn pri sm", type: "button", onclick: () => sync() }, "重試"); }
@@ -146,7 +146,7 @@ export async function render(view, sid, ctx) {
         if (!st.ending && Date.now() >= st.retryAt) finish("completed");
         return;
       }
-      if (r <= 0 && !st.timeUp && st.local === "live") {       // 時間到：請 Ava 立刻道別
+      if (r <= 0 && !st.timeUp && st.local === "live") {       // 時間到：請面試官立刻道別
         st.timeUp = st.wrapped = true;
         st.call?.instruct(live().time_up_cue);
         st.events.push({ type: "live_time_up", at: new Date().toISOString() });
@@ -218,8 +218,8 @@ export async function render(view, sid, ctx) {
     if (s.status === "ready") {
       sys(`${s.job.company_name}・${s.job.title}・Live 對談約 ${Math.round(live().time_limit_sec / 60)} 分鐘・${PERSONAS[s.persona].name}・${LANGS[s.language]}`);
       if (live().topics?.length) {
-        sys(`Ava 準備聊：${live().topics.map((t) => t.title).join("、")}`);
-        ui.setQuestion("Ava 準備聊的主題", live().topics.map((t) => t.title).join("、"));
+        sys(`面試官準備聊：${live().topics.map((t) => t.title).join("、")}`);
+        ui.setQuestion("面試官準備聊的主題", live().topics.map((t) => t.title).join("、"));
       }
       return setLocal("start");
     }
@@ -260,7 +260,7 @@ export async function render(view, sid, ctx) {
   async function connect() {
     if (!(await ensureMic())) { setLocal("error", "需要麥克風權限才能開始"); return; }
     setLocal("connecting");
-    if (st.s.avatar) await ui.startAvatar();       // 擬真人像先接上，Ava 第一句話就能對嘴；連不上就用頭貼
+    if (st.s.avatar) await ui.startAvatar();       // 擬真人像先接上，面試官第一句話就能對嘴；連不上就用頭貼
     if (!alive()) return;
     const next = Math.max(live().next_seq || 0, st.call?.seq || 0);
     st.call?.teardown();
@@ -283,7 +283,7 @@ export async function render(view, sid, ctx) {
         if (name === "mark_topic_done" && args.topic_id) { st.done.add(args.topic_id); drawDock(); }
         if (name === "end_interview" && !st.ending) setTimeout(() => alive() && finish("completed"), END_DELAY_MS);
       },
-      onOffTask: (kind) => {        // Ava 被叫去數數、重複同一句話，或一次說太長：請她回到面試
+      onOffTask: (kind) => {        // 面試官被叫去數數、重複同一句話，或一次說太長：請面試官回到面試
         call.instruct(kind === "stop" ? live().off_task_cue : live().too_long_cue);
         st.events.push({ type: `live_off_task_${kind}`, at: new Date().toISOString() });
       },
@@ -349,7 +349,7 @@ export async function render(view, sid, ctx) {
     await loadMe();
     openModal({ cls: "sm", bodyStyle: "text-align:center;padding:32px 24px 26px", body: [
       h("h2", { style: "font-size:1.2rem;font-weight:600" }, "已暫停"),
-      h("p", { class: "muted", style: "margin-top:8px" }, "計時已停止，剛才的對話都保存好了。24 小時內回來，Ava 會接著剛才的話題繼續。"),
+      h("p", { class: "muted", style: "margin-top:8px" }, "計時已停止，剛才的對話都保存好了。24 小時內回來，面試官會接著剛才的話題繼續。"),
       h("div", { class: "row", style: "justify-content:center;margin-top:20px" },
         h("button", { class: "btn out", type: "button", onclick: () => { closeModal(); location.hash = "#new"; } }, "先離開"),
         h("button", { class: "btn pri", type: "button", onclick: () => { closeModal(); resume(); } }, "繼續面試")),
@@ -372,7 +372,7 @@ export async function render(view, sid, ctx) {
   async function endInterview() {
     const talked = (live().turn_count || 0) + st.pending.length + st.bubbles.size > 0;
     const ok = await confirmBox({ title: "結束這場面試？",
-      text: talked ? "Ava 會把剛才的對話整理成一題一題，逐題評分並給改善建議。" : "還沒有開始對談，結束後不會產生報告。",
+      text: talked ? "面試官會把剛才的對話整理成一題一題，逐題評分並給改善建議。" : "還沒有開始對談，結束後不會產生報告。",
       ok: talked ? "結束並產生報告" : "結束面試", cancel: "繼續面試" });
     if (ok) finish("user_ended");
   }
@@ -382,7 +382,7 @@ export async function render(view, sid, ctx) {
     st.ending = true;
     drawOvertime();
     setLocal("ending");
-    // 先切斷雙方的聲音，再等通話正常關閉（最多 5 秒）與存檔，不讓 Ava 在這段時間繼續說
+    // 先切斷雙方的聲音，再等通話正常關閉（最多 5 秒）與存檔，不讓面試官在這段時間繼續說
     ui.stopAvatar();
     if (st.call?.audio) st.call.audio.muted = true;
     st.call?.mute(true);
@@ -395,7 +395,7 @@ export async function render(view, sid, ctx) {
     await finished();
     // 剛在這裡結束（時間到或按結束）：直接帶去報告頁，報告頁會顯示評分進度、好了會通知。
     // 重新打開已經結束的面試不會走到這裡，可以留下來看對話紀錄
-    if (st.s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，Ava 正在整理報告"); }
+    if (st.s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，面試官正在整理報告"); }
   }
 
   async function finished() {
@@ -413,7 +413,7 @@ export async function render(view, sid, ctx) {
   }
 
   function reportCard() {
-    const sub = h("span", { class: "faint" }, "Ava 正在把對話整理成逐題評分，完成後會通知你");
+    const sub = h("span", { class: "faint" }, "面試官正在把對話整理成逐題評分，完成後會通知你");
     const tail = h("span", null, dots());
     chatBox.append(h("a", { class: "rcard", href: `#report/${sid}` }, h("span", { class: "ic" }, icon("report")),
       h("span", { style: "flex:1;min-width:0" }, h("b", null, `面試報告・${st.s.job.company_name}`), sub), tail));

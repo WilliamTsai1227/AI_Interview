@@ -1,5 +1,5 @@
-// 懸浮助理 Ava：右下角的圓形按鈕，用對話找職缺、挑一個開始練習面試（spec/features/assistant.md）。
-// Ava 只查資料；加入職缺、開始面試、前往應徵都由使用者按卡片上的按鈕。對話只存在這個分頁（sessionStorage）。
+// 懸浮 AI 助理：右下角的圓形按鈕，用對話找職缺、挑一個開始練習面試（spec/features/assistant.md）。
+// AI 只查資料；加入職缺、開始面試、前往應徵都由使用者按卡片上的按鈕。對話只存在這個分頁（sessionStorage）。
 import { post } from "../api.js";
 import { $, dots, h, icon, onEnter, replace, trackComposition } from "../dom.js";
 import { feature, pickTarget } from "../store.js";
@@ -57,12 +57,12 @@ function bubble(m) {
 
 function draw() {
   const kids = msgs.length ? msgs.map(bubble) : [
-    h("div", { class: "as-hello" }, h("p", null, "嗨，我是 Ava。告訴我你想找什麼樣的工作，我幫你挑職缺；想練習面試也可以直接說。"),
+    h("div", { class: "as-hello" }, h("p", null, "嗨，我是 AI 助理。告訴我你想找什麼樣的工作，我幫你挑職缺；想練習面試也可以直接說。"),
       h("p", { class: "faint" }, "我不會替你投遞，應徵都在公司原始的職缺頁由你自己送出。"))];
   if (busy) kids.push(h("div", { class: "as-msg ava" }, dots()));
   const chips = !msgs.length && !busy ? h("div", { class: "as-chips" }, SUGGEST.map((s) => h("button", { type: "button", onclick: () => send(s) }, s))) : null;
   replace(log, kids, chips);
-  // 新回覆從開頭讀起（卡片很長時捲到底會看不到 Ava 說了什麼）
+  // 新回覆從開頭讀起（卡片很長時捲到底會看不到 AI 說了什麼）
   const last = log.querySelector(".as-msg.ava:last-of-type");
   if (last && !busy && msgs.at(-1)?.role === "assistant") log.scrollTop = last.offsetTop - log.offsetTop - 8;
   else log.scrollTop = log.scrollHeight;
@@ -113,21 +113,21 @@ function sync() {
 /** 進入 App 後呼叫一次；職缺搜尋關閉時不顯示（助理靠職缺庫運作）。 */
 export function mountAssistant() {
   if (fab) { sync(); return; }
-  input = trackComposition(h("textarea", { rows: "1", placeholder: "想找什麼工作？", "aria-label": "傳訊息給 Ava", maxlength: "2000",
+  input = trackComposition(h("textarea", { rows: "1", placeholder: "想找什麼工作？", "aria-label": "傳訊息給 AI", maxlength: "2000",
     onkeydown: onEnter(() => send(), { allowShift: true }) }));
   sendBtn = h("button", { class: "ib as-send", type: "button", "aria-label": "送出", onclick: () => send() }, icon("up"));
   log = h("div", { class: "as-log", "aria-live": "polite" });
-  panel = h("section", { class: "as-panel", id: "assistant", hidden: true, role: "dialog", "aria-label": "求職助理 Ava",
+  panel = h("section", { class: "as-panel", id: "assistant", hidden: true, role: "dialog", "aria-label": "求職 AI 助理",
     onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } } },
     h("header", { class: "as-head" },
-      h("span", { class: "as-av", "aria-hidden": "true" }, "A"),
-      h("span", { class: "as-ttl" }, h("b", null, "Ava"), h("small", null, "找職缺・練習面試")),
+      h("span", { class: "as-av", "aria-hidden": "true" }, "AI"),
+      h("span", { class: "as-ttl" }, h("b", null, "AI 助理"), h("small", null, "找職缺・練習面試")),
       h("button", { class: "ib sm", type: "button", "aria-label": "清除對話", title: "清除對話",
         onclick: () => { msgs = []; save(); draw(); input.focus(); } }, icon("redo")),
       h("button", { class: "ib sm", type: "button", "aria-label": "關閉", onclick: close }, icon("x"))),
     log,
     h("div", { class: "as-input" }, input, sendBtn));
-  fab = h("button", { class: "as-fab", type: "button", "aria-label": "求職助理 Ava", "aria-controls": "assistant", "aria-expanded": "false",
+  fab = h("button", { class: "as-fab", type: "button", "aria-label": "求職 AI 助理", "aria-controls": "assistant", "aria-expanded": "false",
     onclick: () => (panel.hidden ? open() : close()) }, icon("chat"));
   $("#app").append(fab, panel);
   window.addEventListener("hashchange", sync);

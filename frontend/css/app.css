@@ -699,7 +699,7 @@ details.cmore[open] summary > svg{transform:rotate(180deg)}
 .adm-f .inp,.adm-f .selx{color:var(--ink);font-size:.92rem}
 .adm-h{font-size:.95rem;font-weight:600;margin:22px 0 8px}
 
-/* ---------- 面試畫面：左邊 Ava 人像＋操作列，右邊目前問題／即時評分／對話紀錄 ---------- */
+/* ---------- 面試畫面：左邊面試官人像＋操作列，右邊目前問題／即時評分／對話紀錄 ---------- */
 .view.stage-view{overflow:hidden;display:flex}
 .stage{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;min-height:0;min-width:0}
 .stage-l{display:flex;flex-direction:column;min-height:0;min-width:0;padding:4px 16px 0 24px}
@@ -1051,7 +1051,7 @@ button.rv-issue:hover{background:var(--surface-2)}
 .tour-dots i.on{width:18px;border-radius:999px;background:var(--ink)}
 @media (prefers-reduced-motion:reduce){.tour-spot{transition:none}.tour-pop{animation:none}}
 
-/* 職缺總覽：Ava 的職缺解讀 */
+/* 職缺總覽：AI 的職缺解讀 */
 .ins-essence{font-size:1.02rem;line-height:1.95;margin-top:6px}
 .ins-focus{display:flex;flex-direction:column;gap:12px;margin-top:10px}
 .ins-card{border:1px solid var(--line-2);border-radius:10px;padding:16px 18px;background:var(--code)}
@@ -1065,7 +1065,7 @@ button.rv-issue:hover{background:var(--surface-2)}
 .ins-story svg{flex:none;margin-top:3px;color:var(--ink-2)}
 .ins-exp li span{display:block;font-size:.84rem;margin-top:2px}
 
-/* ---------- 懸浮助理 Ava（components/assistant.js） ---------- */
+/* ---------- 懸浮 AI 助理（components/assistant.js） ---------- */
 .as-fab{position:fixed;right:22px;bottom:22px;z-index:50;width:54px;height:54px;border-radius:50%;background:var(--inv);color:var(--inv-ink);display:grid;place-items:center;box-shadow:0 6px 20px rgba(36,37,31,.18),0 0 0 1px var(--line-2);transition:transform .15s,opacity .15s}
 .as-fab:hover{transform:translateY(-2px)}
 .as-fab svg{width:24px;height:24px}

@@ -13,7 +13,7 @@ import { fmtDate, loadResumes, loadTargets, resumesFull, S } from "../store.js";
 import { closeModal, errorToast, logo, openMenu, openModal, setHead, toast } from "../ui.js";
 
 const SEV = { high: "高", medium: "中", low: "低" };
-const PARSE = { pending: "等待解析", parsing: "Ava 解析中", parsed: "已解析", failed: "解析失敗" };
+const PARSE = { pending: "等待解析", parsing: "AI 解析中", parsed: "已解析", failed: "解析失敗" };
 const STATUS = { pending: "排隊中", running: "分析中", failed: "沒有分析成功" };
 const busy = (p) => p && (p.status === "pending" || p.status === "running");
 const MAX_JOBS = 5;
@@ -116,8 +116,8 @@ export async function render(view, _arg, ctx) {
               e.target.checked ? picked.add(t.id) : picked.delete(t.id); drawJobs(); drawActions();
             } }),
             h("span", { class: "bd" }, h("b", null, jobName(t.job)),
-              h("span", { class: "faint" }, pending ? "Ava 還在整理這個職缺" : [t.job.city, t.job.salary_text].filter(Boolean).join("・"))));
-        }) : h("p", { class: "faint" }, "還沒有職缺。把想應徵的職缺內容貼上來，Ava 就能比對你還差多少。"),
+              h("span", { class: "faint" }, pending ? "AI 還在整理這個職缺" : [t.job.city, t.job.salary_text].filter(Boolean).join("・"))));
+        }) : h("p", { class: "faint" }, "還沒有職缺。把想應徵的職缺內容貼上來，AI 就能比對你還差多少。"),
         h("div", { class: "row", style: "margin-top:10px" },
           h("button", { class: "btn out sm", type: "button", onclick: () => openJd({ after: async (t) => {
             await loadTargets().catch(() => {});
@@ -147,7 +147,7 @@ export async function render(view, _arg, ctx) {
         const r = await post("/resumes", { upload_id: uid });
         await loadResumes();
         f.resumeId = r.id;
-        toast(r.parse_status === "parsed" ? "這份履歷之前上傳過了" : "履歷已上傳，Ava 正在解析");
+        toast(r.parse_status === "parsed" ? "這份履歷之前上傳過了" : "履歷已上傳，AI 正在解析");
         drawResume();
         pollResumes();
       } catch (e) { errorToast(e); }
@@ -220,7 +220,7 @@ export async function render(view, _arg, ctx) {
             } }),
             h("span", { class: "bd" }, h("b", null, x.name), h("span", { class: "faint" }, repoSub(x) || " ")));
         }),
-        gs.repos?.length ? h("span", { class: "faint num" }, `已選 ${f.repoPicked.size}/${gs.max}，Ava 會讀這些 repo 的原始碼`) : null);
+        gs.repos?.length ? h("span", { class: "faint num" }, `已選 ${f.repoPicked.size}/${gs.max}，AI 會讀這些 repo 的原始碼`) : null);
     }
     f.gh.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); loadRepos(); } });
     const ghRow = h("div", { class: "row", style: "flex-wrap:nowrap" }, f.gh,
@@ -255,7 +255,7 @@ export async function render(view, _arg, ctx) {
       } catch (e) { errorToast(e); } finally { saving = false; }
     }
 
-    // 補充資料預設收起來；摘要列出已經填了哪些，使用者知道 Ava 會一起參考
+    // 補充資料預設收起來；摘要列出已經填了哪些，使用者知道 AI 會一起參考
     const filled = profileFilled(profile);
     return h("div", { class: `cform${modal ? " in-modal" : ""}` },
       h("h2", { "data-sec": "resume" }, h("span", { class: "step" }, "1"), "用哪份履歷"),
@@ -270,7 +270,7 @@ export async function render(view, _arg, ctx) {
         h("div", { class: "bd" },
           h("p", { class: "faint", style: "margin:0" }, "這些資料存在個人資料，下次分析和「設定 → 個人資料」都會沿用，不用重填。"),
           pf.about,
-          field("GitHub 帳號", "列出公開 repo 勾選，Ava 會實際讀取原始碼", ghRow), repoBox,
+          field("GitHub 帳號", "列出公開 repo 勾選，AI 會實際讀取原始碼", ghRow), repoBox,
           field("其他作品連結", "個人網站、作品頁，或清單外的 repo，一行一個", linkBox),
           pf.wish)),
       actions);
@@ -292,14 +292,14 @@ export async function render(view, _arg, ctx) {
         chip("file", "履歷", cmp.resume || (plan.has_resume ? "已刪除的履歷" : "還沒有履歷"), null, "resume", !cmp.resume),
         chip("target", "職缺", cmp.jobs.length ? `${cmp.jobs.length} 個職缺` : "沒有比對職缺",
           cmp.jobs.map((j) => shortCo(j.company_name)).join("、") || "加入職缺，缺口會更準", "jobs", !cmp.jobs.length),
-        chip("folder", "作品集", links.length ? `${links.length} 個連結` : "沒有提供", links.length ? `Ava 讀到 ${read} 個` : "GitHub repo 會讀原始碼", "more"),
+        chip("folder", "作品集", links.length ? `${links.length} 個連結` : "沒有提供", links.length ? `AI 讀到 ${read} 個` : "GitHub repo 會讀原始碼", "more"),
         chip("sliders", "求職意向", intent || "沒有填", null, "more")),
       h("p", { class: "faint conds-f" }, `${fmtDate(plan.created_at)} 分析`,
         links.some((u) => !(plan.portfolio || []).find((x) => x.url === u && x.status === "ok")) && plan.status === "ready"
           ? "・有作品集沒讀到，詳見「作品集依據」" : ""));
   }
 
-  // 每個作品集連結旁標出 Ava 有沒有真的讀到
+  // 每個作品集連結旁標出 AI 有沒有真的讀到
   function linkStatus(u) {
     const e = (plan.portfolio || []).find((x) => x.url === u);
     const tag = !e ? (plan.status === "ready" ? h("span", { class: "tagx" }, "這次分析沒有讀取") : null)
@@ -311,13 +311,13 @@ export async function render(view, _arg, ctx) {
       e?.stale ? h("span", { class: "faint" }, "GitHub 暫時讀不到，沿用上次讀取的結果") : null);
   }
 
-  // Ava 實際讀了 repo 的哪些內容、看到什麼：讓使用者確認分析有依據
+  // AI 實際讀了 repo 的哪些內容、看到什麼：讓使用者確認分析有依據
   function portfolioView() {
     const repos = (plan.portfolio || []).filter((e) => e.status === "ok" && e.kind === "repo");
     if (!repos.length) return null;
     const list = (title, xs, cls = "ticks") => xs?.length ? [h("div", { class: "sub-h" }, title), h("ul", { class: cls }, xs.map((t) => h("li", null, t)))] : null;
     return [
-      h("div", { class: "sec-row" }, h("h2", null, "Ava 從你的作品集讀到什麼"), h("span", { class: "faint" }, "依實際原始碼判斷，不只看 README")),
+      h("div", { class: "sec-row" }, h("h2", null, "AI 從你的作品集讀到什麼"), h("span", { class: "faint" }, "依實際原始碼判斷，不只看 README")),
       repos.map((e, i) => {
         const a = e.analysis, m = e.repo;
         const total = Object.values(m.languages || {}).reduce((x, y) => x + y, 0) || 1;
@@ -335,7 +335,7 @@ export async function render(view, _arg, ctx) {
             h("ul", { class: "ev" }, a.skills.map((x) => h("li", null, h("b", null, x.skill), h("div", { class: "muted" }, x.evidence)))),
             list("工程實務", a.practices), list("面試可以講的亮點", a.highlights), list("可以補強", a.weaknesses, "ticks warn"),
             h("details", { class: "files" },
-              h("summary", null, `Ava 讀了哪些內容（${e.files_read.length} 個檔案${e.readme_read ? "＋README" : ""}${e.commits_read ? `＋最近 ${e.commits_read} 個 commit` : ""}）`),
+              h("summary", null, `AI 讀了哪些內容（${e.files_read.length} 個檔案${e.readme_read ? "＋README" : ""}${e.commits_read ? `＋最近 ${e.commits_read} 個 commit` : ""}）`),
               h("ul", null, e.files_read.map((f) => h("li", null, h("a", { title: f, href: `${m.url}/blob/${m.default_branch}/${f}`, target: "_blank", rel: "noopener noreferrer" }, f)))))));
       }),
     ];
@@ -453,7 +453,7 @@ export async function render(view, _arg, ctx) {
             j.source_url ? h("a", { class: "linkb", href: j.source_url, target: "_blank", rel: "noopener noreferrer" }, "原始職缺頁 ↗") : null))))
         : h("div", { class: "err-box", style: "margin-top:4px" },
           h("div", { class: "t" }, h("b", null, "還沒有職缺"),
-            h("div", { class: "muted" }, "這次的缺口是依你的個人檔案和履歷推估的。選幾個想應徵的職缺重新分析，Ava 會比對職缺的實際要求，缺口會更準。")),
+            h("div", { class: "muted" }, "這次的缺口是依你的個人檔案和履歷推估的。選幾個想應徵的職缺重新分析，AI 會比對職缺的實際要求，缺口會更準。")),
           h("button", { class: "btn out sm", type: "button", onclick: () => openConditions("jobs") }, icon("target"), "選職缺")),
     ];
   }
@@ -474,7 +474,7 @@ export async function render(view, _arg, ctx) {
   function draw() {
     if (!ctx.isCurrent()) return;
     const intro = h("p", { class: "muted", style: "margin-top:6px" },
-      "選一份履歷和想應徵的職缺，Ava 會分析你還差多少、該先補什麼，並排出準備計畫。");
+      "選一份履歷和想應徵的職缺，AI 會分析你還差多少、該先補什麼，並排出準備計畫。");
     if (editing || !plan) { setHead("brief", "能力落差分析"); replace(wrap, h("h1", null, "能力落差分析"), intro, profileForm()); return; }
     const n = plan.compare?.jobs.length || 0;
     const hasRepos = (plan.profile?.portfolio_links || []).some((u) => /github\.com\/[^/]+\/[^/]+/i.test(u));
@@ -490,10 +490,10 @@ export async function render(view, _arg, ctx) {
     ]);
     replace(wrap, h("h1", null, "能力落差分析"), intro, old, conditions(),
       busy(plan) ? [h("div", { class: "center-cta" }, dots(), h("p", { class: "muted" },
-        plan.stage === "plan" ? `作品集讀完了，Ava 正在比對你選的 ${n} 個職缺和履歷，大約再 1 分鐘。`
-          : hasRepos ? `Ava 正在讀你的 GitHub 作品集原始碼，再比對你選的 ${n} 個職缺和履歷，通常需要 1–3 分鐘。`
-            : `Ava 正在比對你選的 ${n} 個職缺和履歷，通常需要 1 分鐘左右。`)), skel(3)]
-        : plan.status === "failed" ? h("div", { class: "err-box", style: "margin-top:20px" }, h("span", { class: "t" }, "Ava 這次沒有分析成功。"),
+        plan.stage === "plan" ? `作品集讀完了，AI 正在比對你選的 ${n} 個職缺和履歷，大約再 1 分鐘。`
+          : hasRepos ? `AI 正在讀你的 GitHub 作品集原始碼，再比對你選的 ${n} 個職缺和履歷，通常需要 1–3 分鐘。`
+            : `AI 正在比對你選的 ${n} 個職缺和履歷，通常需要 1 分鐘左右。`)), skel(3)]
+        : plan.status === "failed" ? h("div", { class: "err-box", style: "margin-top:20px" }, h("span", { class: "t" }, "AI 這次沒有分析成功。"),
           h("button", { class: "btn out sm", type: "button", onclick: rerun }, "再試一次"))
           : planView());
     if (plan.status === "ready") tourCareer();     // 第一次看到分析結果：介紹條件、重新分析、分頁

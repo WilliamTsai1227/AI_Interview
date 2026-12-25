@@ -186,7 +186,7 @@ async def read_repo(owner: str, repo: str) -> dict:
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as c:
         meta = await _api(c, f"/repos/{owner}/{repo}")
         if meta.get("private"):
-            raise ReadError("這是私人 repo，Ava 讀不到")
+            raise ReadError("這是私人 repo，AI 讀不到")
         owner, repo = meta["owner"]["login"], meta["name"]          # 改名或大小寫不同時以 GitHub 為準
         branch = meta.get("default_branch") or "main"
         langs, tree_r, commits = await asyncio.gather(

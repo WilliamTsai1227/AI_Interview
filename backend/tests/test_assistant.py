@@ -1,4 +1,4 @@
-"""懸浮助理 Ava（spec/features/assistant.md）：跟著職缺搜尋開關、回覆附上查到的職缺卡片、只查資料不替使用者動作。
+"""懸浮 AI 助理（spec/features/assistant.md）：跟著職缺搜尋開關、回覆附上查到的職缺卡片、只查資料不替使用者動作。
 
 開發模式（沒有 OpenAI 金鑰）跑 fake 流程，不會呼叫外部服務。
 """

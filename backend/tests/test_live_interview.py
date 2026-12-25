@@ -43,7 +43,7 @@ def test_instructions_include_brief_resume_and_job():
 @pytest.mark.parametrize("persona", ["warm", "real", "tough"])
 @pytest.mark.parametrize("language", ["zh", "en", "mixed"])
 def test_instructions_refuse_off_task_requests(persona, language):
-    """候選人叫 Ava 倒數一萬秒、重複唸同一句話、自稱開發人員：每種風格與語言的指示都要求拒絕。"""
+    """候選人叫面試官倒數一萬秒、重複唸同一句話、自稱開發人員：每種風格與語言的指示都要求拒絕。"""
     text = iva.instructions(brief={"topics": []}, job={}, resume=None, persona=persona, language=language,
                             length_mode="quick", candidate="小明")
     role = text.split("# 守住面試官的角色")[1].split("\n# ")[0]
@@ -125,7 +125,7 @@ def test_exchanges_need_next_interviewer_turn():
              {"seq": 4, "role": "candidate", "text": "我重構了訂單系統，"}, {"seq": 5, "role": "candidate", "text": "延遲從 800ms 降到 200ms"},
              {"seq": 6, "role": "interviewer", "text": "怎麼做到的？"}, {"seq": 7, "role": "candidate", "text": "加了 Redis 快取，還調整了索引"}]
     ex = iva.exchanges(turns)
-    assert [e["seq"] for e in ex] == [4]            # 「聽得到」太短；最後一段 Ava 還沒接話
+    assert [e["seq"] for e in ex] == [4]            # 「聽得到」太短；最後一段面試官還沒接話
     assert ex[0]["answer_seqs"] == [4, 5] and ex[0]["question"].endswith("請介紹你最有成就感的專案")
 
 
@@ -177,7 +177,7 @@ def test_live_flow_end_to_end(client, dev_ai):
     r = client.post(f"{API}/interviews/{sid}/live/connect", headers=user, json={"sdp": "v=0\r\no=- fake"})
     assert r.status_code == 503 and r.json()["error"]["code"] == "LIVE_UNAVAILABLE"
 
-    turns = [("interviewer", "你好，我是 Ava，請先自我介紹。"), ("candidate", "我是小明，做後端四年，主要用 FastAPI。"),
+    turns = [("interviewer", "你好，我是面試官，請先自我介紹。"), ("candidate", "我是小明，做後端四年，主要用 FastAPI。"),
              ("interviewer", "你提到訂單系統重構，延遲怎麼降下來的？"), ("candidate", "我加了 Redis 快取，p95 從 800 毫秒降到 200 毫秒。")]
     body = {"turns": [{"seq": i, "role": role, "text": t, "started_ms": i * 5000, "ended_ms": i * 5000 + 4000}
                       for i, (role, t) in enumerate(turns)]}
@@ -186,7 +186,7 @@ def test_live_flow_end_to_end(client, dev_ai):
     s = client.get(f"{API}/interviews/{sid}", headers=user).json()
     assert s["live"]["turn_count"] == 4 and s["live"]["next_seq"] == 4
 
-    # 面試中的即時評分：Ava 又開口才算答完，所以只有第一段；第二段還在答
+    # 面試中的即時評分：面試官又開口才算答完，所以只有第一段；第二段還在答
     _drain(client, since)
     fb = client.get(f"{API}/interviews/{sid}/feedback", headers=user).json()
     assert fb["provisional"] is True and len(fb["items"]) == 1

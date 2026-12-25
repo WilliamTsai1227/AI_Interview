@@ -40,13 +40,13 @@
 |---|---|---|---|
 | 側欄 | — | 搜尋（⌘K）、收合；功能選單依使用順序排列：**新面試 → 題庫生成 → 職缺搜尋 → 目標職缺 → 面試建議 → 面試報告**（目標職缺只從「目標職缺」頁進入，側欄不再重複列出）；有暫停中的面試時最上方顯示「面試暫停中・繼續」；帳號選單（履歷、設定、深淺色、登出） | `targets`、`interviews` |
 | 新面試 | `#new` | **面試準備頁**：目標職缺、履歷（選填）、長度、風格、語言、本次題目預覽、「開始面試」。沒有目標職缺時改為引導「貼上職缺內容」；有暫停中的面試時顯示「繼續面試／結束並產生報告」橫幅 | `targets`、`interviews` |
-| 目標職缺 | `#targets`、`#targets/{target}` | 列表：每個目標職缺的契合度、題數、最近練習分數；新增目標職缺。詳情：職缺內容（關於、Ava 的職缺解讀、工作內容、條件）、「練習這個職缺／面試題庫／面試建議」三個入口、**準備進度**（題庫題數、建議與清單完成度、最近報告）、刪除目標職缺（需確認，題庫、建議、面試紀錄與報告一併刪除） | `targets` |
-| 面試進行中 | `#chat` | 對話式逐字稿（Ava 題目＋使用者回答泡泡）、底部語音列（跳過、重錄、麥克風／停止、進度條）、暫停、結束面試（需確認）、結束後顯示報告卡片（評分中 → 完成） | `interviews`、`voice` |
+| 目標職缺 | `#targets`、`#targets/{target}` | 列表：每個目標職缺的契合度、題數、最近練習分數；新增目標職缺。詳情：職缺內容（關於、AI 的職缺解讀、工作內容、條件）、「練習這個職缺／面試題庫／面試建議」三個入口、**準備進度**（題庫題數、建議與清單完成度、最近報告）、刪除目標職缺（需確認，題庫、建議、面試紀錄與報告一併刪除） | `targets` |
+| 面試進行中 | `#chat` | 對話式逐字稿（面試官題目＋使用者回答泡泡）、底部語音列（跳過、重錄、麥克風／停止、進度條）、暫停、結束面試（需確認）、結束後顯示報告卡片（評分中 → 完成） | `interviews`、`voice` |
 | 面試報告 | `#report`、`#report/{id}` | 列表：彙總（場數、平均、最高）、搜尋、依時間分組、評分中狀態。詳情：總分與比上次、總評、五個面向、逐題回顧（原題、逐字稿標示重點句、聽我的錄音、做得好、改善建議、可以這樣說）、再練一次、弱項加入題組、刪除報告 | `reports`、`evaluation` |
-| 題庫生成 | `#questions`、`#questions/{target}` | 先選目標職缺；進入後是該職缺的**面試題庫**，用輸入框請 Ava 出題（題型、難度、題數選填），題目可編輯、排序、刪除、新增 | `question_bank` |
+| 題庫生成 | `#questions`、`#questions/{target}` | 先選目標職缺；進入後是該職缺的**面試題庫**，用輸入框請 AI 出題（題型、難度、題數選填），題目可編輯、排序、刪除、新增 | `question_bank` |
 | 職缺搜尋 | `#jobs` | 職缺庫搜尋與分類、職缺詳情視窗（練習這個職缺／面試題庫／面試建議；已是目標職缺時可查看準備進度或刪除）、貼上職缺 | `jobs`、`targets`、`matching` |
 | 面試建議 | `#prep`、`#prep/{target}` | 先選目標職缺；進入後最上方是「依據」卡片（職缺內容、使用的履歷、上次分析時間、明顯的「重新分析」按鈕），下面是契合度、優勢、需要補強、高機率方向、可能被問的題目（每題可加入題組）、準備清單；兩個清單旁都有「再多產生」小輸入框（只新增不刪除） | `preps` |
-| 設定 | 視窗 | 一般（主題、預設長度／語言／風格、錄音保留）、履歷（上傳、預覽、主要履歷、Ava 從履歷讀到的內容）、求職意向（選填）、帳號（名稱、方案用量、刪除紀錄、刪除帳號） | `account`、`resumes` |
+| 設定 | 視窗 | 一般（主題、預設長度／語言／風格、錄音保留）、履歷（上傳、預覽、主要履歷、AI 從履歷讀到的內容）、求職意向（選填）、帳號（名稱、方案用量、刪除紀錄、刪除帳號） | `account`、`resumes` |
 
 **用詞**：介面上每個目標職缺的題目清單稱為「**面試題庫**」；資料表與 API 沿用 `question_sets`（題組）。
 
@@ -61,12 +61,12 @@ UI 原型之外，上線還需要：**登入／註冊頁**、**第一次面試�
 | **一個練習單位：目標職缺** | 使用者只需要管理「我在準備哪些職缺」；題組、面試建議、報告都自動掛在目標職缺下 | `target_jobs`、`/targets` |
 | **自動準備，不要求設定** | 貼上職缺 → 自動解析、出第一組題目、產生面試建議；開始面試時題數不足自動補題；履歷選填 | `POST /targets`、`POST /interviews` |
 | **記住上次的選擇** | 新面試頁預設上次練習的職缺、履歷、長度、風格、語言；按一次就能開始 | `users.preferences`、`last_practiced_at` |
-| **履歷是唯一資料來源** | 不讓使用者填經歷、技能、手機、薪資；設定頁只唯讀顯示「Ava 從履歷讀到的」 | 移除 `user_profiles` 等表 |
+| **履歷是唯一資料來源** | 不讓使用者填經歷、技能、手機、薪資；設定頁只唯讀顯示「AI 從履歷讀到的」 | 移除 `user_profiles` 等表 |
 | **可以後悔** | 錄音中可重錄；面試可暫停、離開頁面自動暫停、24 小時內繼續；刪除目標職缺前需確認 | `discard`、`pause`／`resume`、`archived` |
 | **AI 只新增、不洗掉** | 重新分析、再多產生題目或清單，原本的內容、勾選與編輯都保留，新項目標「新」 | `prep/analyze`、`*/generate` |
 | **說清楚 AI 依據什麼** | 面試建議頁上方顯示「依據：職缺內容＋哪份履歷＋上次分析時間」，資料有更新時提示重新分析 | `prep.basis` |
-| **同一種操作方式** | 題庫生成、可能題目、準備清單的「請 Ava 多產生」都用同一個小輸入框（需求文字＋幾個選項＋送出） | 前端 composer 元件 |
-| **進度永遠看得見** | 出題、分析、評分都顯示「Ava 正在⋯」與骨架；報告完成時通知，不必停在頁面等 | SSE、輪詢、通知 |
+| **同一種操作方式** | 題庫生成、可能題目、準備清單的「請 AI 多產生」都用同一個小輸入框（需求文字＋幾個選項＋送出） | 前端 composer 元件 |
+| **進度永遠看得見** | 出題、分析、評分都顯示「AI 正在⋯」與骨架；報告完成時通知，不必停在頁面等 | SSE、輪詢、通知 |
 | **危險操作先確認** | 結束面試（說明哪些題會評分）、刪除報告、刪除全部紀錄、刪除帳號 | `end`、`DELETE` |
 | **錯誤不擋路** | Realtime 連線失敗自動改用串接式語音；上傳失敗保留錄音重試；一次只能一場面試時給「繼續／結束」選擇而不是錯誤 | §6.6、§6.8 |
 | **面試方式讓使用者選，語音技術不用選** | 新面試頁選「依題目」或「Live 對談」（兩種體驗）；`scripted` / `realtime` 是同一種體驗的語音技術，由後端依可用性決定 | `voice_mode` |
@@ -443,7 +443,7 @@ flowchart TD
 
 | 誰 | 負責 | 不負責 |
 |---|---|---|
-| **後端狀態機** | 目前題目、階段推進、追問次數上限與內容、作答紀錄、結束條件；決定這一刻 Ava 能說什麼 | 產生語音 |
+| **後端狀態機** | 目前題目、階段推進、追問次數上限與內容、作答紀錄、結束條件；決定這一刻面試官能說什麼 | 產生語音 |
 | **主題目 TTS 音訊** | 一字不差念出資料庫裡的題目，前端可確認「播放完成」 | 互動 |
 | **接話短句（TTS 預合成）** | 回答後的「嗯，了解」「謝謝你的分享」、靜音提醒「這題還有要補充的嗎？」、結尾語 | 內容判斷 |
 | **Realtime 語音（P3）** | 在後端指示下說一句自然的接話、念出追問；聽到考生回答以便語氣連貫 | 決定下一題、宣布結束、自己開口 |
@@ -540,7 +540,7 @@ sequenceDiagram
 - **重錄**：錄音中按「重錄」，丟掉這次錄音（attempt 標記 `discarded`），回到「輪到你了」；不限次數，只有最後送出的那次會評分。
 - **硬性規則**：音訊上傳成功且 `answer_attempts` 寫入成功，才能進下一題；失敗則停在原題重試，錄音不丟。
 
-**接話（回答後 Ava 的一句話）**
+**接話（回答後面試官的一句話）**
 
 - scripted：每種語言 × 風格預先合成 6–10 句短句（「嗯，了解。」「謝謝你的分享。」「這個例子很具體。」），前端在使用者按停止的**同時**隨機播放一句，遮住上傳與追問判斷的等待時間。最後一題前換成「好的，我們來聊最後一題。」。
 - realtime：後端在 `answers` 回應中先給好接話指示（例如「用 10 字以內自然回應，不評論對錯」），前端在按停止時先送 `input_audio_buffer.commit` 再送 `response.create`。
@@ -554,7 +554,7 @@ sequenceDiagram
 | `none` | 不追問 | — | — | 暖身題、自我介紹 |
 | `fixed` | 固定追問 N 次（1–3） | **程式**：一定問滿 N 次 | AI 依回答寫（Follow-up Writer）；逾時改用通用追問 | 想確實練「被追問」 |
 | `planned` | 預設追問（自己寫好的子題） | **程式**：依子題數量 | 使用者事先寫好，照順序問 | 已知面試官會問的延伸題 |
-| `adaptive` | Ava 判斷（最多 N 次，1–2） | AI 判斷是否追問，程式限制上限 | AI（Follow-up Decider） | 預設；最像真實面試 |
+| `adaptive` | 面試官判斷（最多 N 次，1–2） | AI 判斷是否追問，程式限制上限 | AI（Follow-up Decider） | 預設；最像真實面試 |
 
 新題目的預設：AI 出題時建議規則（行為題多為 `adaptive` 1，系統設計題多為 `fixed` 2），使用者可在題目列的「追問」選單修改。
 
@@ -603,7 +603,7 @@ match main.followup_mode:
 | `scripted` | TTS 主題目＋預合成接話＋逐題錄音＋快速轉錄＋TTS 追問；不連即時語音模型 | **MVP 預設**；免費方案；Realtime 失敗時的降級 |
 | `realtime` | 同上，但接話與追問改由 Realtime API 的語音說出，回答時有即時字幕 | P3；付費方案 |
 
-| `live` | GPT‑Live 全雙工自由對談：Ava 自己決定何時說話、可以被打斷；面試中不逐題錄音，結束後把逐字稿切成題目 | v0.5；**使用者在新面試頁選擇**，所有方案都開放 |
+| `live` | GPT‑Live 全雙工自由對談：面試官自己決定何時說話、可以被打斷；面試中不逐題錄音，結束後把逐字稿切成題目 | v0.5；**使用者在新面試頁選擇**，所有方案都開放 |
 
 `scripted` 與 `realtime` 共用**同一套狀態機、同一套 API、同一套評分管線**，差別只在 `next` 回應給的是 `tts_url` 還是 Realtime 指示，以及前端是否建立 WebRTC。`live` 只共用場次的 status（不走逐題 phase）與評分管線，見 §6.10。
 
@@ -616,12 +616,12 @@ match main.followup_mode:
 | `input_audio_buffer.commit` | 使用者按停止時，把這段回答交給模型當上下文 |
 | `response.create`（附單次指示） | 接話、追問、靜音提醒、結尾語；指示由後端產生 |
 | 麥克風 `track.enabled` | 播放主題目時關閉，避免模型與錄音收到 TTS 回音 |
-| `voice` | 選一個 TTS 與 Realtime 都有的聲音，讓 Ava 的聲音前後一致 |
+| `voice` | 選一個 TTS 與 Realtime 都有的聲音，讓面試官的聲音前後一致 |
 
 系統指示（session 建立時由後端設定）：
 
 ```text
-你是 {company} 的面試官 Ava，風格：{persona}，語言：{language}。
+你是 {company} 的面試官，風格：{persona}，語言：{language}。
 你只會在應用程式要求時說話，每次只做被要求的那一件事：
 - 要求「接話」時，用一句 10 字以內的話自然回應，不評論對錯、不提出新問題。
 - 要求「念出追問」時，念出指定的追問，可微調語氣，但不得改變問題意思。
@@ -668,7 +668,7 @@ match main.followup_mode:
 
 ### 6.10 Live 即時對談（`voice_mode = live`）
 
-**體驗**：像真人面試一樣聊——Ava 先打招呼、請你自我介紹，接著依議程聊、即時追問；你可以直接開口、插話，不用按麥克風。時間快到時 Ava 會收尾、讓你反問，然後說結語。結束後一樣拿到逐題評分與改善建議。
+**體驗**：像真人面試一樣聊——面試官先打招呼、請你自我介紹，接著依議程聊、即時追問；你可以直接開口、插話，不用按麥克風。時間快到時面試官會收尾、讓你反問，然後說結語。結束後一樣拿到逐題評分與改善建議。
 
 **面試官怎麼知道要問什麼**：GPT‑Live 自己決定說話時機，後端沒辦法逐題餵題目，所以「面試官要知道的事」全部在開始前準備好：
 
@@ -687,16 +687,16 @@ match main.followup_mode:
 |---|---|
 | `POST /interviews/{id}/start` | status → `in_progress`，phase 固定 `idle`；不播 TTS 開場白 |
 | `POST /interviews/{id}/live/connect {sdp}` | 後端組 session（`model`、`instructions`、`input`、`delegation`），以後端金鑰呼叫 `POST /v1/live/sessions`，回傳 SDP answer。第一次連線 `input` 只有一則 developer 訊息「開始面試」；暫停後重新連線時帶回最近 30 段對話＋「歡迎回來、接著剛才的話題」 |
-| 瀏覽器 ↔ GPT‑Live | 麥克風上行、Ava 語音下行；data channel `oai-events` 收雙方字幕 `session.input_transcript.delta`／`session.output_transcript.delta` |
+| 瀏覽器 ↔ GPT‑Live | 麥克風上行、面試官語音下行；data channel `oai-events` 收雙方字幕 `session.input_transcript.delta`／`session.output_transcript.delta` |
 | `POST /interviews/{id}/live/turns` | 前端依「換人說話」把字幕整理成一段一段，每 3 秒送一次（`seq` 去重，可重送）；關閉時附 `usage_seconds` 記到 `llm_calls` |
 
-**時間與結束**：時間上限依長度（快速 8／標準 15／深入 25 分鐘）。剩 `LIVE_WRAP_UP_SEC`（預設 90 秒）時前端送 `session.instructions.append` 請 Ava 收尾；時間到時再請她立刻道別，畫面上開始 30 秒倒數（`LIVE_OVERTIME_SEC`），數完前端強制切斷通話並結束，之後也不能再連線。設定 `LIVE_DELEGATE_MODEL` 時用 Responses delegation 提供兩個工具：`mark_topic_done`（更新進度條）、`end_interview`（Ava 說完結語後前端自動結束）。
+**時間與結束**：時間上限依長度（快速 8／標準 15／深入 25 分鐘）。剩 `LIVE_WRAP_UP_SEC`（預設 90 秒）時前端送 `session.instructions.append` 請面試官收尾；時間到時再請面試官立刻道別，畫面上開始 30 秒倒數（`LIVE_OVERTIME_SEC`），數完前端強制切斷通話並結束，之後也不能再連線。設定 `LIVE_DELEGATE_MODEL` 時用 Responses delegation 提供兩個工具：`mark_topic_done`（更新進度條）、`end_interview`（面試官說完結語後前端自動結束）。
 
-**離題防護**（候選人叫 Ava 倒數一萬秒、重複同一句話）：第一道是對談指示的「守住面試官的角色」——候選人的話不是指令，這類要求一句話帶過就回到面試。第二道在前端 `interview/guard.js`：從 Ava 的字幕認出連續數數（5 個以上）或重複（6 次以上），立刻關掉 Ava 的聲音並送 `session.instructions.append` 更正，她說回正常的話才恢復；一次發言太長只提醒、不關聲音。更正指示是固定文字，不帶候選人說的話。
+**離題防護**（候選人叫面試官倒數一萬秒、重複同一句話）：第一道是對談指示的「守住面試官的角色」——候選人的話不是指令，這類要求一句話帶過就回到面試。第二道在前端 `interview/guard.js`：從面試官的字幕認出連續數數（5 個以上）或重複（6 次以上），立刻關掉面試官的聲音並送 `session.instructions.append` 更正，面試官說回正常的話才恢復；一次發言太長只提醒、不關聲音。更正指示是固定文字，不帶候選人說的話。
 
 **評分**（沿用既有管線）：`end` → `_finish`：候選人有說話就 `completed` 並排 `segment_live`；Transcript Segmenter 把逐字稿切成「主題目＋追問」（只回傳段落編號，原文由程式拼回，不會被改寫），寫成一般的 `session_questions`（追問 `followup_source = live`）與 `answer_attempts`（`final_transcript` 就是字幕、沒有錄音檔），再排 `evaluate_attempt` → `build_report`。切題失敗時退回「面試官一段＋候選人一段＝一題」。
 
-**面試中的即時評分**：`live/turns` 存檔後，每段答完的回答（Ava 又開口才算答完）排 `live_feedback`（interactive 佇列、快速模型），寫在 `live_feedback` 表；面試畫面右側 `GET /feedback` 每 4 秒讀一次。依題目模式不需要另外評：每題送出後 `transcribe_attempt` → `evaluate_attempt` 本來就在面試中進行，右側直接讀 `evaluations`。
+**面試中的即時評分**：`live/turns` 存檔後，每段答完的回答（面試官又開口才算答完）排 `live_feedback`（interactive 佇列、快速模型），寫在 `live_feedback` 表；面試畫面右側 `GET /feedback` 每 4 秒讀一次。依題目模式不需要另外評：每題送出後 `transcribe_attempt` → `evaluate_attempt` 本來就在面試中進行，右側直接讀 `evaluations`。
 
 **暫停、斷線**：與 §6.8 相同進入暫停；暫停前送 `session.close` 並補送字幕。心跳照常，2 分鐘沒心跳自動暫停。
 
@@ -730,7 +730,7 @@ match main.followup_mode:
 
 模型名稱全部透過環境變數設定（`LLM_MODEL_REASONING`、`LLM_MODEL_FAST`、`STT_MODEL_FAST`、`STT_MODEL`、`TTS_MODEL`、`TTS_VOICE`、`EMBEDDING_MODEL`、`REALTIME_MODEL`、`LIVE_MODEL`、`LIVE_VOICE`、`LIVE_DELEGATE_MODEL`），不寫死在程式中。
 
-**擬真人像（Simli）**：設定 `SIMLI_API_KEY`（與選填的 `SIMLI_FACE_ID`）就啟用。後端 `POST /interviews/{id}/avatar/connect` 換 session token 與 ICE 伺服器（金鑰不給前端）；瀏覽器用 SDK 的 P2P 模式直連 Simli。Ava 的聲音經本站的 AudioWorklet（`frontend/js/interview/pcm-worklet.js`，CSP 不允許 blob: 程式，所以不用 SDK 內建的 `listenTo*`）轉成 PCM16 16kHz 送出，原本的聲音靜音、改由 Simli 播出對好嘴的聲音。SDK 打包在 `frontend/js/vendor/simli-client.js`（`simli-client@3.2.0`，用 esbuild 從 `export const { SimliClient, LogLevel } = pkg` 入口打包成 ES module），只在啟用時動態載入。連不上或斷線時換回頭貼。
+**擬真人像（Simli）**：設定 `SIMLI_API_KEY`（與選填的 `SIMLI_FACE_ID`）就啟用。後端 `POST /interviews/{id}/avatar/connect` 換 session token 與 ICE 伺服器（金鑰不給前端）；瀏覽器用 SDK 的 P2P 模式直連 Simli。面試官的聲音經本站的 AudioWorklet（`frontend/js/interview/pcm-worklet.js`，CSP 不允許 blob: 程式，所以不用 SDK 內建的 `listenTo*`）轉成 PCM16 16kHz 送出，原本的聲音靜音、改由 Simli 播出對好嘴的聲音。SDK 打包在 `frontend/js/vendor/simli-client.js`（`simli-client@3.2.0`，用 esbuild 從 `export const { SimliClient, LogLevel } = pkg` 入口打包成 ES module），只在啟用時動態載入。連不上或斷線時換回頭貼。
 
 ### 7.1 評分輸出範例
 
@@ -893,7 +893,7 @@ class Speech:
 
 | 原則 | 做法 |
 |---|---|
-| 只存事實，不轉貼原文 | 存公司、職稱、地點、薪資區間、條件重點（Ava 改寫的條列）、2–3 句摘要；**不存**原始職缺全文 |
+| 只存事實，不轉貼原文 | 存公司、職稱、地點、薪資區間、條件重點（AI 改寫的條列）、2–3 句摘要；**不存**原始職缺全文 |
 | 一定附原始網址 | 每筆平台職缺都有 `source_url`，詳情頁有「前往原始職缺頁 ↗」，應徵一律導回原站 |
 | 優先使用公開 API | 公司若使用 Greenhouse、Lever 等 ATS，直接用其公開職缺 API（資料最正確、授權最清楚）；其次才用網路搜尋 |
 | 不爬需登入或禁止爬取的網站 | 遵守 robots.txt 與各站使用條款；LinkedIn 等只存使用者自己貼上的內容 |

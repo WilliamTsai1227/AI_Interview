@@ -85,7 +85,7 @@ function answerBlock(sid, ans) {
 
 function evalBlock(ev, transcript, { copyable = true, onRetry } = {}) {
   const out = [h("p", { class: "muted", style: "margin-top:6px" }, transcript ? highlight(transcript, ev?.highlight) : "（沒有轉錄內容）")];
-  if (!ev || ev.status === "pending" || ev.status === "running") { out.push(h("p", { class: "faint", style: "margin-top:10px;display:flex;gap:8px;align-items:center" }, dots(), "Ava 正在評分這題⋯")); return out; }
+  if (!ev || ev.status === "pending" || ev.status === "running") { out.push(h("p", { class: "faint", style: "margin-top:10px;display:flex;gap:8px;align-items:center" }, dots(), "AI 正在評分這題⋯")); return out; }
   if (ev.status === "needs_review" || ev.status === "failed") {
     out.push(h("div", { class: "err-box", style: "margin-top:12px" }, h("span", { class: "t" }, ev.review_reason || "這題評分失敗"),
       onRetry ? h("button", { class: "btn out sm", type: "button", onclick: onRetry }, icon("redo"), "重新評分") : null));
@@ -162,7 +162,7 @@ async function detail(view, sid, ctx) {
     if (r.status !== "ready") {
       replace(wrap, backLink("#report", "所有面試報告"), h("div", { class: "eyebrow" }, meta), h("h1", null, s.job_label),
         h("p", { class: "muted", style: "margin-top:14px;display:flex;align-items:center;gap:10px" }, dots(),
-          `Ava 正在逐題轉錄和評分（${r.progress.evaluated}/${r.progress.total}），通常不到一分鐘。完成後會通知你，可以先去做別的事。`),
+          `AI 正在逐題轉錄和評分（${r.progress.evaluated}/${r.progress.total}），通常不到一分鐘。完成後會通知你，可以先去做別的事。`),
         h("div", { style: "margin-top:24px" }, skel(Math.min(5, r.items.length + 2))));
       return;
     }

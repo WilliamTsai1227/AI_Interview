@@ -96,13 +96,13 @@ def search_text(company: str, title: str, tags: list[str]) -> str:
 
 
 async def handle_parse_job(payload: dict) -> None:
-    """使用者貼上的職缺 → 結構化欄位 → 排出題與面試建議（replace：使用者按了重新出題，換掉 Ava 出的舊題目）。"""
+    """使用者貼上的職缺 → 結構化欄位 → 排出題與面試建議（replace：使用者按了重新出題，換掉 AI 出的舊題目）。"""
     jid, target_id = UUID(payload["job_post_id"]), UUID(payload["target_id"])
     async with db.connection() as conn:
         j = await conn.fetchrow("UPDATE job_posts SET parse_status = 'parsing' WHERE id = $1 RETURNING *", jid)
     if not j:
         return
-    # 使用者自己填的職稱、公司名稱放在原文前面，讓 Ava 解析時有正確的脈絡
+    # 使用者自己填的職稱、公司名稱放在原文前面，讓 AI 解析時有正確的脈絡
     hint = "\n".join(x for x in (j["title"] if j["title_locked"] else "", j["company_name"] if j["company_locked"] else "") if x)
     raw = f"{hint}\n{j['raw_text'] or ''}" if hint else (j["raw_text"] or "")
     try:

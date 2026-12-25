@@ -1,8 +1,8 @@
-// 播放 Ava 的語音：有 tts_url 就播音檔；開發模式（沒有音檔）改用瀏覽器語音合成；都不行就依字數等待。
+// 播放面試官的語音：有 tts_url 就播音檔；開發模式（沒有音檔）改用瀏覽器語音合成；都不行就依字數等待。
 // play() 回傳 Promise<{ blocked?: true }>；自動播放被擋時 blocked，由呼叫端顯示「播放」按鈕。
 
 let current = null;   // { stop() }
-let rate = 1;         // Ava 說話速度（播放速率）。語速主要靠 TTS 指示；變速播放會讓人聲有電子感，所以預設不加速
+let rate = 1;         // 面試官說話速度（播放速率）。語速主要靠 TTS 指示；變速播放會讓人聲有電子感，所以預設不加速
 let output = null;    // 擬真人像：每個要播的 <audio> 先交給它（導去對嘴，改由人像播出）
 
 export function setRate(r) { rate = Number(r) || 1; }
