@@ -1,33 +1,38 @@
 // 新增職缺：貼網址自動讀出內容（讀不到再貼內文），加入後 AI 自動出第一組題目並產生面試建議。
 import { post } from "../api.js";
-import { h } from "../dom.js";
+import { h, icon } from "../dom.js";
 import { rerender } from "../router.js";
-import { renderSide } from "../shell.js";
+import { mobile, renderSide } from "../shell.js";
 import { feature, loadMe, loadTargets, pickTarget } from "../store.js";
 import { costTag, insufficientDialog, rememberReturn } from "./wallet.js";
 import { closeModal, openModal, toast } from "../ui.js";
 import { isGuest, openLogin, savePendingJd } from "../guest.js";
+import { openImportGuide } from "./importer.js";
 
 const JD_LOGIN = "登入後就能貼上職缺，AI 會依職缺和你的履歷出題。";
 
 // text、url：預先填好的內容（從產品介紹頁貼過來的、訪客登入前貼好的）；submit：打開後直接送出（登入完回來）
 // 訪客一按就跳登入框，不先打開表單，免得誤會不用登入就能用；帶了內容（從產品介紹頁貼的）先記下來，登入後自動加入
-export function openJd({ after, text, url: link0, submit = false } = {}) {
+// title0、company0：一鍵匯入讀到的名稱
+export function openJd({ after, text, url: link0, title: title0, company: company0, submit = false } = {}) {
   if (isGuest()) {
     if (text?.trim()) savePendingJd(text.trim(), (link0 || "").trim());
     openLogin({ reason: text?.trim() ? "登入後就會把這個職缺加入「我的職缺」，AI 會馬上開始出題。" : JD_LOGIN });
     return;
   }
   // 職缺名稱、公司名稱選填（沒填 AI 會從內容整理）；有填就照填的，AI 不會改
-  const title = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Senior Frontend Engineer" });
-  const company = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Acme Inc." });
+  const title = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Senior Frontend Engineer", value: title0 || undefined });
+  const company = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Acme Inc.", value: company0 || undefined });
   const ta = h("textarea", { class: "inp", rows: 8, style: "min-height:170px", value: text || undefined,
     placeholder: "用網址讀取後會自動填好；讀不到的話，把職缺頁的工作內容、條件要求整段貼上" });
   const url = h("input", { class: "inp", type: "url", maxlength: 1000, "aria-label": "職缺網址", autocomplete: "off",
     placeholder: "https://…（公司官網、Greenhouse、Lever 的職缺頁）", value: link0 || undefined });
   const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
-  const note = h("div", { class: "faint", role: "status", style: "font-size:.8rem;margin-top:6px" },
-    "貼上網址會自動讀出職缺內容；104、CakeResume、LinkedIn 不開放自動讀取，請把內容貼到下面。");
+  const hint = "貼上網址會自動讀出職缺內容。104、CakeResume、LinkedIn 和不少大公司官網不開放自動讀取，請用「一鍵匯入」或把內容貼到下面。";
+  const note = h("div", { class: "faint", role: "status", style: "font-size:.8rem;margin-top:6px" }, hint);
+  // 一鍵匯入（書籤小工具）：在職缺頁按一下就加入，伺服器讀不到的網站也可以；手機不支援
+  const guide = mobile() ? null : h("button", { class: "linkb jd-guide", type: "button", onclick: () => openImportGuide() },
+    icon("plus"), "設定「一鍵匯入」：在 104、Cake、公司官網的職缺頁按一下就加入");
 
   // 貼網址 → 讀出內容填進下面的欄位（不建立職缺、不扣點），使用者確認後再按「加入我的職缺」
   let reading = null, readFor = "", auto = { raw: "", title: "", company: "" };   // auto：上次讀取自動填入的內容
@@ -60,7 +65,9 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
       if (!url.isConnected) return;
       readFor = "";
       note.className = "form-err"; note.textContent = e.message || "讀取失敗，請把職缺內容貼到下面";
-      if (e.details?.reason === "unsupported_site" || e.details?.reason === "blocked" || e.details?.reason === "login") ta.focus();
+      const why = e.details?.reason;
+      if (["unsupported_site", "blocked", "login", "no_content"].includes(why)) guide?.classList.add("hot");
+      if (why !== "search_page" && why !== "invalid_url") ta.focus();
     } finally {
       reading = null;
       fetchBtn.disabled = false;
@@ -110,7 +117,7 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
   openModal({ title: "新增職缺", cls: "sm", body: [
     h("p", { class: "muted" }, "加入「我的職缺」後，AI 會整理工作內容與條件，並自動出第一組題目。"),
     h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺網址", h("small", null, "貼上就會自動讀取")),
-      h("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, url, fetchBtn), note),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, url, fetchBtn), note, guide),
     h("div", { class: "jd-names" },
       h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺名稱", h("small", null, "選填")), title),
       h("label", { class: "cfield" }, h("span", { class: "k" }, "公司名稱", h("small", null, "選填")), company)),

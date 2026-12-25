@@ -43,7 +43,7 @@ def test_jsonld_job_posting():
 def test_plain_page_text_skips_chrome_and_scripts():
     got = run("https://acme.com/careers/de", lambda r: html(PLAIN_PAGE))
     assert got.via == "page" and got.title is None
-    assert got.raw_text.startswith("頁面標題：徵才｜資料工程師")
+    assert got.raw_text.startswith("徵才｜資料工程師\n\n")
     assert "- 建置資料管線與排程" in got.raw_text
     for junk in ("LOGO", "版權所有", "tracking", ".x{}"):
         assert junk not in got.raw_text
@@ -168,3 +168,52 @@ def test_endpoint_failure_shape(client):
     assert r.status_code == 422
     err = r.json()["error"]
     assert err["code"] == "JOB_IMPORT_FAILED" and err["details"]["reason"] == "unsupported_site"
+
+
+# ---------- 搜尋結果頁 ----------
+def test_search_page_url_gets_specific_hint():
+    shell = "<html><body><div id=app></div></body></html>"
+    for u in ("https://careers.cisco.com/global/en/search-results?keywords=Software&from=10",
+              "https://enterpriseplatform.dell.com/hcmUI/CandidateExperience/en/sites/careers/jobs?keyword=Software"):
+        with pytest.raises(importer.ImportFailed) as e:
+            run(u, lambda r: html(shell))
+        assert e.value.details["reason"] == "search_page"
+
+
+def test_many_job_postings_means_list_page():
+    one = json.dumps({"@type": "JobPosting", "title": "A", "description": "x" * 50})
+    page = f'<script type="application/ld+json">[{one},{one}]</script>'
+    with pytest.raises(importer.ImportFailed) as e:
+        run("https://acme.com/careers/list", lambda r: html(page))
+    assert e.value.details["reason"] == "search_page"
+
+
+# ---------- 書籤小工具（瀏覽器送來的頁面內容） ----------
+def test_from_browser_prefers_jsonld():
+    ld = JSONLD_PAGE.split('<script type="application/ld+json">')[1].split("</script>")[0]
+    got = importer.from_browser("https://careers.tsmc.com/job/461", "IT Software Engineer", [ld], "無關的頁面文字")
+    assert got.via == "jsonld" and got.title == "Backend Engineer" and got.source_url == "https://careers.tsmc.com/job/461"
+
+
+def test_from_browser_uses_visible_text():
+    text = "資深後端工程師\n\n\n工作內容\n負責 104 上看到的這些職責。" + "熟悉 Go 與 Kubernetes，" * 20
+    got = importer.from_browser("https://www.104.com.tw/job/8abcd", "資深後端工程師｜某公司｜104", [], text)
+    assert got.via == "browser" and got.raw_text.startswith("資深後端工程師｜某公司｜104\n\n資深後端工程師\n\n工作內容")
+    assert got.source_url == "https://www.104.com.tw/job/8abcd" and got.title is None
+
+
+def test_from_browser_rejects_empty_and_drops_unsafe_url():
+    with pytest.raises(importer.ImportFailed) as e:
+        importer.from_browser("https://a.com/j", "", [], "太短")
+    assert e.value.details["reason"] == "no_content"
+    assert importer.from_browser("http://10.0.0.1/x", "", [], "內容" * 100).source_url == ""
+
+
+def test_import_page_endpoint(client):
+    h, _ = register(client, f"imp3-{id(client)}@example.com")
+    body = {"url": "https://www.cake.me/companies/x/jobs/y", "title": "PM", "ld": [], "text": "產品經理工作內容。" * 30}
+    assert client.post(f"{API}/targets/import-page", json=body).status_code == 401
+    r = client.post(f"{API}/targets/import-page", json=body, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["via"] == "browser" and r.json()["source_url"] == body["url"]
+    assert client.get(f"{API}/targets", headers=h).json()["items"] == []

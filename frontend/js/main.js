@@ -9,6 +9,7 @@ import { adoptGuestTours, resetTours, startTour } from "./components/tour.js";
 import { WELCOME } from "./components/tours.js";
 import { $, icon, replace } from "./dom.js";
 import { openLogin, requireLogin, startGuest, takePendingJd } from "./guest.js";
+import { resumeImport } from "./components/importer.js";
 import { route, startRouter } from "./router.js";
 import { loadMe, loadTargets, S } from "./store.js";
 import { applyTheme, closeDrawer, isDark, mobile, renderSide, setCollapsed, setTheme, syncSideToggle } from "./shell.js";
@@ -119,6 +120,7 @@ async function enterApp() {
   mcpReturn();
   paymentReturn();
   landingJd();
+  resumeImport();
   inviteReturn();
 }
 

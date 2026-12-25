@@ -163,6 +163,7 @@ Redis 不可用時 fail-open，改用程序內記憶體計數。
 | Targets | GET | `/targets` | 目標職缺列表（含題數、題組狀態、最近練習） | 目標職缺、側欄、題庫生成、面試建議、新面試・職缺選單 |
 | | POST | `/targets` | 加入目標職缺（貼上 JD 或從職缺庫）＋自動出題＋面試建議 | 新增職缺、職缺詳情 |
 | | POST | `/targets/import-url` | 讀出職缺網址的內容給使用者確認（不建立、不扣點） | 新增職缺・職缺網址 |
+| | POST | `/targets/import-page` | 整理書籤小工具送來的頁面內容（不連外、不建立、不扣點） | 一鍵匯入 |
 | | GET | `/targets/{id}` | 目標職缺詳情＋準備進度 | 目標職缺詳情 |
 | | PATCH | `/targets/{id}` | 換預設履歷、修正職缺內容 | 新面試・履歷選單、面試建議・依據卡片 |
 | | POST | `/targets/{id}/insight` | 職缺解讀失敗時重新產生 | 目標職缺詳情・AI 怎麼看這個職缺 |
@@ -554,12 +555,26 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 | `unsupported_site` | 不開放自動讀取的求職網站（104、1111、518、CakeResume／Cake、LinkedIn、Indeed、Glassdoor、Yourator），**不會連線** |
 | `blocked` | 機器人驗證（Cloudflare）或 429，不重試、不繞過 |
 | `login`／`not_found` | 401、403／404、410 |
+| `search_page` | 職缺搜尋結果頁（網址有 search／keyword 等，或頁面上有多筆 JobPosting），請使用者點進單一職缺 |
 | `no_content` | 頁面可見文字太少（要登入、內容用程式載入） |
 | `invalid_url`／`unsafe` | 不是公開網址，或 DNS 解析到內網 IP |
 | `timeout`／`unreachable`／`redirects`／`not_html`／`http` | 連線問題、轉址超過 5 次、不是網頁、其他 4xx／5xx |
 
 讀法：Greenhouse、Lever、Ashby 的職缺頁走官方公開 API；其他網頁先找 schema.org `JobPosting`（JSON-LD），沒有就取可見文字（略過 script、nav、header、footer），交給之後的職缺解析。`raw_text` 最多 20000 字。
 安全：連線時解析 DNS、每個 IP 都要是公開位址才連（擋 DNS rebinding），轉址每一跳重新檢查，回應最多讀 3 MB。
+限制：很多大公司徵才網站（例如台積電）的 Cloudflare 會擋雲端機房的連線，一律回 `blocked`；用程式載入內容的網站（Oracle、Workday、Phenom 架的徵才網站）會是 `no_content`。這些請改用一鍵匯入。
+
+### `POST /targets/import-page`（一鍵匯入：整理瀏覽器送來的頁面）
+
+書籤小工具在使用者自己的瀏覽器讀出目前這一頁，開新分頁到 `#import/{資料}`，前端把資料送來這裡整理，再用 `POST /targets` 加入。伺服器不連任何網站。
+
+```json
+// Request（url ≤ 2000、title ≤ 500、ld 最多 20 段各 ≤ 50000、text ≤ 60000）
+{ "url": "https://www.104.com.tw/job/…", "title": "頁面標題", "ld": ["JSON-LD 原文", …], "text": "頁面可見文字（或使用者反白選取的部分）" }
+// 200：同 import-url，via 為 "jsonld" 或 "browser"；url 不是公開網址時 source_url 為 ""
+```
+
+頁面上剛好一筆 JobPosting 就用它；沒有就用可見文字，第一行放頁面標題（常是「職稱｜公司｜網站」）。文字太少回 `422 no_content`，多筆 JobPosting 回 `search_page`。限流與 import-url 共用 `job_import`。
 
 ### `GET /targets/{id}`
 
