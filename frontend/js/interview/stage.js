@@ -1,9 +1,8 @@
 // 面試畫面（依題目與 Live 共用）：左邊是面試官的即時人像與字幕，右邊是目前的問題、每題回答的評分與建議、對話紀錄。
-// 側欄在進入面試時由 router 自動收起；第一次在面試畫面點擊時進入瀏覽器全螢幕（之後按 Esc 或右上角按鈕可離開）。
+// 側欄在進入面試時由 router 自動收起；不會自動全螢幕，想要的話按右上角的全螢幕鈕（按 Esc 或再按一次離開）。
 // 人像：平常是「沒開鏡頭」的頭貼；後端有設定 Simli 時，開始面試後換成擬真人像（startAvatar），連不上或中途斷線就換回頭貼，面試照常進行。
 import { get } from "../api.js";
 import { dots, h, icon, replace } from "../dom.js";
-import { mobile } from "../shell.js";
 import { tourInterview } from "../components/tours.js";
 import { Avatar } from "./avatar.js";
 import { setOutput } from "./player.js";
@@ -102,9 +101,7 @@ export function stage(view, sid) {
   root.firstChild.append(document.getElementById("dock"));
   tourInterview();        // 第一次進面試間：介紹人像、操作列、右側欄
 
-  // 第一次在面試畫面點擊時進入全螢幕（瀏覽器只允許在使用者操作時切換）
-  const enterOnce = () => { if (!mobile() && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); };
-  root.addEventListener("click", enterOnce, { once: true, capture: true });
+  // 不自動切全螢幕：macOS 的全螢幕是獨立的桌面，使用者切去別的視窗時容易以為沒聲音；想要的話按右上角的全螢幕鈕
 
   function scrollEnd() { logPane.scrollTop = logPane.scrollHeight; }
   // 只有雙方的對話才亮紅點（開場的系統訊息不算）

@@ -1050,6 +1050,20 @@ button.rv-issue:hover{background:var(--surface-2)}
 .tour-dots i.done{background:var(--ink-3)}
 .tour-dots i.on{width:18px;border-radius:999px;background:var(--ink)}
 @media (prefers-reduced-motion:reduce){.tour-spot{transition:none}.tour-pop{animation:none}}
+/* 操作提示（components/coach.js）：不擋操作，打亮的按鈕可以直接按；放在對話框遮罩（z-index 70）下面 */
+.coach{position:fixed;inset:0;z-index:65;pointer-events:none}
+.coach-spot{position:fixed;border-radius:999px;box-shadow:0 0 0 9999px var(--scrim)}
+.coach-pop{position:fixed;width:min(300px,calc(100vw - 24px));background:var(--pop);color:var(--ink);border-radius:14px;box-shadow:var(--shadow);
+  padding:12px 14px 14px;pointer-events:auto;animation:pop .18s}
+.coach-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-2px -6px 0 0}
+.coach-h b{font-size:1rem;font-weight:600}
+.coach-pop p{margin-top:4px;color:var(--ink-2);font-size:.9rem;line-height:1.65}
+.coach-arrow{position:absolute;left:calc(var(--ax,50%) - 7px);width:14px;height:14px;background:var(--pop);transform:rotate(45deg)}
+.coach-pop[data-at="above"] .coach-arrow{bottom:-6px}
+.coach-pop[data-at="below"] .coach-arrow{top:-6px}
+.coach-target{position:relative;animation:coach-ring 1.6s ease-out infinite}
+@keyframes coach-ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}70%,100%{box-shadow:0 0 0 14px transparent}}
+@media (prefers-reduced-motion:reduce){.coach-pop{animation:none}.coach-target{animation:none;box-shadow:0 0 0 3px var(--accent)}}
 
 /* 職缺總覽：AI 的職缺解讀 */
 .ins-essence{font-size:1.02rem;line-height:1.95;margin-top:6px}

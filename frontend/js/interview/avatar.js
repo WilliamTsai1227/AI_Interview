@@ -12,7 +12,7 @@ export class Avatar {
     this.buf = null;
     this.ring = h("div", { class: "ava-ring" });
     this.el = h("div", { class: "ava-off", role: "img", "aria-label": "面試官（未開啟鏡頭）" },
-      h("div", { class: "ava-pic" }, this.ring, h("div", { class: "ava-face" }, "面")));
+      h("div", { class: "ava-pic" }, this.ring, h("div", { class: "ava-face" }, "A")));
     this.loop = this.loop.bind(this);
     this.raf = requestAnimationFrame(this.loop);
   }
