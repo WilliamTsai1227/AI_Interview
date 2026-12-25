@@ -690,7 +690,7 @@ match main.followup_mode:
 | 瀏覽器 ↔ GPT‑Live | 麥克風上行、Ava 語音下行；data channel `oai-events` 收雙方字幕 `session.input_transcript.delta`／`session.output_transcript.delta` |
 | `POST /interviews/{id}/live/turns` | 前端依「換人說話」把字幕整理成一段一段，每 3 秒送一次（`seq` 去重，可重送）；關閉時附 `usage_seconds` 記到 `llm_calls` |
 
-**時間與結束**：時間上限依長度（快速 8／標準 15／深入 25 分鐘）。剩 `LIVE_WRAP_UP_SEC`（預設 90 秒）時前端送 `session.instructions.append` 請 Ava 收尾；超過上限 60 秒自動結束。設定 `LIVE_DELEGATE_MODEL` 時用 Responses delegation 提供兩個工具：`mark_topic_done`（更新進度條）、`end_interview`（Ava 說完結語後前端自動結束）。
+**時間與結束**：時間上限依長度（快速 8／標準 15／深入 25 分鐘）。剩 `LIVE_WRAP_UP_SEC`（預設 90 秒）時前端送 `session.instructions.append` 請 Ava 收尾；時間到時再請她立刻道別，畫面上開始 30 秒倒數（`LIVE_OVERTIME_SEC`），數完前端強制切斷通話並結束，之後也不能再連線。設定 `LIVE_DELEGATE_MODEL` 時用 Responses delegation 提供兩個工具：`mark_topic_done`（更新進度條）、`end_interview`（Ava 說完結語後前端自動結束）。
 
 **離題防護**（候選人叫 Ava 倒數一萬秒、重複同一句話）：第一道是對談指示的「守住面試官的角色」——候選人的話不是指令，這類要求一句話帶過就回到面試。第二道在前端 `interview/guard.js`：從 Ava 的字幕認出連續數數（5 個以上）或重複（6 次以上），立刻關掉 Ava 的聲音並送 `session.instructions.append` 更正，她說回正常的話才恢復；一次發言太長只提醒、不關聲音。更正指示是固定文字，不帶候選人說的話。
 

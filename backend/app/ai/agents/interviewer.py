@@ -239,6 +239,12 @@ def resume_cue(language: str, elapsed_min: int, left_min: int) -> str:
     return f"候選人暫停後回來了（已進行 {elapsed_min} 分鐘，剩約 {left_min} 分鐘）。用一句話歡迎他回來，從剛才的話題接著問。"
 
 
+def time_up_cue(language: str) -> str:
+    if language == "en":
+        return "Time is up and the call is about to be cut off automatically. Ask no more questions: thank the candidate and say goodbye in one sentence now."
+    return "時間到了，等一下就會自動斷線。不要再問問題，現在就用一句話謝謝候選人並道別。"
+
+
 def wrap_up_cue(language: str) -> str:
     if language == "en":
         return "Time is almost up: wrap up the current topic, give the candidate a chance to ask questions, then close the interview."
