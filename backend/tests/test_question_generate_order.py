@@ -1,4 +1,4 @@
-"""職缺題庫「再出題」：新題目排在最前面；重新出題（replace_ai）照舊接在使用者的題目後面；短時間連按會被擋（需要本機 db＋redis）。"""
+"""職缺題庫出題：再出題、重新出題（replace_ai）的新題目都排在最前面；短時間連按會被擋（需要本機 db＋redis）。"""
 import uuid
 
 from app.ai.agents import questions as qa
@@ -46,7 +46,7 @@ def test_more_questions_go_first(client, monkeypatch):
     assert _texts(client, user, tid) == ["Ava 新題 A", "Ava 新題 B", "我自己的題目一", "我自己的題目二"]
 
 
-def test_replace_ai_still_appends_after_user_questions(client, monkeypatch):
+def test_replace_ai_also_goes_first(client, monkeypatch):
     user, tid = _setup(client)
     monkeypatch.setattr(qa, "plan_questions", _fake_plan(["重新出的題目"]))
 
@@ -57,7 +57,7 @@ def test_replace_ai_still_appends_after_user_questions(client, monkeypatch):
             return await service.start_generation(conn, uid, sid, {"categories": [], "difficulty": "medium", "count": 1, "replace_ai": True})
     gid = client.portal.call(start)
     client.portal.call(service.handle_generate, {"generation_id": str(gid)})
-    assert _texts(client, user, tid) == ["我自己的題目一", "我自己的題目二", "重新出的題目"]
+    assert _texts(client, user, tid) == ["重新出的題目", "我自己的題目一", "我自己的題目二"]
 
 
 def test_rapid_generate_clicks_are_rate_limited(client, monkeypatch):

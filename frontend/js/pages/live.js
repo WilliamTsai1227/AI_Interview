@@ -388,7 +388,10 @@ export async function render(view, sid, ctx) {
       st.s = r.session;
       st.ended = true;
     } catch (e) { st.ending = false; st.retryAt = Date.now() + 5000; errorToast(e); setLocal("error"); return; }
-    return finished();
+    await finished();
+    // 剛在這裡結束（時間到或按結束）：直接帶去報告頁，報告頁會顯示評分進度、好了會通知。
+    // 重新打開已經結束的面試不會走到這裡，可以留下來看對話紀錄
+    if (st.s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，Ava 正在整理報告"); }
   }
 
   async function finished() {

@@ -161,9 +161,8 @@ async def handle_generate(payload: dict) -> None:
         async with tx() as conn:
             if p.get("replace_ai"):
                 await _drop_ai_items(conn, s["id"])     # 新題目出好才換掉，出題失敗時舊題目還在
-            # 「再出題」的新題目排在最前面：使用者剛出題，通常就是想先練這些，不想要可以自己拖回去。
-            # 重新出題（replace_ai）照舊接在後面：使用者自己加的題目維持在 Ava 的題目前面
-            await append_items(conn, s["id"], items, source="ai", generation_id=gid, at_front=not p.get("replace_ai"))
+            # 新出的題目（再出題、重新出題都一樣）排在最前面：使用者剛出題，通常就是想先練這些，不想要可以自己拖回去
+            await append_items(conn, s["id"], items, source="ai", generation_id=gid, at_front=True)
             await conn.execute(
                 "UPDATE question_generations SET status = 'succeeded', created_item_count = $2, finished_at = now() WHERE id = $1",
                 gid, len(items))

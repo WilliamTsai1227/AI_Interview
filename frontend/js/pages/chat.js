@@ -404,6 +404,8 @@ export async function render(view, sid, ctx) {
     }
     ui.stopAvatar();
     await loadMe(); renderSide();
+    // 剛在這裡問完最後一題（live）：直接帶去報告頁；重新打開已經結束的面試則留在這裡看對話
+    if (live && s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，Ava 正在評分"); return; }
     if (s.status === "completed") reportCard();
     setLocal("done");
   }
