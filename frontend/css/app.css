@@ -558,6 +558,21 @@ textarea.inp{resize:vertical;min-height:80px}
 .login-card .btn{height:46px;width:100%}
 .form-err{color:var(--rec);font-size:.86rem;min-height:1.2em}
 .jd-ok{color:var(--add);font-size:.8rem;margin-top:6px}
+.jd-guide{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:.8rem}
+.jd-guide svg{width:13px;height:13px}
+.jd-guide.hot{font-weight:600;color:var(--accent)}
+.bm-steps{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:16px}
+.bm-step{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start}
+.bm-step p{margin:4px 0 0;font-size:.88rem}
+.bm-n{width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--inv-ink);display:grid;place-items:center;font-size:.78rem;font-weight:600}
+.bm-drag{display:flex;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap}
+.bm-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:var(--accent);color:#fff;font-weight:600;font-size:.88rem;text-decoration:none;cursor:grab;box-shadow:var(--shadow)}
+.bm-btn svg{width:14px;height:14px}
+.bm-btn:active{cursor:grabbing}
+.bm-alt{margin-top:8px;font-size:.84rem}
+.bm-alt summary{cursor:pointer;color:var(--ink-2)}
+.bm-alt ol{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}
+kbd{display:inline-block;min-width:1.6em;padding:1px 6px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:5px;background:var(--surface);font:600 .78rem var(--font);text-align:center}
 .switch-auth{text-align:center;font-size:.9rem;color:var(--ink-2)}
 .switch-auth button{text-decoration:underline;color:var(--ink)}
 /* 訪客模式：登入框、要登入才能用的畫面先顯示功能介紹 */

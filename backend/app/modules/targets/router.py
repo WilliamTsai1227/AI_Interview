@@ -97,6 +97,25 @@ async def import_url(body: ImportIn, user: CurrentUser = Depends(current_user)):
     return (await importer.fetch_job(body.url)).out()
 
 
+class PageIn(BaseModel):
+    url: str = Field(default="", max_length=2000)
+    title: str = Field(default="", max_length=500)
+    ld: list[str] = Field(default_factory=list, max_length=20)
+    text: str = Field(default="", max_length=60000)
+
+    @field_validator("ld")
+    @classmethod
+    def _ld_size(cls, v: list[str]) -> list[str]:
+        return [x[:50000] for x in v]
+
+
+@router.post("/import-page")
+async def import_page(body: PageIn, user: CurrentUser = Depends(current_user)):
+    """書籤小工具送來的頁面內容（使用者自己瀏覽器裡已經打開的職缺頁）→ 整理成職缺內容。不連外、不建立、不扣點。"""
+    await redis.rate_limit("job_import", str(user.id))
+    return importer.from_browser(body.url, body.title, body.ld, body.text).out()
+
+
 @router.get("/{target_id}")
 async def get(target_id: UUID, user: CurrentUser = Depends(current_user)):
     return await service.get(user.id, target_id)
