@@ -66,7 +66,8 @@ async def _bump(conn: db.Connection, sid: UUID, **fields) -> db.Record:
 
 
 MAX_ATTEMPTS_PER_QUESTION = 5    # 每題（含追問）最多作答幾次
-LIVE_BILLING_GRACE_SEC = 180     # Live 對談超過時間上限後還能連線 120 秒（live.OVERTIME_SEC），再多留一點收尾
+LIVE_OVERTIME_SEC = 30           # Live 時間到之後最多再講這麼久：前端在畫面上倒數，數完強制結束
+LIVE_BILLING_GRACE_SEC = 180     # 成本最多算到時間上限＋這麼多秒：正常只會超時 LIVE_OVERTIME_SEC，多的是防改過前端、不肯掛斷的人
 
 
 def _elapsed(s) -> int:
@@ -135,8 +136,10 @@ async def _live_out(conn: db.Connection, s) -> dict:
     turns = await conn.fetchrow("SELECT count(*) AS n, COALESCE(max(seq), -1) + 1 AS next_seq FROM session_turns WHERE session_id = $1", s["id"])
     return {"brief_ready": "topics" in brief, "time_limit_sec": iva.LIVE_MINUTES[s["length_mode"]] * 60,
             "wrap_up_sec": settings.live_wrap_up_sec, "wrap_up_cue": iva.wrap_up_cue(s["language"]),
+            "overtime_sec": LIVE_OVERTIME_SEC, "time_up_cue": iva.time_up_cue(s["language"]),
             "turn_count": turns["n"], "next_seq": turns["next_seq"],
             "tools": bool(settings.live_delegate_model),
+            "off_task_cue": iva.off_task_cue(s["language"]), "too_long_cue": iva.too_long_cue(s["language"]),
             "topics": [{"id": t["id"], "title": t["title"], "category": t["category"]} for t in brief.get("topics", [])]}
 
 

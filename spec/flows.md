@@ -1054,7 +1054,7 @@ sequenceDiagram
     FE->>GL: 剩 90 秒：session.instructions.append「請收尾、讓候選人反問、說結語」
     alt Ava 呼叫 end_interview
         FE->>FE: 等 3.5 秒讓結語說完
-    else 使用者按「結束面試」或超時 60 秒
+    else 使用者按「結束面試」或超時 30 秒（畫面上倒數）
         FE->>FE: 直接結束
     end
     FE->>GL: session.close → session.closed（usage.seconds）

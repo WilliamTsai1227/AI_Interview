@@ -31,7 +31,7 @@ function toggleFullscreen() {
 }
 
 /**
- * @returns {{ chatBox, avatar, setState, setCaption, setQuestion, scrollEnd, voice, startAvatar, stopAvatar,
+ * @returns {{ chatBox, avatar, setState, setCaption, setQuestion, setCountdown, scrollEnd, voice, startAvatar, stopAvatar,
  *   feedback: { refresh, active }, destroy }}
  */
 export function stage(view, sid) {
@@ -60,9 +60,14 @@ export function stage(view, sid) {
     camBtn.setAttribute("aria-pressed", "true");
   }
 
+  // Live 時間到之後的倒數（數到 0 強制結束）
+  const cdNum = h("b", { class: "num", "aria-hidden": "true" });
+  const countdown = h("div", { class: "countdown", role: "alert", hidden: true }, h("span", { class: "cd-ring" }, cdNum),
+    h("span", { class: "cd-t" }, h("strong", null, "時間到，即將結束"), h("small", null, "倒數結束會自動掛斷")));
+
   const tile = h("div", { class: "tile" }, avatar.el,
     h("div", { class: "tile-top" }, h("span", { class: "who" }, "Ava・面試官"), stateTag),
-    caption, selfBox, h("div", { class: "tile-tools" }, camBtn));
+    caption, countdown, selfBox, h("div", { class: "tile-tools" }, camBtn));
 
   // 右側欄
   const qLabel = h("div", { class: "faint" }, "目前的問題");
@@ -209,6 +214,14 @@ export function stage(view, sid) {
       stateTag.dataset.state = x;
     },
     setCaption(text) { caption.hidden = !text; caption.textContent = text ? text.slice(-140) : ""; },
+    /** 顯示剩幾秒強制結束（total＝總共倒數幾秒，畫外圈用）；null＝收起來。 */
+    setCountdown(sec, total) {
+      countdown.hidden = sec === null;
+      if (sec === null) return;
+      cdNum.textContent = String(sec);      // 外圈花一秒走到下一格，數完時剛好歸零
+      countdown.style.setProperty("--cd", String(Math.max(0, sec - 1) / total));
+      countdown.classList.toggle("last", sec <= 10);
+    },
     setQuestion(label, text) { qLabel.textContent = label || "目前的問題"; qText.textContent = text; },
     feedback: {
       refresh: () => refresh(),

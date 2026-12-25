@@ -24,7 +24,7 @@ from app.workers.queue import enqueue, tx
 log = structlog.get_logger()
 HISTORY_TURNS = 30          # 暫停後重新連線時帶回的對話段數（GPT-Live input 上限 128 則／8192 tokens）
 HISTORY_CHARS = 600
-OVERTIME_SEC = 120          # 超過時間上限這麼久就不再讓它連線
+OVERTIME_SEC = service.LIVE_OVERTIME_SEC    # 超過時間上限這麼久就不再讓它連線（前端同時強制結束）
 # 每次連線都是一條新的、按秒計費的 GPT-Live 通話，而且通話是瀏覽器直連 OpenAI，後端沒辦法掛斷。
 # 限制每場的連線次數與間隔，避免有人用腳本同時開很多條通話（計費只算一條）。
 MAX_CONNECTS = 10           # 重新整理、暫停後繼續、斷線重連都算一次

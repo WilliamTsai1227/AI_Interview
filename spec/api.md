@@ -906,7 +906,11 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
   "time_limit_sec": 900,           // 快速 480／標準 900／深入 1500
   "wrap_up_sec": 90,               // 剩這麼多秒時請 Ava 收尾
   "wrap_up_cue": "時間快到了：把目前的話題收尾，請候選人反問，然後說結語。",
+  "overtime_sec": 30,              // 時間到之後最多再講這麼久：前端顯示倒數，數完強制結束
+  "time_up_cue": "時間到了，等一下就會自動斷線⋯",  // 時間到的當下送給 Ava，請她立刻道別
   "turn_count": 12, "next_seq": 12, // 已存的對話段數；重新連線時 seq 從 next_seq 接著編
+  "off_task_cue": "立刻停止目前的發言⋯",   // Ava 被叫去數數、重複同一句話時，前端送這段請她停下來
+  "too_long_cue": "你這次說太久了⋯",       // 一次發言太長時的提醒
   "tools": true,                   // 有設定委派模型：Ava 會呼叫 mark_topic_done／end_interview
   "topics": [ { "id": "t1", "title": "自我介紹", "category": "自我介紹" } ]
 }
@@ -1187,7 +1191,7 @@ mode = adaptive 且 k < followup_target        → Follow-up Decider 判斷要�
 | 錯誤 | 說明 |
 |---|---|
 | `503 LIVE_UNAVAILABLE` | 沒有 OpenAI 金鑰（開發模式）或 GPT‑Live 連不上；前端顯示「重試」 |
-| `409 LIVE_TIME_UP` | 已超過時間上限 2 分鐘；前端直接結束面試 |
+| `409 LIVE_TIME_UP` | 已超過時間上限 30 秒；前端直接結束面試 |
 | `409 STATE_CONFLICT` | 不是 live 場次或不在進行中 |
 
 ### 10.16 `POST /interviews/{id}/live/turns`（只限 `voice_mode = live`）

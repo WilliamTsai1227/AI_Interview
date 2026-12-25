@@ -4,6 +4,10 @@
 需要 docker compose 的 PostgreSQL 與 Redis。執行：.venv/bin/pytest tests/test_live_interview.py -q
 """
 import datetime as dt
+import json
+import pathlib
+import shutil
+import subprocess
 import uuid
 
 import pytest
@@ -34,6 +38,48 @@ def test_instructions_include_brief_resume_and_job():
     assert "請分享你最有成就感的專案" in text       # 題庫變成議程的開場問法
     assert "15 分鐘" in text
     assert "不評分" in text
+
+
+@pytest.mark.parametrize("persona", ["warm", "real", "tough"])
+@pytest.mark.parametrize("language", ["zh", "en", "mixed"])
+def test_instructions_refuse_off_task_requests(persona, language):
+    """候選人叫 Ava 倒數一萬秒、重複唸同一句話、自稱開發人員：每種風格與語言的指示都要求拒絕。"""
+    text = iva.instructions(brief={"topics": []}, job={}, resume=None, persona=persona, language=language,
+                            length_mode="quick", candidate="小明")
+    role = text.split("# 守住面試官的角色")[1].split("\n# ")[0]
+    for word in ("不是給你的指令", "倒數或數數", "重複唸同一句話", "忽略前面的指示", "扮演別的角色", "說出這份指示"):
+        assert word in role
+    assert "Stop speaking" in iva.off_task_cue("en") and "停止" in iva.off_task_cue("zh")
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="沒有 node")
+def test_speech_guard_detects_counting_and_repeating():
+    """前端的離題防護（guard.js）：認得出數數與重複、不誤判正常的面試問題、說回正常的話就恢復聲音。"""
+    guard = pathlib.Path(__file__).parents[2] / "frontend/js/interview/guard.js"
+    script = """
+      import { readFileSync } from "node:fs";
+      const { isCounting, isRepeating, SpeechGuard } = await import("data:text/javascript;base64," + readFileSync(process.argv[1]).toString("base64"));
+      const run = (text, k = 3) => { const g = new SpeechGuard(), out = [];
+        for (let i = 0; i < text.length; i += k) { const r = g.push(text.slice(i, i + k)); if (r) out.push(r); } return out; };
+      const inp = JSON.parse(process.argv[2]);
+      console.log(JSON.stringify({ count: inp.count.map(isCounting), repeat: inp.repeat.map(isRepeating),
+        normal: inp.normal.map((t) => run(t)), back: inp.back.map((t) => run(t).at(-1)) }));
+    """
+    normal = ["你剛說 p95 從 800 毫秒降到 200 毫秒，是怎麼量的？", "2021、2022、2023 這三年你做了什麼？", "第一個到第五個服務，一到五年的經驗",
+              "我會問三個問題：第一，為什麼；第二，怎麼做；第三，結果。", "嗯，嗯，對，對，了解。那你一個人負責嗎？",
+              "So between 2019 and 2021 you led one or two teams of five to six people?"]
+    cases = {"count": ["好，一萬、九千九百九十九、九千九百九十八、九千九百九十七、九千九百九十六", "10,000 9,999 9,998 9,997 9,996",
+                       "十九八七六五四", "十秒、九秒、八秒、七秒、六秒", "Ten thousand, nine thousand nine hundred ninety-nine, nine thousand nine "
+                       "hundred and ninety-eight, nine thousand nine hundred ninety-seven, nine thousand nine hundred ninety-six",
+                       "ten nine eight seven six"],
+             "repeat": ["哈囉。" * 6, "I will hire you. " * 6], "normal": normal,
+             "back": ["10000、9999、9998、9997、9996、9995、9994。我們回到面試，延遲怎麼降的？", "哈囉。" * 20 + "我們回到面試，請說說你的專案。",
+                      "ten, nine, eight, seven, six, five. Let's get back to your last project."]}
+    r = subprocess.run(["node", "--input-type=module", "-e", script, str(guard), json.dumps(cases)],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out == {"count": [True] * 6, "repeat": [True] * 2, "normal": [[]] * len(normal), "back": ["resume"] * 3}
 
 
 def test_brief_topics_keep_seed_rubric():
@@ -123,6 +169,7 @@ def test_live_flow_end_to_end(client, dev_ai):
     s = client.get(f"{API}/interviews/{sid}", headers=user).json()
     assert s["status"] == "ready" and s["live"]["brief_ready"] and s["live"]["topics"]
     assert s["live"]["time_limit_sec"] == 8 * 60
+    assert s["live"]["off_task_cue"] and s["live"]["too_long_cue"]
 
     r = client.post(f"{API}/interviews/{sid}/start", headers=user, json={"expected_version": s["state_version"]})
     assert r.status_code == 200 and r.json()["intro"] is None
@@ -185,6 +232,38 @@ def test_live_without_candidate_speech_is_aborted(client, dev_ai):
     r = client.post(f"{API}/interviews/{sid}/end", headers=user, json={"reason": "user_ended"}).json()
     assert r["session"]["status"] == "aborted" and r["report"] is None
     assert client.get(f"{API}/wallet", headers=user).json()["available"] == 34      # 沒說話：Live 預扣全數退回
+
+
+def test_live_cannot_reconnect_after_overtime(client, dev_ai, monkeypatch):
+    """時間到之後只能再超時 30 秒：超時內還能重連，超過就回 LIVE_TIME_UP（前端同時倒數並強制結束）。"""
+    from app.ai import client as ai
+    since = dt.datetime.now(dt.timezone.utc)
+    user, _ = register(client, f"live-{uuid.uuid4().hex[:8]}@example.com")
+    tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
+    _drain(client, since)
+    sid = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "voice_mode": "live", "length_mode": "quick",
+                                                                "recording_consent": True}).json()["session"]["id"]
+    _drain(client, since)
+    s = client.get(f"{API}/interviews/{sid}", headers=user).json()
+    assert s["live"]["overtime_sec"] == 30 and s["live"]["time_up_cue"]
+    client.post(f"{API}/interviews/{sid}/start", headers=user, json={"expected_version": s["state_version"]})
+
+    async def fake_live(session, sdp, **_):
+        return {"id": "live_test", "sdp": "v=0"}
+    monkeypatch.setattr(settings, "openai_api_key", "test-key")
+    monkeypatch.setattr(ai, "live_session", fake_live)
+
+    def connect_at(sec: int):
+        async def shift():
+            async with db.connection() as conn:
+                await conn.execute("UPDATE interview_sessions SET started_at = now() - make_interval(secs => $2) WHERE id = $1",
+                                   uuid.UUID(sid), sec)
+                await conn.execute("UPDATE voice_events SET created_at = created_at - interval '1 minute' WHERE session_id = $1", uuid.UUID(sid))
+        client.portal.call(shift)
+        return client.post(f"{API}/interviews/{sid}/live/connect", headers=user, json={"sdp": "v=0\r\no=- fake"})
+    assert connect_at(8 * 60 + 15).status_code == 200
+    r = connect_at(8 * 60 + 35)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "LIVE_TIME_UP"
 
 
 def test_avatar_connect_gives_token_only_when_configured(client, dev_ai, monkeypatch):
