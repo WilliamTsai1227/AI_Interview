@@ -59,7 +59,7 @@ export async function render(view, sid, ctx) {
   function drawOvertime() {
     const r = remaining();
     const on = st.s?.status === "in_progress" && live().time_limit_sec > 0 && r <= 0 && !st.ending;
-    ui.setCountdown(on ? Math.max(0, overtime() + r) : null);
+    ui.setCountdown(on ? Math.max(0, overtime() + r) : null, overtime());
   }
 
   function head() {

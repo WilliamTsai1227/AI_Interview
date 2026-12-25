@@ -709,11 +709,21 @@ details.cmore[open] summary > svg{transform:rotate(180deg)}
 .selfview{position:absolute;right:14px;bottom:14px;width:min(26%,200px);aspect-ratio:4/3;border-radius:12px;overflow:hidden;
   box-shadow:0 0 0 2px rgba(255,255,255,.25);background:#000}
 .selfview video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
-/* Live 超時倒數：疊在人像上方，最後 10 秒變紅 */
-.countdown{position:absolute;left:50%;top:56px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;
-  padding:12px 26px 10px;border-radius:16px;color:#fff;background:rgba(0,0,0,.66);backdrop-filter:blur(8px);font-size:.9rem;white-space:nowrap}
-.countdown b{font-size:3.2rem;line-height:1.1;font-weight:600}
-.countdown.last{background:rgba(176,32,23,.9)}
+/* Live 超時倒數：深色半透明膠囊＋一圈慢慢減少的倒數環，最後 10 秒環和數字轉朱紅 */
+@property --cd{syntax:"<number>";inherits:true;initial-value:1}
+.countdown{--cd-c:#f4f3ed;position:absolute;left:50%;top:18px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;
+  padding:9px 24px 9px 10px;border-radius:999px;color:#f4f3ed;background:rgba(24,25,20,.72);backdrop-filter:blur(14px);
+  box-shadow:inset 0 0 0 1px rgba(244,243,237,.14),0 10px 30px rgba(0,0,0,.28);white-space:nowrap;transition:--cd 1s linear;animation:cd-in .35s ease-out}
+.cd-ring{position:relative;width:52px;height:52px;flex:none;display:grid;place-items:center}
+.cd-ring::before{content:"";position:absolute;inset:0;border-radius:50%;
+  background:conic-gradient(var(--cd-c) calc(var(--cd)*360deg),rgba(244,243,237,.16) 0);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px))}
+.cd-ring b{font-size:1.3rem;font-weight:600;line-height:1;letter-spacing:-.02em;color:var(--cd-c)}
+.cd-t{display:flex;flex-direction:column;gap:1px;line-height:1.4}
+.cd-t strong{font-size:.95rem;font-weight:600}
+.cd-t small{font-size:.78rem;color:rgba(244,243,237,.72)}
+.countdown.last{--cd-c:#ff9a80}
+@keyframes cd-in{from{opacity:0;transform:translate(-50%,-10px)}}
 .tile-tools{position:absolute;right:12px;top:10px;display:flex;gap:6px}
 .tile-btn{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;background:rgba(0,0,0,.45);backdrop-filter:blur(6px)}
 .tile-btn:hover{background:rgba(0,0,0,.65)}
@@ -763,6 +773,11 @@ details.cmore[open] summary > svg{transform:rotate(180deg)}
   .ip-pane{padding:6px 16px 16px}
   .selfview{width:30%}
   .cap-line{font-size:.9rem;bottom:10px}
+  .countdown{top:44px;gap:9px;padding:4px 16px 4px 5px}      /* 手機人像矮：縮成一行，不蓋到臉 */
+  .cd-ring{width:32px;height:32px}
+  .cd-ring b{font-size:.88rem}
+  .cd-t strong{font-size:.84rem}
+  .cd-t small{display:none}
 }
 
 /* ---------- 履歷修改（pages/revise.js）：一關一關的卡片 → 新版履歷 ---------- */
