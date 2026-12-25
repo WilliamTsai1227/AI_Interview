@@ -94,9 +94,13 @@ export async function render(view, sid, ctx) {
     else if (L === "live") {
       left = h("button", { class: "btn ghost sm", type: "button", "aria-pressed": String(!!st.call?.muted), onclick: () => toggleMute() },
         icon("mic"), st.call?.muted ? "取消靜音" : "靜音");
+      // 每次接通都是面試官先開口（開場招呼或接回時的提示），他開口前不要叫使用者先講
+      const waiting = !st.avaSpoke && st.talking !== "you";
       mid = st.call?.muted ? ["已靜音，面試官聽不到你"]
         : st.talking === "ava" ? [dots(), "面試官正在說話⋯"]
-          : [h("span", { class: "recdot" }), st.talking === "you" ? "正在聽你說⋯" : "面試官在聽，直接開口回答"];
+          : waiting ? [dots(), st.waitLong ? "面試官還沒開口？可以先說聲「你好」" : "已接通，面試官會先開口，請稍等⋯"]
+            : [h("span", { class: "recdot" }), st.talking === "you" ? "正在聽你說⋯" : "面試官在聽，直接開口回答"];
+      if (waiting) tip = "等面試官說完第一個問題再回答；之後直接開口就好，想插話也可以直接說。";
     } else if (L === "lost") {
       mid = ["連線中斷了，剛才的對話都已保存"];
       btn = h("button", { class: "btn pri sm", type: "button", onclick: () => reconnect() }, "重新連線");
@@ -121,7 +125,7 @@ export async function render(view, sid, ctx) {
     if (L === "live" && st.local !== "live") st.lastTalk = Date.now();     // 剛接通（含暫停後回來）重新計算安靜時間
     st.local = L; st.note = note;
     if (L !== "live") ui.setState(["connecting", "preparing", "ending"].includes(L) ? "thinking" : "idle");
-    else if (!st.talking) ui.setState("listening");
+    else if (!st.talking) ui.setState(st.avaSpoke ? "listening" : "thinking");
     drawOvertime();
     drawDock();
     syncCoach();
@@ -279,16 +283,22 @@ export async function render(view, sid, ctx) {
     if (!alive()) return;
     const next = Math.max(live().next_seq || 0, st.call?.seq || 0);
     st.call?.teardown();
+    clearTimeout(st.waitTimer); st.waitTimer = null; st.avaSpoke = false; st.waitLong = false; st.talking = null;
     const call = new LiveCall(st.stream, {
       onState: (x, info) => {
         if (call !== st.call || !alive()) return;
         // info：斷線原因與當下的網路／分頁／連線狀態（見 interview/live.js 的 diag），立刻送出，不等下一次心跳
         if (x === "lost") { st.events.push({ type: "rtc_lost", ...info, at: new Date().toISOString() }); beat(); flushTurns(); setLocal("lost"); return; }
         if (x === "ava" || x === "you") {
+          if (x === "ava" && !st.avaSpoke) { st.avaSpoke = true; clearTimeout(st.waitTimer); }
           if (st.talking !== x) { st.talking = x; ui.setState(x === "ava" ? "speaking" : "listening"); if (x === "you") ui.setCaption(""); drawDock(); }
           return;
         }
-        if (x === "live") setLocal("live");
+        if (x === "live") {
+          // 面試官遲遲沒開口（模型偶爾會等使用者先出聲），10 秒後改提示，讓使用者知道可以先打招呼
+          if (!st.avaSpoke && !st.waitTimer) st.waitTimer = setTimeout(() => { if (call === st.call && alive() && !st.avaSpoke) { st.waitLong = true; drawDock(); } }, 10000);
+          setLocal("live");
+        }
       },
       onAudio: (stream) => ui.voice(stream, call.audio),
       onDelta: (t) => bubble(t),
@@ -473,7 +483,7 @@ export async function render(view, sid, ctx) {
 
   return async () => {
     st.left = true;
-    st.coachStop?.();
+    st.coachStop?.(); clearTimeout(st.waitTimer);
     window.removeEventListener("pagehide", onUnload);
     stopTimers();
     st.reportStop?.();
