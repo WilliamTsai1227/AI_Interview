@@ -4,10 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.core import urls
+from app.core import redis, urls
 from app.core.security import CurrentUser, current_user
 from app.core.types import Line, no_angle_brackets
-from app.modules.targets import service
+from app.modules.targets import importer, service
 
 router = APIRouter(prefix="/targets", tags=["targets"])
 
@@ -84,6 +84,17 @@ async def create(body: TargetIn, response: Response, user: CurrentUser = Depends
                                         title=body.title, company_name=body.company_name)
     response.status_code = status
     return data
+
+
+class ImportIn(BaseModel):
+    url: str = Field(min_length=4, max_length=1000)
+
+
+@router.post("/import-url")
+async def import_url(body: ImportIn, user: CurrentUser = Depends(current_user)):
+    """讀出職缺網址的內容給使用者確認（不建立職缺、不扣點）；確認後前端再用 POST /targets 加入。"""
+    await redis.rate_limit("job_import", str(user.id))
+    return (await importer.fetch_job(body.url)).out()
 
 
 @router.get("/{target_id}")

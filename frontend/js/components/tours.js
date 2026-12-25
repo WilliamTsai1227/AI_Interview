@@ -3,7 +3,7 @@ import { maybeTour } from "./tour.js";
 
 export const WELCOME = [
   { title: "歡迎來到 AI Interview", body: "在這裡跟 AI 面試官用講的練習面試，結束後會拿到逐題評分和改善建議。花 30 秒帶你看一下怎麼用。", next: "開始導覽" },
-  { el: ".setup .su-row:nth-child(1)", title: "先選要應徵的職缺", body: "貼上職缺內容（或網址），AI 會依職缺的要求出題。之後可以加很多個職缺，各自練習。" },
+  { el: ".setup .su-row:nth-child(1)", title: "先選要應徵的職缺", body: "貼上職缺網址（讀不到時再貼內容），AI 會依職缺的要求出題。之後可以加很多個職缺，各自練習。" },
   { el: ".setup .su-row:nth-child(2)", title: "上傳履歷（建議）", body: "有履歷的話，面試官會針對你寫的專案追問細節，評分和建議也會更準。" },
   { el: ".start .btn.xl", title: "開始面試", body: "有兩種方式：「依題目」一題一題按麥克風回答；「Live 對談」像真人一樣自由聊、可以隨時插話。在「設定」那一行可以換。" },
   { el: 'a.nav-i[href="#report"]', side: true, title: "面試報告", body: "每場面試結束後，這裡有逐題分數、做得好的地方和「可以這樣說」的示範。" },

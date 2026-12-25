@@ -557,6 +557,7 @@ textarea.inp{resize:vertical;min-height:80px}
 .login-card .inp{padding:12px 14px;border-radius:12px}
 .login-card .btn{height:46px;width:100%}
 .form-err{color:var(--rec);font-size:.86rem;min-height:1.2em}
+.jd-ok{color:var(--add);font-size:.8rem;margin-top:6px}
 .switch-auth{text-align:center;font-size:.9rem;color:var(--ink-2)}
 .switch-auth button{text-decoration:underline;color:var(--ink)}
 /* 訪客模式：登入框、要登入才能用的畫面先顯示功能介紹 */

@@ -106,7 +106,7 @@ export async function render(view, _arg, ctx) {
         if (v === "jd" || v === "jobs") return onAddTargetPick(v);
         pickTarget(v); S.resumeSel = undefined; st.questions = null; draw(); await loadQuestions(); draw(); schedulePoll();
       }) }, h("b", null, t.job.company_name), h("span", null, t.job.title), icon("chev"))
-      : [h("button", { class: "btn pri sm", type: "button", onclick: () => openJd() }, icon("plus"), "貼上職缺內容"),
+      : [h("button", { class: "btn pri sm", type: "button", onclick: () => openJd() }, icon("plus"), "新增職缺"),
         feature("job_search") ? h("a", { class: "linkb", href: "#jobs" }, "或從職缺庫挑選") : null]));
 
     const resumeRow = h("div", { class: "su-row" }, h("span", { class: "k" }, "履歷"), h("div", { class: "v" }, resumes.length
@@ -187,12 +187,12 @@ export async function render(view, _arg, ctx) {
         h("button", { class: "btn out sm", type: "button", onclick: () => endActive(act) }, "結束並產生報告"),
         h("a", { class: "btn pri sm", href: `#chat/${act.id}` }, "繼續面試")) : null,
       h("h1", { class: "hello" }, has ? "準備好就開始" : "先告訴 AI 你想應徵哪個職缺"),
-      h("p", null, !has ? "貼上職缺內容，AI 會依職缺和你的履歷出題，一分鐘內就能開始練習。"
+      h("p", null, !has ? "貼上職缺網址或內容，AI 會依職缺和你的履歷出題，一分鐘內就能開始練習。"
         : live ? "面試官會先讀過你的履歷和職缺，像真人面試官一樣跟你自由對談、即時追問。" : "面試官會依你的履歷和職缺，一題一題用語音問你。"),
       steps,
       h("div", { class: "setup" }, jobRow, resumeRow, has ? [summaryRow, st.more ? optionRows : null] : null),
       h("div", { class: "start" }, go, has && !S.guest ? costLine(st, live) : null,
-        h("div", { class: "faint" }, has ? [h("button", { class: "linkb", type: "button", onclick: () => openJd() }, icon("plus"), "貼上新職缺"), h("span", null, "・")] : null,
+        h("div", { class: "faint" }, has ? [h("button", { class: "linkb", type: "button", onclick: () => openJd() }, icon("plus"), "新增職缺"), h("span", null, "・")] : null,
           h("span", null, live ? "開始前會請你允許使用麥克風，對談內容會轉成文字存檔，用來逐題評分"
             : "開始前會請你允許使用麥克風，每題回答都會錄音存檔"))),
       has ? h("div", { class: "setup" }, preview) : null);

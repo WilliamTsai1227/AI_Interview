@@ -161,7 +161,8 @@ Redis 不可用時 fail-open，改用程序內記憶體計數。
 | | GET | `/resume-revisions/{id}/docx` | 下載 Word（套用目前的決定） | 履歷健檢 |
 | | POST | `/resume-revisions/{id}/save` | 存成新的一份履歷 | 履歷健檢 |
 | Targets | GET | `/targets` | 目標職缺列表（含題數、題組狀態、最近練習） | 目標職缺、側欄、題庫生成、面試建議、新面試・職缺選單 |
-| | POST | `/targets` | 加入目標職缺（貼上 JD 或從職缺庫）＋自動出題＋面試建議 | 貼上新職缺、職缺詳情 |
+| | POST | `/targets` | 加入目標職缺（貼上 JD 或從職缺庫）＋自動出題＋面試建議 | 新增職缺、職缺詳情 |
+| | POST | `/targets/import-url` | 讀出職缺網址的內容給使用者確認（不建立、不扣點） | 新增職缺・職缺網址 |
 | | GET | `/targets/{id}` | 目標職缺詳情＋準備進度 | 目標職缺詳情 |
 | | PATCH | `/targets/{id}` | 換預設履歷、修正職缺內容 | 新面試・履歷選單、面試建議・依據卡片 |
 | | POST | `/targets/{id}/insight` | 職缺解讀失敗時重新產生 | 目標職缺詳情・AI 怎麼看這個職缺 |
@@ -533,6 +534,32 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 ```
 
 前端輪詢 `GET /targets/{id}` 直到 `question_set.status = ready`（通常 10 秒內）。
+
+### `POST /targets/import-url`（貼網址讀出職缺內容）
+
+只讀不建：回傳整理好的內容讓使用者確認、修改，確認後前端再用 `POST /targets` 加入（`raw_text`、`source_url`，有讀到名稱就帶 `title`、`company_name`）。不扣點，限流 `job_import` 每人每小時 30 次。程式在 `app/modules/targets/importer.py`。
+
+```json
+// Request
+{ "url": "https://job-boards.greenhouse.io/dcard/jobs/8358139" }      // 沒寫 http(s):// 會補 https://
+// 200
+{ "source_url": "https://…", "raw_text": "職稱：…\n公司：…\n地點：…\n\n…", "title": "…" | null, "company_name": "…" | null,
+  "via": "greenhouse" | "lever" | "ashby" | "jsonld" | "page" }
+// 422
+{ "error": { "code": "JOB_IMPORT_FAILED", "message": "給使用者看的原因與下一步", "details": { "reason": "…", "site": "104 人力銀行" } } }
+```
+
+| `reason` | 情況 |
+|---|---|
+| `unsupported_site` | 不開放自動讀取的求職網站（104、1111、518、CakeResume／Cake、LinkedIn、Indeed、Glassdoor、Yourator），**不會連線** |
+| `blocked` | 機器人驗證（Cloudflare）或 429，不重試、不繞過 |
+| `login`／`not_found` | 401、403／404、410 |
+| `no_content` | 頁面可見文字太少（要登入、內容用程式載入） |
+| `invalid_url`／`unsafe` | 不是公開網址，或 DNS 解析到內網 IP |
+| `timeout`／`unreachable`／`redirects`／`not_html`／`http` | 連線問題、轉址超過 5 次、不是網頁、其他 4xx／5xx |
+
+讀法：Greenhouse、Lever、Ashby 的職缺頁走官方公開 API；其他網頁先找 schema.org `JobPosting`（JSON-LD），沒有就取可見文字（略過 script、nav、header、footer），交給之後的職缺解析。`raw_text` 最多 20000 字。
+安全：連線時解析 DNS、每個 IP 都要是公開位址才連（擋 DNS rebinding），轉址每一跳重新檢查，回應最多讀 3 MB。
 
 ### `GET /targets/{id}`
 
