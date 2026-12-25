@@ -1,4 +1,4 @@
-// 貼上新職缺：加入目標職缺後，AI 自動出第一組題目並產生面試建議。
+// 新增職缺：貼網址自動讀出內容（讀不到再貼內文），加入後 AI 自動出第一組題目並產生面試建議。
 import { post } from "../api.js";
 import { h } from "../dom.js";
 import { rerender } from "../router.js";
@@ -22,16 +22,65 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
   const title = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Senior Frontend Engineer" });
   const company = h("input", { class: "inp", maxlength: 120, autocomplete: "off", placeholder: "例如：Acme Inc." });
   const ta = h("textarea", { class: "inp", rows: 8, style: "min-height:170px", value: text || undefined,
-    placeholder: "工作內容、條件要求、加分條件⋯⋯從職缺頁面整段複製貼上就好" });
-  const url = h("input", { class: "inp", type: "url", maxlength: 1000, "aria-label": "職缺網址",
-    placeholder: "https://www.104.com.tw/job/…", value: link0 || undefined });
+    placeholder: "用網址讀取後會自動填好；讀不到的話，把職缺頁的工作內容、條件要求整段貼上" });
+  const url = h("input", { class: "inp", type: "url", maxlength: 1000, "aria-label": "職缺網址", autocomplete: "off",
+    placeholder: "https://…（公司官網、Greenhouse、Lever 的職缺頁）", value: link0 || undefined });
   const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
+  const note = h("div", { class: "faint", role: "status", style: "font-size:.8rem;margin-top:6px" },
+    "貼上網址會自動讀出職缺內容；104、CakeResume、LinkedIn 不開放自動讀取，請把內容貼到下面。");
+
+  // 貼網址 → 讀出內容填進下面的欄位（不建立職缺、不扣點），使用者確認後再按「加入我的職缺」
+  let reading = null, readFor = "", auto = { raw: "", title: "", company: "" };   // auto：上次讀取自動填入的內容
+  // 換網址重讀時，清掉上一次自動填的（使用者自己改過的留著）
+  const clearAuto = () => {
+    if (auto.raw && ta.value === auto.raw) ta.value = "";
+    if (auto.title && title.value === auto.title) title.value = "";
+    if (auto.company && company.value === auto.company) company.value = "";
+    auto = { raw: "", title: "", company: "" };
+  };
+  const read = async () => {
+    const link = url.value.trim();
+    if (!link || link === readFor || reading) return;
+    readFor = link;
+    err.textContent = "";
+    clearAuto();
+    note.className = "faint"; note.textContent = "正在讀取職缺內容⋯";
+    fetchBtn.disabled = true;
+    reading = post("/targets/import-url", { url: link });
+    try {
+      const r = await reading;
+      if (!url.isConnected) return;
+      url.value = r.source_url;
+      readFor = r.source_url;
+      if (!ta.value.trim()) { ta.value = r.raw_text; auto.raw = r.raw_text; }
+      if (r.title && !title.value.trim()) { title.value = r.title; auto.title = r.title; }
+      if (r.company_name && !company.value.trim()) { company.value = r.company_name; auto.company = r.company_name; }
+      note.className = "jd-ok"; note.textContent = "已讀出職缺內容，確認沒問題就按「加入我的職缺」，有需要也可以先修改。";
+    } catch (e) {
+      if (!url.isConnected) return;
+      readFor = "";
+      note.className = "form-err"; note.textContent = e.message || "讀取失敗，請把職缺內容貼到下面";
+      if (e.details?.reason === "unsupported_site" || e.details?.reason === "blocked" || e.details?.reason === "login") ta.focus();
+    } finally {
+      reading = null;
+      fetchBtn.disabled = false;
+    }
+  };
+  const fetchBtn = h("button", { class: "btn out", type: "button", onclick: read }, "讀取");
+  url.addEventListener("paste", () => setTimeout(read, 0));
+  url.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); read(); } });
+  // 把網址貼進內容框：搬到網址欄並自動讀取
+  ta.addEventListener("paste", () => setTimeout(() => {
+    const v = ta.value.trim();
+    if (/^https?:\/\/\S+$/i.test(v) && !url.value.trim()) { url.value = v; ta.value = ""; read(); }
+  }, 0));
   const go = h("button", { class: "btn pri", type: "button", onclick: async () => {
     const t = ta.value.trim();
     if (t.length < 20) { err.textContent = "職缺描述內容太短，至少要有工作內容"; ta.focus(); return; }
     if (/[<>]/.test(title.value + company.value)) { err.textContent = "職缺名稱和公司名稱不能包含 < 或 >"; return; }
     const link = url.value.trim();
     if (link && !/^https?:\/\/\S+$/i.test(link)) { err.textContent = "職缺網址要以 http:// 或 https:// 開頭"; return; }
+    if (reading) { err.textContent = "還在讀取職缺內容，請稍等"; return; }
     go.disabled = true;
     go.textContent = "加入中⋯";
     try {
@@ -49,7 +98,7 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
       go.disabled = false;
       go.textContent = "加入我的職缺";
       if (e.code === "INSUFFICIENT_CREDITS") {
-        // 先把貼好的內容留著：儲值完回來時會自動打開「貼上新職缺」並填好（不會自動送出）
+        // 先把貼好的內容留著：儲值完回來時會自動打開「新增職缺」並填好（不會自動送出）
         try { sessionStorage.setItem("landing-jd", t); } catch { /* 無痕模式 */ }
         rememberReturn();
         insufficientDialog(e.details);
@@ -58,24 +107,26 @@ export function openJd({ after, text, url: link0, submit = false } = {}) {
       err.textContent = e.message;
     }
   } }, "加入我的職缺");
-  openModal({ title: "貼上新職缺", cls: "sm", body: [
+  openModal({ title: "新增職缺", cls: "sm", body: [
     h("p", { class: "muted" }, "加入「我的職缺」後，AI 會整理工作內容與條件，並自動出第一組題目。"),
+    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺網址", h("small", null, "貼上就會自動讀取")),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, url, fetchBtn), note),
     h("div", { class: "jd-names" },
       h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺名稱", h("small", null, "選填")), title),
       h("label", { class: "cfield" }, h("span", { class: "k" }, "公司名稱", h("small", null, "選填")), company)),
-    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺描述內容", h("small", null, "名稱沒填的話，AI 會從這裡整理出來")), ta),
-    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺網址", h("small", null, "選填")), url), err,
+    h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺描述內容", h("small", null, "名稱沒填的話，AI 會從這裡整理出來")), ta), err,
     h("div", { class: "row", style: "justify-content:flex-end;align-items:center;margin-top:14px;gap:8px" },
       costTag("target_create", "加入後扣"),
       h("button", { class: "btn ghost", type: "button", onclick: closeModal }, "取消"), go),
   ] });
-  title.focus();
   if (submit) go.click();
+  else if (link0 && !text) read();
+  else (text ? title : url).focus();
 }
 
 /** 「新增職缺」選單：貼上職缺或到職缺搜尋挑選。 */
 export function addTargetMenuItems() {
-  return [{ icon: "plus", label: "貼上職缺內容", v: "jd" },
+  return [{ icon: "plus", label: "貼上職缺網址或內容", v: "jd" },
     ...(feature("job_search") ? [{ icon: "search", label: "到職缺搜尋挑選", v: "jobs" }] : [])];
 }
 /** 「新增職缺」按鈕：訪客直接跳登入框，不先列出選單。 */

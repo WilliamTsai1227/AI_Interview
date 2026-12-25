@@ -47,7 +47,7 @@ export async function openLogin({ reason, mode } = {}) {
   }, { modal: true, reason, mode });
 }
 
-/** 訪客在「貼上新職缺」按了加入：先記下來，登入後自動加入。 */
+/** 訪客在「新增職缺」按了加入：先記下來，登入後自動加入。 */
 export function savePendingJd(text, url) {
   try { sessionStorage.setItem(PENDING_JD, JSON.stringify({ text, url })); } catch { /* 無痕模式：登入後要再貼一次 */ }
 }
