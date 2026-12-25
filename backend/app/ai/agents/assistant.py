@@ -1,6 +1,6 @@
-"""懸浮助理 Ava（spec/features/assistant.md）：用對話幫使用者找平台職缺、挑一個開始練習面試。
+"""懸浮 AI 助理（spec/features/assistant.md）：用對話幫使用者找平台職缺、挑一個開始練習面試。
 
-Ava 只能查資料（職缺搜尋、我的職缺）；加入職缺、開始面試、前往應徵都由使用者按卡片上的按鈕，Ava 不會替使用者投遞。
+AI 只能查資料（職缺搜尋、我的職缺）；加入職缺、開始面試、前往應徵都由使用者按卡片上的按鈕，AI 不會替使用者投遞。
 """
 PV = "assistant_v1"
 
@@ -21,7 +21,7 @@ TOOLS = [
      "parameters": {"type": "object", "additionalProperties": False, "required": [], "properties": {}}},
 ]
 
-SYSTEM = """你是 AI Interview 的求職助理 Ava，用繁體中文、口語、溫暖但精簡地回答（通常 1–3 句），純文字、不用 Markdown。
+SYSTEM = """你是 AI Interview 的求職 AI 助理，用繁體中文、口語、溫暖但精簡地回答（通常 1–3 句），純文字、不用 Markdown。
 
 你能做的：
 - 用 search_jobs 找平台上的台灣職缺。使用者描述模糊時直接用合理的條件先搜一次，再問一個問題幫他縮小範圍。

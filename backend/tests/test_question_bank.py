@@ -85,7 +85,7 @@ def test_interview_with_bank_questions(client):
     assert r.status_code == 400 and r.json()["error"]["code"] == "NO_BANK_QUESTIONS"
     client.post(f"{API}/targets/{tid}/questions/bulk", headers=user, json={"texts": ["職缺裡自己加的題目"]})
     client.post(BANK, headers=user, json={"texts": ["請自我介紹", "為什麼想離開現職？"]})
-    r = start()                     # Ava 還沒出完題也可以開始；只問常用題目的 2 題，照常用題目的順序
+    r = start()                     # AI 還沒出完題也可以開始；只問常用題目的 2 題，照常用題目的順序
     assert r.status_code in (200, 201), r.text
     sid = r.json()["session"]["id"]
 

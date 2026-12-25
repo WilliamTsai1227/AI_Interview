@@ -121,8 +121,8 @@ docker compose up -d api worker     # 只用 restart 不會讀到新的 .env
 | `LLM_TIMEOUT_FAST` | `60` | fast 模型每次呼叫最多等幾秒。（面試中的追問另外有 3 秒上限，見 `FOLLOWUP_TIMEOUT_SEC`） |
 | `STT_MODEL_FAST` | `gpt-transcribe` | 語音轉文字（快速版）。面試中使用者講完話時馬上轉一份文字，讓 AI 決定要不要追問。 |
 | `STT_MODEL` | `gpt-transcribe` | 語音轉文字（準確版）。每題回答完後在背景再轉一次，評分和報告都以這份為準。 |
-| `TTS_MODEL` | `gpt-realtime-2.1-mini` | 文字轉語音：面試官 Ava 念題目、念追問的聲音。填 `gpt-realtime-*` 時用 Realtime 語音模型照稿念（語調比 `gpt-4o-mini-tts` 自然，後者 2027-01-06 停用），後端即時編碼成 mp3。 |
-| `TTS_VOICE` | `marin` | Ava 的聲音。官方建議最自然的是 `marin`（女聲）或 `cedar`（男聲）。換聲音後，舊的語音快取不會再被使用，會重新產生。 |
+| `TTS_MODEL` | `gpt-realtime-2.1-mini` | 文字轉語音：面試官念題目、念追問的聲音。填 `gpt-realtime-*` 時用 Realtime 語音模型照稿念（語調比 `gpt-4o-mini-tts` 自然，後者 2027-01-06 停用），後端即時編碼成 mp3。 |
+| `TTS_VOICE` | `marin` | 面試官的聲音。官方建議最自然的是 `marin`（女聲）或 `cedar`（男聲）。換聲音後，舊的語音快取不會再被使用，會重新產生。 |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | 把履歷和職缺轉成「向量」的模型，目前只存進資料庫，給之後的職缺契合度計算用（尚未實作）。 |
 | `REALTIME_MODEL` | `gpt-realtime-2.1` | 即時語音面試用的模型。**目前沒有使用**（即時語音尚未實作）。 |
 
@@ -131,7 +131,7 @@ docker compose up -d api worker     # 只用 restart 不會讀到新的 .env
 | 變數 | 預設值 | 白話說明 |
 |---|---|---|
 | `ANSWER_MAX_SEC` | `300` | 每一題最多能回答幾秒（5 分鐘），時間到會自動結束錄音。 |
-| `SILENCE_PROMPT_SEC` | `12` | 錄音中使用者安靜超過幾秒，Ava 會用語音提醒一次（例如請使用者開始回答）。 |
+| `SILENCE_PROMPT_SEC` | `12` | 錄音中使用者安靜超過幾秒，面試官會用語音提醒一次（例如請使用者開始回答）。 |
 | `HEARTBEAT_SEC` | `15` | 面試中前端每幾秒回報一次「我還在」。超過 2 分鐘沒回報（例如關掉分頁、斷線），面試會自動暫停，之後可以繼續。 |
 | `FOLLOWUP_TIMEOUT_SEC` | `3.0` | 面試中產生追問最多等幾秒。超過就改用備用追問（題庫裡預先寫好的追問，沒有的話用通用追問），不讓使用者乾等。 |
 | `GROUP_WEIGHT_MAIN` | `0.6` | 一題的分數裡，主題目佔多少比重（0.6＝60%），其餘 40% 由追問平均。 |
@@ -218,7 +218,7 @@ AI 工作的需求不一樣：有的要快（使用者正在等），有的要�
 
 | 功能 | 設定 | 預設模型 | 考量 |
 |---|---|---|---|
-| Ava 念題目、念追問 | `TTS_MODEL`、`TTS_VOICE` | `gpt-realtime-2.1-mini`、`marin` | 語音對話模型照稿念，語調比 TTS 模型自然；可以用文字指示語氣（溫和、真實、嚴格三種面試官）。追問用串流播放，約 3 秒開始出聲。 |
+| 面試官念題目、念追問 | `TTS_MODEL`、`TTS_VOICE` | `gpt-realtime-2.1-mini`、`marin` | 語音對話模型照稿念，語調比 TTS 模型自然；可以用文字指示語氣（溫和、真實、嚴格三種面試官）。追問用串流播放，約 3 秒開始出聲。 |
 | 面試中快速轉文字 | `STT_MODEL_FAST` | `gpt-transcribe` | 要快，讓 AI 盡快決定要不要追問。 |
 | 每題回答後準確轉文字 | `STT_MODEL` | `gpt-transcribe` | 評分以這份為準，所以用較準的模型；在背景執行，慢一點沒關係。 |
 | 履歷、職缺轉向量 | `EMBEDDING_MODEL` | `text-embedding-3-small` | 便宜。目前只存起來，給之後的契合度計算用。 |
@@ -284,7 +284,7 @@ cp .env.example .env            # 要用真的 AI 就填 OPENAI_API_KEY
 ### 開發模式（沒有 OpenAI 金鑰）
 
 - 出題、面試建議、評分使用以職缺內容產生的範例資料。
-- Ava 的語音改用瀏覽器語音合成；回答文字來自瀏覽器語音辨識（Chrome），沒有的話使用標示為「開發模式」的範例回答。
+- 面試官的語音改用瀏覽器語音合成；回答文字來自瀏覽器語音辨識（Chrome），沒有的話使用標示為「開發模式」的範例回答。
 - 追問次數、狀態機、上傳、評分管線、報告與正式模式完全相同。
 
 ## 測試

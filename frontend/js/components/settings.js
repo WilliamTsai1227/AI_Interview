@@ -39,8 +39,8 @@ function general() {
       select(Object.entries(LANGS), p.default_language, (v) => savePrefs({ default_language: v }), "預設面試語言")),
     h("div", { class: "srow" }, h("span", null, "預設面試官風格"),
       select(Object.entries(PERSONAS).map(([k, x]) => [k, x.name]), p.default_persona, (v) => savePrefs({ default_persona: v }), "預設面試官風格")),
-    h("div", { class: "srow" }, h("span", null, "Ava 說話速度"),
-      select([["1", "一般（最自然）"], ["1.15", "稍快"], ["1.3", "快"]], String(p.voice_speed ?? 1), (v) => savePrefs({ voice_speed: Number(v) }), "Ava 說話速度")),
+    h("div", { class: "srow" }, h("span", null, "面試官說話速度"),
+      select([["1", "一般（最自然）"], ["1.15", "稍快"], ["1.3", "快"]], String(p.voice_speed ?? 1), (v) => savePrefs({ voice_speed: Number(v) }), "面試官說話速度")),
     h("div", { class: "srow" }, h("span", null, "回答錄音保留"), h("span", { class: "sv" }, "180 天（逐字稿與評分會保留）")),
   ];
 }
@@ -83,7 +83,7 @@ async function personal(body) {
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:18px" }, saveBtn));
 }
 
-const PARSE = { pending: "等待解析", parsing: "Ava 正在解析", parsed: "AI 已解析", failed: "解析失敗" };
+const PARSE = { pending: "等待解析", parsing: "AI 正在解析", parsed: "AI 已解析", failed: "解析失敗" };
 
 async function resume(body, rerender) {
   const list = await loadResumes();
@@ -102,7 +102,7 @@ async function resume(body, rerender) {
     try {
       const uploadId = await uploadFile("resume", f, { filename: f.name });
       const r = await post("/resumes", { upload_id: uploadId });
-      toast(r.parse_status === "parsed" ? "這份履歷之前上傳過了" : "履歷已上傳，Ava 正在解析");
+      toast(r.parse_status === "parsed" ? "這份履歷之前上傳過了" : "履歷已上傳，AI 正在解析");
       await loadMe();
       renderSide();
       changed?.();
@@ -133,12 +133,12 @@ async function resume(body, rerender) {
   const p = detail?.parsed, a = detail?.analysis;
   replace(body,
     h("p", { class: "faint", style: "padding-top:12px" },
-      `Ava 依履歷內容出題和評分，不需要另外填寫經歷或技能。最多保留 ${S.resumeMax || 3} 份（目前 ${list.length} 份）。`),
+      `AI 依履歷內容出題和評分，不需要另外填寫經歷或技能。最多保留 ${S.resumeMax || 3} 份（目前 ${list.length} 份）。`),
     h("div", { class: "srow col", style: "border:0" }, rows,
       resumesFull() ? h("div", { class: "drop full" }, h("span", { style: "font-weight:500" }, `已經有 ${list.length} 份履歷`),
         h("span", { class: "faint" }, "刪除一份不用的，才能再上傳新的")) : drop),
     primary && primary.parse_status === "failed" ? h("p", { class: "form-err" }, detail?.parse_error || "解析失敗，請換成可以選取文字的 PDF 再上傳") : null,
-    p ? h("div", { class: "doc" }, h("div", { class: "sub-h" }, "Ava 從履歷讀到的"),
+    p ? h("div", { class: "doc" }, h("div", { class: "sub-h" }, "AI 從履歷讀到的"),
       h("div", { class: "row", style: "margin-top:8px" }, (p.skills || []).map((s) => h("span", { class: "tagx" }, s))),
       (p.experiences || []).length ? h("ul", { style: "margin-top:10px" }, p.experiences.map((e) =>
         h("li", null, `${e.title}・${e.org}（${e.start || "?"} – ${e.end || "現在"}）`))) : (p.summary ? h("p", { class: "muted", style: "margin-top:10px" }, p.summary) : null),
@@ -302,7 +302,7 @@ function deleteAccount() {
 
 /** onChanged：設定改變時通知目前頁面重繪（例如新面試頁的預設值、履歷選單）。 */
 export function openSettings(tab = "general", { onChanged } = {}) {
-  if (requireLogin(tab === "resume" ? "登入後就能上傳履歷，Ava 會針對你寫的專案追問細節。" : "")) return;
+  if (requireLogin(tab === "resume" ? "登入後就能上傳履歷，面試官會針對你寫的專案追問細節。" : "")) return;
   if (onChanged) changed = onChanged;
   // 設定已經開著：只換分頁內容，不重開對話框（重開會重播淡入動畫，切換時整個閃一下）
   const open = document.getElementById("scrim");

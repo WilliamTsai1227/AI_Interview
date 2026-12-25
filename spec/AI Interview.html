@@ -513,10 +513,10 @@ const JOBS=[
    about:'跨境物流平台，前端團隊 8 人，正在拆分單體前端。',
    duties:['帶領前端團隊與招募','規劃微前端遷移','訂定工程規範'],req:['5 年以上前端經驗','2 年以上帶人經驗','大型專案架構經驗']}
 ];
-/* 職缺搜尋只存事實欄位＋Ava 寫的摘要，一律導回原始職缺頁 */
+/* 職缺搜尋只存事實欄位＋AI 寫的摘要，一律導回原始職缺頁 */
 [['j1','104 人力銀行','https://www.104.com.tw/','2 天前'],['j2','LinkedIn','https://www.linkedin.com/jobs/','今天'],['j3','CakeResume','https://www.cake.me/jobs','5 天前'],['j4','Yourator','https://www.yourator.co/jobs','1 週前'],['j5','104 人力銀行','https://www.104.com.tw/','3 天前'],['j6','CakeResume','https://www.cake.me/jobs','今天']]
   .forEach(([id,src,url,seen])=>{const j=JOBS.find(x=>x.id===id); Object.assign(j,{src,url,seen});});
-function srcLine(j){ return j.url?`<div class="faint" style="margin-top:10px">資料來源：${j.src}・${j.seen}確認仍在招募・內容為 Ava 整理的摘要</div>`:`<div class="faint" style="margin-top:10px">這是你貼上的職缺內容</div>`; }
+function srcLine(j){ return j.url?`<div class="faint" style="margin-top:10px">資料來源：${j.src}・${j.seen}確認仍在招募・內容為 AI 整理的摘要</div>`:`<div class="faint" style="margin-top:10px">這是你貼上的職缺內容</div>`; }
 function srcBtn(j,cls='btn out'){ return j.url?`<a class="${cls} src-link" href="${j.url}" target="_blank" rel="noopener noreferrer">前往原始職缺頁 ↗</a>`:''; }
 const SETS={
  j1:[
@@ -535,12 +535,12 @@ const SETS={
 const qs=(id=S.job)=>SETS[id]||(SETS[id]=[]);
 /* 追問規則：次數由程式計數，內容才交給 AI 寫 */
 const fuOf=q=>q.fu||{mode:'adaptive',n:1};
-function fuLabel(q){const f=fuOf(q);return f.mode==='none'?'不追問':f.mode==='fixed'?`固定追問 ${f.n} 次`:f.mode==='planned'?`預設追問 ${(f.planned||[]).length} 題`:`Ava 判斷（最多 ${f.n} 次）`;}
+function fuLabel(q){const f=fuOf(q);return f.mode==='none'?'不追問':f.mode==='fixed'?`固定追問 ${f.n} 次`:f.mode==='planned'?`預設追問 ${(f.planned||[]).length} 題`:`面試官判斷（最多 ${f.n} 次）`;}
 function fuExpected(q){const f=fuOf(q);return f.mode==='fixed'?f.n:f.mode==='planned'?(f.planned||[]).length:f.mode==='adaptive'?0.5:0;}
 const FU_BANK={'你在過去專案中如何處理 React 應用的效能問題？請舉一個實際例子。':['你剛提到虛擬捲動，為什麼選它而不是分頁？','這次之後，你怎麼避免同樣的效能問題再發生？','如果資料量再大十倍，你會怎麼調整？']};
 const FU_GENERIC=['可以再具體說明你在這件事裡負責的部分嗎？','這個結果你是怎麼衡量的？','如果重來一次，你會有什麼不同的做法？'];
 const FU_ANS=['因為列表要支援快速捲動和篩選，分頁會打斷操作；虛擬捲動只渲染看得到的部分，體驗比較好。','之後我在 CI 加了效能預算，渲染超過 1 秒就會提醒，也把 Profiler 檢查放進 Code Review 清單。','我會先盤點各產品線最常用的元件，用 monorepo 統一版本，避免各自維護造成不一致。','我會追蹤採用率、UI 不一致的回報數，還有新頁面開發時間有沒有縮短。'];
-/* 依追問規則決定這題要問哪些追問（fixed 一定問滿 N 次；planned 照順序；adaptive 由 Ava 判斷） */
+/* 依追問規則決定這題要問哪些追問（fixed 一定問滿 N 次；planned 照順序；adaptive 由面試官判斷） */
 function planFollowups(q,mainIndex){
   const f=fuOf(q), bank=FU_BANK[q.t]||FU_GENERIC;
   if(f.mode==='fixed') return Array.from({length:f.n},(_,k)=>bank[k%bank.length]);
@@ -725,7 +725,7 @@ function addTarget(id){
   S.saved.add(id);
   if(!qs(id).length){
     S.preparing.add(id); PREPS[id]={state:'analyzing'};
-    setTimeout(()=>{ S.preparing.delete(id); SETS[id]=genericSet(job(id)).slice(0,5); PREPS[id]=genericPrep(job(id)); toast(`Ava 已依職缺幫你準備 ${SETS[id].length} 題`);
+    setTimeout(()=>{ S.preparing.delete(id); SETS[id]=genericSet(job(id)).slice(0,5); PREPS[id]=genericPrep(job(id)); toast(`AI 已依職缺幫你準備 ${SETS[id].length} 題`);
       if(['new','questions','prep'].includes(S.route)) render(); else renderSide(); },1500);
   }
 }
@@ -740,8 +740,8 @@ function pageNew(){
   setHead('','新面試');
   return `<div class="setup-wrap">
     ${unfinished()?`<div class="banner"><span class="live-dot"></span><span class="t"><b>你有一場暫停中的面試</b><span class="faint" style="display:block">${esc(job(iv.job).co)}・已回答 ${iv.answered} 題，停在第 ${Math.min(iv.q+1,iv.list.length)} 題</span></span><button class="btn out sm" type="button" id="ivDrop">結束並產生報告</button><a class="btn pri sm" href="#chat">繼續面試</a></div>`:''}
-    <h1 class="hello">${has?'準備好就開始':'先告訴 Ava 你想應徵哪個職缺'}</h1>
-    <p>${has?'Ava 會依你的履歷和職缺，一題一題用語音問你。':'貼上職缺內容，Ava 會依職缺和你的履歷出題，一分鐘內就能開始練習。'}</p>
+    <h1 class="hello">${has?'準備好就開始':'先告訴 AI 你想應徵哪個職缺'}</h1>
+    <p>${has?'面試官會依你的履歷和職缺，一題一題用語音問你。':'貼上職缺內容，面試官會依職缺和你的履歷出題，一分鐘內就能開始練習。'}</p>
     <div class="setup">
       <div class="su-row"><span class="k">職缺</span><div class="v">${has?`<button class="picker" type="button" id="cJob"><b>${esc(j.co)}</b><span>${esc(j.title)}</span>${I.chev}</button>`:`<button class="btn pri sm" type="button" id="cJd">${I.plus}貼上職缺內容</button><a class="linkb" href="#jobs">或從職缺庫挑選</a>`}</div></div>
       <div class="su-row"><span class="k">履歷</span><div class="v">${S.hasCv?`<button class="picker" type="button" id="cCv">${I.file}<b>${esc(S.cvSel||RESUMES[0])}</b>${I.chev}</button>`:`<button class="btn out sm" type="button" id="cUp">${I.upload}上傳履歷</button><span class="hint">選填。沒有履歷也能練，題目會只依職缺出</span>`}</div></div>
@@ -751,9 +751,9 @@ function pageNew(){
       <div class="su-row"><span class="k">語言</span><div class="v">${seg('sLang',Object.entries(LANGS).map(([k,v])=>[k,v==='English'?'英文':v]),S.lang)}</div></div>
       <div class="qprev">
         <div class="qprev-h"><span>本次題目（${n} 題）</span><a href="#questions/${S.job}">編輯面試題庫${I.right.replace('<svg','<svg width="14" height="14"')}</a></div>
-        ${prep?`<div class="skel" style="height:20px;margin:10px 0"></div><div class="skel" style="height:20px;margin:10px 0"></div><div class="faint">Ava 正在依職缺和履歷出題⋯</div>`:
+        ${prep?`<div class="skel" style="height:20px;margin:10px 0"></div><div class="skel" style="height:20px;margin:10px 0"></div><div class="faint">AI 正在依職缺和履歷出題⋯</div>`:
         `<ol>${list.map((q,i)=>{const f=fuOf(q);const ft=f.mode==='fixed'?`＋追問 ${f.n}`:f.mode==='planned'?`＋追問 ${(f.planned||[]).length}`:f.mode==='adaptive'?'＋可能追問':'';return `<li><span class="n">${i+1}</span><span>${esc(q.t)}</span><span class="c">${q.cat}${ft?`・${ft}`:''}</span></li>`}).join('')}
-        ${short>0?`<li class="auto"><span class="n">${list.length+1}</span><span>還差 ${short} 題，開始時 Ava 會自動補上</span></li>`:''}</ol>`}
+        ${short>0?`<li class="auto"><span class="n">${list.length+1}</span><span>還差 ${short} 題，開始時 AI 會自動補上</span></li>`:''}</ol>`}
       </div>`:''}
     </div>
     <div class="start">
@@ -775,7 +775,7 @@ function bindNew(){
 function openJd(){
   const s=openModal(`<div class="mhead"><h2>貼上新職缺</h2><button class="ib" type="button" data-close aria-label="關閉">${I.x}</button></div>
     <div class="mbody">
-      <p class="muted" style="margin-bottom:12px">把職缺內容整段貼上就好。Ava 會整理出公司、職稱、工作內容與條件，加入你的目標職缺，並自動出第一組題目。</p>
+      <p class="muted" style="margin-bottom:12px">把職缺內容整段貼上就好。AI 會整理出公司、職稱、工作內容與條件，加入你的目標職缺，並自動出第一組題目。</p>
       <textarea class="inp" id="jdText" rows="9" style="min-height:200px" placeholder="例如：&#10;Senior Frontend Engineer｜Acme Inc.&#10;工作內容：…&#10;條件要求：…" aria-label="職缺內容"></textarea>
       <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn ghost" type="button" data-close>取消</button><button class="btn pri" type="button" id="jdGo">加入目標職缺</button></div>
     </div>`,'sm');
@@ -788,7 +788,7 @@ function openJd(){
       const co=(t.split('\n')[0].split(/[｜|]/)[1]||'自訂職缺').trim().slice(0,30);
       const id='u'+Date.now();
       JOBS.unshift({id,co,logo:co[0].toUpperCase(),title:first,loc:'未填寫',type:'自訂職缺',pay:'未填寫',match:80,tags:[],f:[],about:t.slice(0,160),duties:['依你貼上的內容整理'],req:['依你貼上的內容整理']});
-      S.job=id; addTarget(id); closeModal(); if(S.route!=='new') location.hash='#new'; else render(); toast('已加入目標職缺，Ava 正在出題');
+      S.job=id; addTarget(id); closeModal(); if(S.route!=='new') location.hash='#new'; else render(); toast('已加入目標職缺，AI 正在出題');
     },1000);
   };
 }
@@ -824,7 +824,7 @@ function endInterview(go=true){
   discardLive(); stopTimers();
   const id=iv.answered>0?addHistory(iv):null;
   S.iv=null;
-  if(go){ if(id){ location.hash='#report/'+id; toast('面試已結束，Ava 正在評分'); } else { if(S.route==='new') render(); else location.hash='#new'; toast('面試已結束，沒有回答的題目不會產生報告'); } }
+  if(go){ if(id){ location.hash='#report/'+id; toast('面試已結束，AI 正在評分'); } else { if(S.route==='new') render(); else location.hash='#new'; toast('面試已結束，沒有回答的題目不會產生報告'); } }
   else renderSide();
   return id;
 }
@@ -881,13 +881,13 @@ function bindChat(){
 }
 function cardHTML(id){
   const h=HISTORY.find(x=>x.id===id); if(!h) return '';
-  return `<a class="rcard" id="rc-${id}" href="#report/${id}"><span class="ic">${I.report}</span><span style="flex:1;min-width:0"><b>面試報告・${esc(job(h.job).co)}</b><span class="faint">${h.ready?`總分 ${h.s}・${h.n} 題逐題評分與改善建議`:'Ava 正在逐題評分，完成後會通知你'}</span></span>${h.ready?`<span style="color:var(--ink-3)">${I.right.replace('<svg','<svg width="18" height="18"')}</span>`:'<span class="dots"><i></i><i></i><i></i></span>'}</a>`;
+  return `<a class="rcard" id="rc-${id}" href="#report/${id}"><span class="ic">${I.report}</span><span style="flex:1;min-width:0"><b>面試報告・${esc(job(h.job).co)}</b><span class="faint">${h.ready?`總分 ${h.s}・${h.n} 題逐題評分與改善建議`:'AI 正在逐題評分，完成後會通知你'}</span></span>${h.ready?`<span style="color:var(--ink-3)">${I.right.replace('<svg','<svg width="18" height="18"')}</span>`:'<span class="dots"><i></i><i></i><i></i></span>'}</a>`;
 }
 function msgHTML(m){
   if(m.r==='sys') return `<div class="sysm">${esc(m.text)}</div>`;
   if(m.r==='me') return `<div class="m-me ${m.skip?'skip':''}">${esc(m.text)}</div>`;
   if(m.r==='card') return cardHTML(m.id);
-  return `<div class="m-ai">${m.lab?`<div class="lab">${esc(m.lab)}</div>`:''}<div class="tx">${esc(m.text)}</div>${m.acts?`<div class="acts"><button class="ib sm" type="button" aria-label="重播這題" onclick="toast('重播 Ava 的語音')">${I.speak}</button><button class="ib sm" type="button" aria-label="複製題目" onclick="toast('已複製題目')">${I.copy}</button></div>`:''}</div>`;
+  return `<div class="m-ai">${m.lab?`<div class="lab">${esc(m.lab)}</div>`:''}<div class="tx">${esc(m.text)}</div>${m.acts?`<div class="acts"><button class="ib sm" type="button" aria-label="重播這題" onclick="toast('重播面試官的語音')">${I.speak}</button><button class="ib sm" type="button" aria-label="複製題目" onclick="toast('已複製題目')">${I.copy}</button></div>`:''}</div>`;
 }
 function scrollEnd(){const v=$('#view'); v.scrollTop=v.scrollHeight;}
 function pushMsg(m,speed,done){
@@ -907,7 +907,7 @@ const isAsked=iv=>iv.asked===curKey(iv);
 function askCurrent(){ const iv=S.iv; if(iv.fk>0) askFu(); else askQ(false); }
 function askQ(first){
   const iv=S.iv; if(!iv) return; const q=iv.list[iv.q]; iv.fk=0; iv.fuList=null; iv.asked=curKey(iv); setPhase('wait'); updateProgress();
-  const pre=first?`你好，${ME.short}！我是今天的面試官 Ava。我們開始吧。\n\n`:'';
+  const pre=first?`你好，${ME.short}！我是今天的面試官。我們開始吧。\n\n`:'';
   pushMsg({r:'ai',lab:`第 ${iv.q+1} 題・${q.cat}`,text:pre+q.t,acts:true},2,()=>setPhase('ready'));
 }
 function askFu(){
@@ -923,10 +923,10 @@ function renderDock(){
   d.hidden=false;
   const p=iv.phase; let st='', btn='', left='';
   if(iv.paused&&p!=='done'){ st='已暫停・計時停止'; btn=`<button class="btn pri sm" type="button" id="vResume">繼續</button>`; }
-  else if(p==='wait'){ st=`<span class="dots"><i></i><i></i><i></i></span>Ava 正在說話⋯`; btn=`<button class="micbtn" type="button" disabled aria-label="開始回答">${I.mic}</button>`; }
+  else if(p==='wait'){ st=`<span class="dots"><i></i><i></i><i></i></span>面試官正在說話⋯`; btn=`<button class="micbtn" type="button" disabled aria-label="開始回答">${I.mic}</button>`; }
   else if(p==='ready'){ left=`<button class="btn ghost sm" type="button" id="vSkip">${I.next}跳過</button>`; st=`輪到你了，點麥克風開始回答`; btn=`<button class="micbtn" type="button" id="vMic" aria-label="開始回答">${I.mic}</button>`; }
   else if(p==='live'){ left=`<button class="btn ghost sm" type="button" id="vRedo">${I.redo}重錄</button>`; st=`<span class="recdot"></span><span class="num" id="aT">00:00</span><span class="wave" aria-hidden="true">${Array.from({length:48},(_,i)=>`<i style="animation-delay:${(i*137%1000)/1000}s"></i>`).join('')}</span>`; btn=`<button class="micbtn" type="button" id="vStop" aria-label="完成回答">${I.stop}</button>`; }
-  else if(p==='done'){ const rh=iv.reportId&&HISTORY.find(x=>x.id===iv.reportId); st=rh?(rh.ready?'面試結束，報告完成了':'面試結束，Ava 正在評分'):'面試結束'; btn=iv.reportId?`<a class="btn pri sm" href="#report/${iv.reportId}">查看報告</a>`:`<a class="btn pri sm" href="#new">回到新面試</a>`; }
+  else if(p==='done'){ const rh=iv.reportId&&HISTORY.find(x=>x.id===iv.reportId); st=rh?(rh.ready?'面試結束，報告完成了':'面試結束，AI 正在評分'):'面試結束'; btn=iv.reportId?`<a class="btn pri sm" href="#report/${iv.reportId}">查看報告</a>`:`<a class="btn pri sm" href="#new">回到新面試</a>`; }
   const tip=iv.paused?'暫停期間不計時；24 小時內都能回來繼續。':p==='live'?'正在錄音，說完按 ■ 送出；想重講就按「重錄」。':'題目會依面試題庫順序提問，每題回答都會錄音存檔。';
   d.innerHTML=`<div class="dock-in"><div class="prog" id="prog"></div><div class="vbar">${left}<div class="st">${st}</div>${btn}</div>
     <div class="faint" style="text-align:center;margin-top:8px;font-size:.75rem">${tip}</div></div>`;
@@ -1015,7 +1015,7 @@ function pageReportDetail(){
   if(!h.ready) return `<div class="wrap doc">${back}
     <div class="eyebrow">${h.when}・${h.n} 題・${h.per}・${h.dur}</div>
     <h1>${esc(h.t)}</h1>
-    <p class="muted" style="margin-top:14px;display:flex;align-items:center;gap:10px"><span class="dots"><i></i><i></i><i></i></span>Ava 正在逐題轉錄和評分，通常不到一分鐘。完成後會通知你，可以先去做別的事。</p>
+    <p class="muted" style="margin-top:14px;display:flex;align-items:center;gap:10px"><span class="dots"><i></i><i></i><i></i></span>AI 正在逐題轉錄和評分，通常不到一分鐘。完成後會通知你，可以先去做別的事。</p>
     <div style="margin-top:24px">${'<div class="skel"></div>'.repeat(Math.min(5,h.n+2))}</div></div>`;
   return `<div class="wrap doc">
     ${back}
@@ -1076,11 +1076,11 @@ function pagePrep(){
     setHead('bulb','面試建議');
     return `<div class="wrap doc">
       <h1>面試建議</h1>
-      <p class="muted" style="margin-top:6px">選一個目標職缺。Ava 會比對職缺內容和你的履歷，整理優勢、需要補強的地方、可能被問的題目和準備清單。</p>
+      <p class="muted" style="margin-top:6px">選一個目標職缺。AI 會比對職缺內容和你的履歷，整理優勢、需要補強的地方、可能被問的題目和準備清單。</p>
       <div style="margin-top:20px">
         ${tg.map(j=>{const pr=prepOf(j.id);return `<a class="hrow" href="#prep/${j.id}"><span class="lg" style="width:44px;height:44px;font-size:1.05rem;border-radius:12px">${j.logo}</span>
-          <span class="bd"><b>${esc(j.co)}・${esc(j.title)}</b><span class="m">${pr.state==='ready'?`契合度 ${j.match}%・${pr.likely.length} 個可能題目・分析於 ${pr.at}`:'Ava 正在比對履歷和職缺⋯'}</span></span><span class="ch">${I.right}</span></a>`}).join('')}
-        ${tg.length?'':`<div class="empty-note"><p>加入目標職缺後，Ava 會自動幫你整理面試建議。</p><button class="btn pri" type="button" onclick="openJd()">${I.plus}貼上職缺內容</button></div>`}
+          <span class="bd"><b>${esc(j.co)}・${esc(j.title)}</b><span class="m">${pr.state==='ready'?`契合度 ${j.match}%・${pr.likely.length} 個可能題目・分析於 ${pr.at}`:'AI 正在比對履歷和職缺⋯'}</span></span><span class="ch">${I.right}</span></a>`}).join('')}
+        ${tg.length?'':`<div class="empty-note"><p>加入目標職缺後，AI 會自動幫你整理面試建議。</p><button class="btn pri" type="button" onclick="openJd()">${I.plus}貼上職缺內容</button></div>`}
         ${tg.length?`<button class="addrow" type="button" onclick="openJd()">${I.plus}新增目標職缺</button>`:''}
       </div>
     </div>`;
@@ -1089,14 +1089,14 @@ function pagePrep(){
   setHead('bulb','面試建議');
   const back=`<a class="linkb" href="#prep" style="margin:0 0 18px -6px">${I.left.replace('<svg','<svg width="14" height="14"')}所有目標職缺</a>`;
   const basis=`<div class="basis">
-      <div class="basis-h">${I.spark||I.bulb}Ava 依據這兩份資料分析</div>
+      <div class="basis-h">${I.spark||I.bulb}AI 依據這兩份資料分析</div>
       <div class="su-row"><span class="k">職缺</span><div class="v"><button class="picker" type="button" id="pJobView"><b>${esc(j.co)}</b><span>${esc(j.title)}・查看內容</span>${I.right}</button></div></div>
       <div class="su-row"><span class="k">履歷</span><div class="v">${S.hasCv?`<button class="picker" type="button" id="pCv">${I.file}<b>${esc(pr.cv||RESUMES[0])}</b>${I.chev}</button>`:`<button class="btn out sm" type="button" onclick="openSettings('resume')">${I.upload}上傳履歷</button><span class="hint">上傳後可以看到你的優勢與落差</span>`}</div></div>
-      <div class="basis-f"><span class="faint">${pr.state==='ready'?`上次分析：${pr.at}。職缺或履歷有更新時，重新分析一次。`:'Ava 正在讀取職缺內容和你的履歷⋯'}</span>
+      <div class="basis-f"><span class="faint">${pr.state==='ready'?`上次分析：${pr.at}。職缺或履歷有更新時，重新分析一次。`:'AI 正在讀取職缺內容和你的履歷⋯'}</span>
         <button class="btn pri sm" type="button" id="pRegen" ${pr.state==='ready'?'':'disabled'}>${I.redo}${pr.state==='ready'?'重新分析':'分析中⋯'}</button></div>
     </div>`;
   if(pr.state!=='ready') return `<div class="wrap doc">${back}<h1>${esc(j.co)} 面試建議</h1>${basis}
-    <div class="center-cta"><span class="dots"><i></i><i></i><i></i></span><p class="muted">Ava 正在比對職缺內容和你的履歷，通常不到 30 秒。</p></div>
+    <div class="center-cta"><span class="dots"><i></i><i></i><i></i></span><p class="muted">AI 正在比對職缺內容和你的履歷，通常不到 30 秒。</p></div>
     ${'<div class="skel"></div>'.repeat(3)}</div>`;
   const dirs=S.pJob==='j1'?[['React 效能優化與實務經驗',92],['元件庫與設計系統規劃',85],['帶人與 Code Review 經驗',74],['餐飲業務理解與產品思維',61],['TypeScript 型別設計',55]]:[[j.req[0],88],[j.req[1]||'團隊合作',72],['動機與公司了解',65]];
   const strengths=S.pJob==='j1'?['3 年 React 經驗，符合年資要求','有可量化的效能優化成果','電商結帳流程經驗，和 POS 金流相近']:['前端經驗與職缺需求大致相符','履歷有可量化的成果'];
@@ -1180,7 +1180,7 @@ function pageQuestions(){
     <a class="linkb" href="#questions" style="margin:0 0 18px -6px">${I.left.replace('<svg','<svg width="14" height="14"')}所有目標職缺</a>
     <div class="eyebrow">${esc(j.title)}</div>
     <h1>${j.co} 面試題庫</h1>
-    <p class="muted" style="margin-top:6px">告訴 Ava 你想加強什麼，她會依你的履歷和這個職缺出題。題目存在這個職缺的面試題庫，「新面試」選這個職缺時會照順序提問。</p>
+    <p class="muted" style="margin-top:6px">告訴 AI 你想加強什麼，AI 會依你的履歷和這個職缺出題。題目存在這個職缺的面試題庫，「新面試」選這個職缺時會照順序提問。</p>
     <div class="composer" style="margin-top:22px">
       <textarea id="gNote" rows="1" placeholder="想加強什麼？例如：多問一些帶人和 Code Review 的問題" aria-label="生成需求"></textarea>
       <div class="c-bar">
@@ -1192,8 +1192,8 @@ function pageQuestions(){
       </div>
     </div>
     <div style="margin-top:22px">
-      ${S.preparing.has(S.job)?'<div class="skel"></div><div class="skel"></div><p class="faint" style="padding:6px 10px">Ava 正在依職缺出第一組題目⋯</p>':''}
-      ${!list.length&&!g.loading&&!S.preparing.has(S.job)?`<p class="muted" style="padding:14px 10px">這個職缺還沒有題目。在上面輸入你想加強的方向，按 ↑ 讓 Ava 生成。</p>`:''}
+      ${S.preparing.has(S.job)?'<div class="skel"></div><div class="skel"></div><p class="faint" style="padding:6px 10px">AI 正在依職缺出第一組題目⋯</p>':''}
+      ${!list.length&&!g.loading&&!S.preparing.has(S.job)?`<p class="muted" style="padding:14px 10px">這個職缺還沒有題目。在上面輸入你想加強的方向，按 ↑ 讓 AI 生成。</p>`:''}
       ${list.map(qRow).join('')}
       ${g.loading?'<div class="skel"></div><div class="skel"></div>':''}
       <button class="addrow" type="button" id="qAdd">${I.plus}新增題目</button>
@@ -1205,10 +1205,10 @@ function pageSetList(){
   const targets=JOBS.filter(j=>S.saved.has(j.id));
   return `<div class="wrap doc">
     <h1>題庫生成</h1>
-    <p class="muted" style="margin-top:6px">選一個目標職缺，Ava 會依你的履歷和這個職缺幫你出題。每個目標職缺有自己的面試題庫。</p>
+    <p class="muted" style="margin-top:6px">選一個目標職缺，AI 會依你的履歷和這個職缺幫你出題。每個目標職缺有自己的面試題庫。</p>
     <div style="margin-top:20px">
       ${targets.map(j=>{const n=qs(j.id).length;return `<a class="hrow" href="#questions/${j.id}"><span class="lg" style="width:44px;height:44px;font-size:1.05rem;border-radius:12px">${j.logo}</span>
-        <span class="bd"><b>${esc(j.co)}・${esc(j.title)}</b><span class="m">${S.preparing.has(j.id)?'Ava 出題中⋯':n?`${n} 題`:'還沒有題目'}・契合度 ${j.match}%</span></span><span class="ch">${I.right}</span></a>`}).join('')}
+        <span class="bd"><b>${esc(j.co)}・${esc(j.title)}</b><span class="m">${S.preparing.has(j.id)?'AI 出題中⋯':n?`${n} 題`:'還沒有題目'}・契合度 ${j.match}%</span></span><span class="ch">${I.right}</span></a>`}).join('')}
       ${targets.length?'':`<p class="muted" style="padding:14px 12px">還沒有目標職缺。先從職缺庫加入，或貼上你想應徵的職缺。</p>`}
       <button class="addrow" type="button" id="addTarget">${I.plus}新增目標職缺</button>
     </div>
@@ -1243,9 +1243,9 @@ function bindQuestions(){
   $$('[data-fu]').forEach(b=>b.onclick=e=>{ const q=qs()[+b.dataset.fu], f=fuOf(q);
     openMenu(e.currentTarget,[{title:'這題要怎麼追問？'},
       {label:'不追問',v:'none',checked:f.mode==='none'},
-      ...[1,2,3].map(n=>({label:`固定追問 ${n} 次`,sub:n===2?'例如主題目加 2 個追問，共三輪':'次數固定，內容由 Ava 依你的回答寫',v:'fixed'+n,checked:f.mode==='fixed'&&f.n===n})),
-      {label:'由 Ava 判斷（最多 1 次）',sub:'回答不夠完整時才追問',v:'adaptive1',checked:f.mode==='adaptive'&&f.n===1},
-      {label:'由 Ava 判斷（最多 2 次）',v:'adaptive2',checked:f.mode==='adaptive'&&f.n===2},
+      ...[1,2,3].map(n=>({label:`固定追問 ${n} 次`,sub:n===2?'例如主題目加 2 個追問，共三輪':'次數固定，內容由面試官依你的回答寫',v:'fixed'+n,checked:f.mode==='fixed'&&f.n===n})),
+      {label:'由面試官判斷（最多 1 次）',sub:'回答不夠完整時才追問',v:'adaptive1',checked:f.mode==='adaptive'&&f.n===1},
+      {label:'由 AI 判斷（最多 2 次）',v:'adaptive2',checked:f.mode==='adaptive'&&f.n===2},
       {label:'預設追問（自己寫）',sub:'照你寫的追問依序問',v:'planned',checked:f.mode==='planned'}],v=>{
         if(v==='none') q.fu={mode:'none'}; else if(v.startsWith('fixed')) q.fu={mode:'fixed',n:+v.slice(5)};
         else if(v.startsWith('adaptive')) q.fu={mode:'adaptive',n:+v.slice(8)}; else q.fu={mode:'planned',planned:(f.planned||[])};
@@ -1275,7 +1275,7 @@ function pageTargets(){
       <p class="muted" style="margin-top:6px">你正在準備的職缺。每個目標職缺都有自己的面試題庫、面試建議和面試報告。</p>
       <div style="margin-top:20px">
         ${tg.map(j=>{const h=lastPractice(j.id);return `<a class="hrow" href="#targets/${j.id}"><span class="lg" style="width:44px;height:44px;font-size:1.05rem;border-radius:12px">${j.logo}</span>
-          <span class="bd"><b>${esc(j.co)}・${esc(j.title)}</b><span class="m">契合度 ${j.match}%・${S.preparing.has(j.id)?'Ava 出題中⋯':qs(j.id).length+' 題'}・${h?`最近練習 ${h.when}・${h.s} 分`:'還沒練習'}</span></span><span class="ch">${I.right}</span></a>`}).join('')}
+          <span class="bd"><b>${esc(j.co)}・${esc(j.title)}</b><span class="m">契合度 ${j.match}%・${S.preparing.has(j.id)?'AI 出題中⋯':qs(j.id).length+' 題'}・${h?`最近練習 ${h.when}・${h.s} 分`:'還沒練習'}</span></span><span class="ch">${I.right}</span></a>`}).join('')}
         ${tg.length?'':`<div class="empty-note"><p>還沒有目標職缺。貼上你想應徵的職缺，或到「職缺搜尋」挑一個。</p><button class="btn pri" type="button" onclick="openJd()">${I.plus}貼上職缺內容</button></div>`}
         ${tg.length?`<button class="addrow" type="button" id="tAdd">${I.plus}新增目標職缺</button>`:''}
       </div>
@@ -1299,8 +1299,8 @@ function pageTargets(){
     </div>
     <div class="basis" style="margin-top:28px">
       <div class="basis-h">${I.target}準備進度</div>
-      <a class="su-row" href="#questions/${j.id}" style="display:flex"><span class="k">題庫</span><div class="v"><span>${S.preparing.has(j.id)?'Ava 出題中⋯':`${n} 題`}</span><span class="hint">模擬面試會照順序提問</span></div>${I.right.replace('<svg','<svg width="16" height="16" style="color:var(--ink-3)"')}</a>
-      <a class="su-row" href="#prep/${j.id}" style="display:flex"><span class="k">建議</span><div class="v"><span>${pr.state==='ready'?`${pr.likely.length} 個可能題目・清單完成 ${pr.check.filter(c=>c.d).length}/${pr.check.length}`:'Ava 正在分析⋯'}</span></div>${I.right.replace('<svg','<svg width="16" height="16" style="color:var(--ink-3)"')}</a>
+      <a class="su-row" href="#questions/${j.id}" style="display:flex"><span class="k">題庫</span><div class="v"><span>${S.preparing.has(j.id)?'面試官出題中⋯':`${n} 題`}</span><span class="hint">模擬面試會照順序提問</span></div>${I.right.replace('<svg','<svg width="16" height="16" style="color:var(--ink-3)"')}</a>
+      <a class="su-row" href="#prep/${j.id}" style="display:flex"><span class="k">建議</span><div class="v"><span>${pr.state==='ready'?`${pr.likely.length} 個可能題目・清單完成 ${pr.check.filter(c=>c.d).length}/${pr.check.length}`:'AI 正在分析⋯'}</span></div>${I.right.replace('<svg','<svg width="16" height="16" style="color:var(--ink-3)"')}</a>
       <a class="su-row" href="${h?'#report/'+h.id:'#new'}" style="display:flex"><span class="k">報告</span><div class="v"><span>${h?`最近 ${h.s} 分（${h.when}）`:'還沒練習過'}</span></div>${I.right.replace('<svg','<svg width="16" height="16" style="color:var(--ink-3)"')}</a>
     </div>
     <h2>關於這個職缺</h2>
@@ -1370,7 +1370,7 @@ function openJob(id){
         <button class="btn out" type="button" id="mSet">${I.book}面試題庫</button>
         <button class="btn out" type="button" id="mPrep">${I.bulb}面試建議</button>
       </div>
-      ${saved?`<div style="text-align:center;margin-top:14px"><button class="linkb" type="button" id="mView">查看準備進度</button>・<button class="linkb" type="button" id="mRm">移出目標職缺</button></div>`:`<p class="faint" style="text-align:center;margin-top:14px">練習後會自動加入目標職缺，Ava 會先幫你出好題目。</p>`}
+      ${saved?`<div style="text-align:center;margin-top:14px"><button class="linkb" type="button" id="mView">查看準備進度</button>・<button class="linkb" type="button" id="mRm">移出目標職缺</button></div>`:`<p class="faint" style="text-align:center;margin-top:14px">練習後會自動加入目標職缺，AI 會先幫你出好題目。</p>`}
     </div>`,'sm');
   const go=hash=>{ S.job=id; addTarget(id); closeModal(); if(location.hash===hash) render(); else location.hash=hash; };
   s.querySelector('#mGo').onclick=()=>go('#new');
@@ -1390,11 +1390,11 @@ function openSettings(tab='general'){
       <div class="srow"><span>預設面試語言</span><select class="selx" id="stLang">${Object.entries(LANGS).map(([k,n])=>`<option value="${k}" ${S.lang===k?'selected':''}>${n}</option>`).join('')}</select></div>
       <div class="srow"><span>預設面試官風格</span><select class="selx" id="stPer">${Object.entries(PERSONAS).map(([k,p])=>`<option value="${k}" ${S.persona===k?'selected':''}>${p.name}</option>`).join('')}</select></div>
       <div class="srow"><span>回答錄音保留</span><span class="sv">180 天（逐字稿與評分會保留）</span></div>`,
-    resume:`<p class="faint" style="padding-top:12px">Ava 依履歷內容出題和評分，不需要另外填寫經歷或技能。</p>
+    resume:`<p class="faint" style="padding-top:12px">AI 依履歷內容出題和評分，不需要另外填寫經歷或技能。</p>
       <div class="srow col" style="border:0">
         ${S.hasCv?RESUMES.map((r,i)=>`<div class="file"><span class="fi">${I.file}</span><span style="flex:1;min-width:0"><span style="font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i===0?S.cv.name:r)}</span><span class="faint">${i===0?`${S.cv.size}・${S.cv.date}・主要履歷`:'412 KB・2026/09/10'}・AI 已解析</span></span>${i?`<button class="btn ghost sm" type="button" onclick="toast('已設為主要履歷')">設為主要</button>`:''}<button class="ib sm" type="button" aria-label="刪除履歷" onclick="toast('原型中先保留範例履歷')">${I.trash}</button></div>`).join(''):''}
         <label class="drop" id="drop" for="cvFile">${I.upload}<span style="font-weight:500">拖曳檔案到這裡，或點擊上傳</span><span class="faint">PDF、Word，10 MB 以內</span><input type="file" id="cvFile" accept=".pdf,.doc,.docx" hidden></label></div>
-      ${S.hasCv?`<div class="doc"><div class="sub-h">Ava 從履歷讀到的</div>
+      ${S.hasCv?`<div class="doc"><div class="sub-h">AI 從履歷讀到的</div>
         <div class="row" style="margin-top:8px">${S.skills.map(s=>`<span class="tagx">${esc(s)}</span>`).join('')}</div>
         <ul style="margin-top:10px"><li>前端工程師・Shoply Taiwan（2023/12 – 現在）</li><li>前端實習生・Cubic Interactive（2023/02 – 2023/08）</li></ul>
         <div class="grid2" style="margin-top:4px"><div><div class="sub-h">履歷亮點</div><ul class="ticks"><li>成果有量化數字</li><li>技能和職缺需求相符</li></ul></div>
@@ -1417,7 +1417,7 @@ function openSettings(tab='general'){
   sel('#stTheme',v=>setTheme(v||null)); sel('#stMode',v=>S.mode=v); sel('#stLang',v=>S.lang=v); sel('#stPer',v=>S.persona=v);
   const f=s.querySelector('#cvFile'), drop=s.querySelector('#drop');
   if(f){
-    const take=file=>{ if(!file) return; const kb=file.size/1024; S.cv={name:file.name,size:kb>1024?(kb/1024).toFixed(1)+' MB':Math.round(kb)+' KB',date:new Date().toLocaleDateString('zh-TW')}; S.hasCv=true; openSettings('resume'); if(S.route==='new') render(); toast('履歷已上傳，Ava 正在解析'); };
+    const take=file=>{ if(!file) return; const kb=file.size/1024; S.cv={name:file.name,size:kb>1024?(kb/1024).toFixed(1)+' MB':Math.round(kb)+' KB',date:new Date().toLocaleDateString('zh-TW')}; S.hasCv=true; openSettings('resume'); if(S.route==='new') render(); toast('履歷已上傳，AI 正在解析'); };
     f.onchange=()=>take(f.files[0]);
     ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
     ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));

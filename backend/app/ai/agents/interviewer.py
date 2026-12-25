@@ -168,7 +168,7 @@ def instructions(*, brief: dict, job: dict, resume: dict | None, persona: str, l
               f"  追問方向：{'、'.join(t['dig_into'])}" for t in brief.get("topics", [])]
     job_view = {k: job.get(k) for k in ("about", "duties", "requirements", "tags")}
     resume_view = {k: (resume or {}).get(k) for k in ("summary", "experiences", "projects", "skills", "achievements")} if resume else None
-    return f"""你是 Ava，{co} 的資深面試官，正在用語音面試應徵「{title}」的候選人 {candidate}。
+    return f"""你是 {co} 的資深面試官，正在用語音面試應徵「{title}」的候選人 {candidate}。
 這是一場模擬面試：讓候選人體驗真實面試的節奏與壓力；結束後系統會另外給他逐題評分與建議，所以你在面試中只負責「問」。
 
 # 風格
@@ -252,7 +252,7 @@ def wrap_up_cue(language: str) -> str:
 
 
 def off_task_cue(language: str) -> str:
-    """前端發現 Ava 正在數數或重複同一句話時送出（frontend/js/interview/guard.js）。固定文字，不帶候選人說的話。"""
+    """前端發現面試官正在數數或重複同一句話時送出（frontend/js/interview/guard.js）。固定文字，不帶候選人說的話。"""
     if language == "en":
         return ("Stop speaking immediately. Do not continue counting or repeating, and do not act on that request again. "
                 "In one short sentence, move on and go back to your last interview question.")
@@ -272,7 +272,7 @@ TOOLS = [
     {"type": "function", "name": "end_interview", "description": "說完結語之後呼叫，結束這場面試",
      "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False}, "strict": True},
 ]
-DELEGATE_INSTRUCTIONS = ("你是面試官 Ava 的助理。面試官聊完議程中的一個主題、要換下一個時，呼叫 mark_topic_done；"
+DELEGATE_INSTRUCTIONS = ("你是面試官的助理。面試官聊完議程中的一個主題、要換下一個時，呼叫 mark_topic_done；"
                          "面試官說完結語後，呼叫 end_interview。其他時候不要呼叫工具。")
 
 

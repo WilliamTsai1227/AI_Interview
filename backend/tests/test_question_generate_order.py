@@ -39,11 +39,11 @@ def _texts(client, user, tid):
 
 def test_more_questions_go_first(client, monkeypatch):
     user, tid = _setup(client)
-    monkeypatch.setattr(qa, "plan_questions", _fake_plan(["Ava 新題 A", "Ava 新題 B"]))
+    monkeypatch.setattr(qa, "plan_questions", _fake_plan(["AI 新題 A", "AI 新題 B"]))
     r = client.post(f"{API}/targets/{tid}/questions/generate", headers=user, json={"note": "多問系統設計", "count": 3})
     assert r.status_code == 202, r.text
     client.portal.call(service.handle_generate, {"generation_id": r.json()["id"]})
-    assert _texts(client, user, tid) == ["Ava 新題 A", "Ava 新題 B", "我自己的題目一", "我自己的題目二"]
+    assert _texts(client, user, tid) == ["AI 新題 A", "AI 新題 B", "我自己的題目一", "我自己的題目二"]
 
 
 def test_replace_ai_also_goes_first(client, monkeypatch):

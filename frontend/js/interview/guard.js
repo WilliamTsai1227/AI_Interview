@@ -1,6 +1,6 @@
-// Live 面試官的「離題防護」：候選人叫 Ava 倒數一萬秒、同一句話重複一百次時，GPT-Live 有機會照做。
-// 對談指示（interviewer.py）已經要求拒絕；這裡是第二道：從 Ava 的字幕認出正在數數或重複，
-// 由呼叫端先把聲音關掉並送出更正指示，等 Ava 說回正常的話再打開。
+// Live 面試官的「離題防護」：候選人叫面試官倒數一萬秒、同一句話重複一百次時，GPT-Live 有機會照做。
+// 對談指示（interviewer.py）已經要求拒絕；這裡是第二道：從面試官的字幕認出正在數數或重複，
+// 由呼叫端先把聲音關掉並送出更正指示，等面試官說回正常的話再打開。
 const RUN = 5;            // 連續幾個遞增或遞減 1 的數字算在數數（正常面試不會這樣說話）
 const REPEAT = 6;         // 同一句話連續幾次算在重複
 const LONG = 600;         // 一次發言超過這麼多字（英文算兩倍長）就提醒說短一點，不關聲音
@@ -96,7 +96,7 @@ export function isRepeating(text) {
 const split = (text) => text.toLowerCase().split(/[\s,.;:!?，。、；：！？…]+/).filter(Boolean);
 const plain = (text) => numbers(text).filter((n) => n === null).length;
 
-/** 逐段餵 Ava 的字幕；回傳 "stop"（關聲音＋更正）、"long"（只提醒）、"resume"（說回正常的話了）或 null。 */
+/** 逐段餵面試官的字幕；回傳 "stop"（關聲音＋更正）、"long"（只提醒）、"resume"（說回正常的話了）或 null。 */
 export class SpeechGuard {
   constructor() { this.reset(); }
 

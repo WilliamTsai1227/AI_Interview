@@ -20,7 +20,7 @@ GIFT_DAYS = 365
 PAID_SOURCES = ("purchase", "conversion")
 SOURCE_LABEL = {"purchase": "購買點數", "conversion": "制度轉換", "bonus": "購買加贈", "signup": "註冊贈點",
                 "admin": "客服補發", "referral": "邀請獎勵", "promo": "活動碼"}
-FEATURE_LABEL = {"target_create": "新增職缺", "target_regenerate": "重新出題", "questions_generate": "Ava 再出題",
+FEATURE_LABEL = {"target_create": "新增職缺", "target_regenerate": "重新出題", "questions_generate": "AI 再出題",
                  "prep_more": "再多幾題建議", "interview": "面試", "career_plan": "能力落差分析",
                  "resume_revision": "履歷修改", "resume_parse": "上傳履歷", "assistant_chat": "找職缺助理"}
 

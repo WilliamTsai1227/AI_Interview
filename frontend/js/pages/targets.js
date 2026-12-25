@@ -31,7 +31,7 @@ async function list(view, ctx) {
       tg.map((t) => h("a", { class: "hrow", href: `#targets/${t.id}` }, logo(t.job.company_name.slice(0, 1).toUpperCase()),
         h("span", { class: "bd" }, h("b", null, `${t.job.company_name}・${t.job.title}`),
           h("span", { class: "m" }, [APP_STATUS[t.application?.status] ? `${APP_STATUS[t.application.status].name} ${fmtDay(t.application.updated_at)}` : null, t.match_score != null ? `契合度 ${t.match_score}%` : null,
-            t.question_set.status === "preparing" ? "Ava 出題中⋯" : `${t.question_set.item_count} 題`,
+            t.question_set.status === "preparing" ? "AI 出題中⋯" : `${t.question_set.item_count} 題`,
             t.last_report ? `最近練習 ${fmtDate(t.last_report.ended_at)}・${t.last_report.overall_score} 分` : "還沒練習",
             hid.has(t.id) ? "不在側欄" : null].filter(Boolean).join("・"))),
         h("span", { class: "ch" }, icon("right")))),
@@ -57,7 +57,7 @@ async function detail(view, tid, ctx) {
   if (ctx.sub === "reports") return reportsTab(wrap, t, ctx);
   setLeaveGuard(() => editing && draft.trim() !== (t.job.raw_text || "").trim());     // 原文改到一半：離開前確認
 
-  // 重新出題後：Ava 解析與出題期間每 4 秒更新一次（編輯原文時不打斷）
+  // 重新出題後：AI 解析與出題期間每 4 秒更新一次（編輯原文時不打斷）
   const busy = () => t.question_set.status === "preparing" || (t.job.source === "user" && ["pending", "parsing"].includes(t.job.parse_status));
   const insightBusy = () => ["pending", "running"].includes(t.job.insight?.status);
   const poll = () => {
@@ -69,7 +69,7 @@ async function detail(view, tid, ctx) {
       try {
         const was = t.job.parse_status;
         t = await get(`/targets/${tid}`);
-        if (was !== t.job.parse_status) {     // Ava 解析完：頁首和側欄換成真正的公司名稱、職稱
+        if (was !== t.job.parse_status) {     // AI 解析完：頁首和側欄換成真正的公司名稱、職稱
           setHead("target", t.job.company_name);
           loadTargets().then(renderSide).catch(() => {});
         }
@@ -95,7 +95,7 @@ async function detail(view, tid, ctx) {
   async function regenerate() {
     const ok = await confirmBox({
       title: "依新內容重新出題？",
-      text: `Ava 會依目前的原始職缺內容重新整理職缺資訊，重新出 8 題並換掉 Ava 之前出的題目（你自己新增的題目會保留），面試建議也會重新分析。過去的面試報告不受影響。`,
+      text: `AI 會依目前的原始職缺內容重新整理職缺資訊，重新出 8 題並換掉 AI 之前出的題目（你自己新增的題目會保留），面試建議也會重新分析。過去的面試報告不受影響。`,
       ok: "重新出題",
     });
     if (!ok) return;
@@ -103,7 +103,7 @@ async function detail(view, tid, ctx) {
       t = await post(`/targets/${tid}/regenerate`);
       await loadTargets().catch(() => {});
       renderSide();
-      toast("Ava 開始依新內容重新出題");
+      toast("AI 開始依新內容重新出題");
       draw(); poll();
     } catch (e) { errorToast(e); }
   }
@@ -132,7 +132,7 @@ async function detail(view, tid, ctx) {
     inp.focus();
   }
 
-  /** 修改公司名稱與職稱（Ava 抓不到公司名稱時會顯示「未具名公司」）：只改名稱，不會重新出題。 */
+  /** 修改公司名稱與職稱（AI 抓不到公司名稱時會顯示「未具名公司」）：只改名稱，不會重新出題。 */
   function editName() {
     const field = (label, value) => h("input", { class: "inp", maxlength: 120, "aria-label": label, value: value || "" });
     const co = field("公司名稱", t.job.company_name), ti = field("職稱", t.job.title);
@@ -164,7 +164,7 @@ async function detail(view, tid, ctx) {
   /** 原文已修改、還沒重新出題時的提示。 */
   const outdatedNote = () => t.jd_outdated ? h("div", { class: "err-box", role: "status", style: "margin-top:20px" },
     h("div", { class: "t" }, h("b", null, "原始職缺內容已修改"),
-      h("div", { class: "muted" }, "題庫和面試建議還是依照修改前的內容產生的。想讓 Ava 依新內容出題，再按右邊的按鈕。")),
+      h("div", { class: "muted" }, "題庫和面試建議還是依照修改前的內容產生的。想讓 AI 依新內容出題，再按右邊的按鈕。")),
     h("span", { class: "row", style: "gap:8px;align-items:center" }, costTag("target_regenerate"),
       h("button", { class: "btn pri sm", type: "button", disabled: busy(), onclick: regenerate }, icon("redo"), "依新內容重新出題"))) : null;
 
@@ -184,7 +184,7 @@ async function detail(view, tid, ctx) {
            h("button", { class: "btn out sm", type: "button", onclick: () => { editing = true; draft = j.raw_text; draw(); } }, icon("pencil"), "編輯"),
            h("button", { class: "btn out sm", type: "button", onclick: () => copyText(j.raw_text, "已複製原始內容") },
              icon("copy"), "複製全文"),
-           h("button", { class: "btn out sm", type: "button", disabled: busy(), title: busy() ? "Ava 正在出題" : "",
+           h("button", { class: "btn out sm", type: "button", disabled: busy(), title: busy() ? "AI 正在出題" : "",
              onclick: regenerate }, icon("redo"), "依新內容重新出題"), costTag("target_regenerate"))];
     return h("details", { class: "acc raw-jd", id: "rawJd", open: rawOpen || editing, ontoggle: (e) => { rawOpen = e.target.open; } },
       h("summary", null, icon("file"), h("span", { class: "t" }, "你貼上的原始職缺內容"),
@@ -196,14 +196,14 @@ async function detail(view, tid, ctx) {
     try { t = await post(`/targets/${tid}/insight`); draw(); poll(); } catch (e) { errorToast(e); }
   }
 
-  /** Ava 的職缺解讀：白話說明這個職缺在做什麼、想找什麼人、要拿哪些經驗證明，讓使用者知道要準備哪些故事。 */
+  /** AI 的職缺解讀：白話說明這個職缺在做什麼、想找什麼人、要拿哪些經驗證明，讓使用者知道要準備哪些故事。 */
   function insightSection() {
     const ins = t.job.insight || { status: "pending" };
-    const head = h("h2", null, "Ava 怎麼看這個職缺");
+    const head = h("h2", null, "AI 怎麼看這個職缺");
     if (ins.status === "failed") return [head, h("div", { class: "err-box", role: "status" },
-      h("div", { class: "t" }, h("b", null, "Ava 沒有解讀成功"), h("div", { class: "muted" }, "可能是 AI 服務暫時忙碌。題庫和面試建議不受影響。")),
+      h("div", { class: "t" }, h("b", null, "AI 沒有解讀成功"), h("div", { class: "muted" }, "可能是 AI 服務暫時忙碌。題庫和面試建議不受影響。")),
       h("button", { class: "btn out sm", type: "button", onclick: retryInsight }, icon("redo"), "再試一次"))];
-    if (ins.status !== "ready" || !ins.data) return [head, h("p", { class: "muted row", style: "gap:8px" }, dots(), "Ava 正在讀這個職缺，整理公司實際想找什麼樣的人⋯")];
+    if (ins.status !== "ready" || !ins.data) return [head, h("p", { class: "muted row", style: "gap:8px" }, dots(), "AI 正在讀這個職缺，整理公司實際想找什麼樣的人⋯")];
     const d = ins.data;
     const must = d.experiences.filter((e) => e.kind === "must"), plus = d.experiences.filter((e) => e.kind !== "must");
     const expList = (title, xs) => xs.length ? h("div", null, h("div", { class: "sub-h" }, title),
@@ -220,17 +220,17 @@ async function detail(view, tid, ctx) {
         f.story ? h("div", { class: "ins-story" }, icon("bulb", 16), h("span", null, h("b", null, "準備這個故事："), f.story)) : null))),
       must.length || plus.length ? h("div", { class: "grid2" }, expList("必備經驗", must), expList("加分經驗", plus)) : null,
       d.signals.length ? [h("div", { class: "sub-h" }, "字裡行間"), h("ul", null, d.signals.map((x) => h("li", null, x)))] : null,
-      h("p", { class: "faint", style: "margin-top:14px" }, "Ava 依職缺內容推論，僅供準備參考。")];
+      h("p", { class: "faint", style: "margin-top:14px" }, "AI 依職缺內容推論，僅供準備參考。")];
   }
 
   /** 總覽的「下一步」：只講狀態和接下來要做什麼（入口在上面的分頁）。 */
   function nextBox() {
     const lr = t.last_report, p = t.prep;
     const nx = (k, ...v) => h("div", { class: "nx" }, h("span", { class: "k" }, k), h("span", { class: "v" }, v));
-    const practice = t.question_set.status === "preparing" ? nx("練習", "Ava 正在出題，好了就能開始練習。")
+    const practice = t.question_set.status === "preparing" ? nx("練習", "AI 正在出題，好了就能開始練習。")
       : lr ? nx("練習", `最近一次 ${lr.overall_score} 分（${fmtDate(lr.ended_at)}）。`, h("a", { class: "linkb", href: `#report/${lr.session_id}` }, "看這份報告", icon("right", 14)))
         : nx("練習", "還沒練習過。按「練習這個職缺」練一場，結束後會有逐題評分和改善建議。");
-    const prep = p.status !== "ready" ? nx("準備", "Ava 正在整理面試建議⋯")
+    const prep = p.status !== "ready" ? nx("準備", "AI 正在整理面試建議⋯")
       : p.checklist_total && p.checklist_done < p.checklist_total
         ? nx("準備", `面試前準備清單完成 ${p.checklist_done}/${p.checklist_total}。`, h("a", { class: "linkb", href: `#prep/${tid}` }, "看面試建議", icon("right", 14)))
         : nx("準備", `${p.likely_count} 個可能被問的題目，準備清單都完成了。`, h("a", { class: "linkb", href: `#prep/${tid}` }, "看面試建議", icon("right", 14)));
@@ -257,7 +257,7 @@ async function detail(view, tid, ctx) {
       outdatedNote(),
       nextBox(),
       h("h2", null, "關於這個職缺"),
-      j.parse_status !== "parsed" && j.source === "user" ? h("p", { class: "muted" }, j.parse_status === "failed" ? "Ava 沒有解析成功，題目會依你貼上的原文出。" : "Ava 正在整理職缺內容⋯")
+      j.parse_status !== "parsed" && j.source === "user" ? h("p", { class: "muted" }, j.parse_status === "failed" ? "AI 沒有解析成功，題目會依你貼上的原文出。" : "AI 正在整理職缺內容⋯")
         : h("p", { class: "muted" }, j.summary || j.about || ""),
       j.parse_status !== "parsed" && j.source === "user" ? null : insightSection(),
       h("h2", null, "職缺列出的內容"),

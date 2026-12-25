@@ -95,7 +95,7 @@ export async function render(view, _arg, ctx) {
   async function applyAll() {
     const n = (S.targets || []).length;
     if (!n) { toast("還沒有職缺；可以先打開「新增職缺時自動加入」"); return; }
-    if (!(await confirmBox({ title: `加到全部 ${n} 個職缺？`, text: "每個職缺的題庫都會加入這些題目，排在 Ava 出的題目前面；已經有的題目會跳過。", ok: "加入" }))) return;
+    if (!(await confirmBox({ title: `加到全部 ${n} 個職缺？`, text: "每個職缺的題庫都會加入這些題目，排在 AI 出的題目前面；已經有的題目會跳過。", ok: "加入" }))) return;
     act(() => post("/me/questions/apply", {}), (r) => r.added ? `已把 ${r.added} 題加到 ${r.targets} 個職缺` : "每個職缺都已經有這些題目了");
   }
 

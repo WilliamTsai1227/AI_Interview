@@ -119,7 +119,7 @@ export async function render(view, _arg, ctx) {
         else { S.resumeSel = v === "_none" ? null : v; draw(); }
       }) }, icon("file"), h("b", null, resumeSel ? resumeSel.filename : "不使用履歷"), icon("chev"))
       : [h("button", { class: "btn out sm", type: "button", onclick: () => openSettings("resume", { onChanged: refresh }) }, icon("upload"), "上傳履歷"),
-        h("span", { class: "hint" }, "建議上傳：Ava 會針對你履歷上的專案問細節，評分和建議也會更準")]));
+        h("span", { class: "hint" }, "建議上傳：面試官會針對你履歷上的專案問細節，評分和建議也會更準")]));
     // 新手引導：還沒有職缺或履歷時，標出「貼職缺 → 上傳履歷 → 開始練習」走到哪一步
     const stepsDone = [has, resumes.length > 0, false];
     const cur = stepsDone.indexOf(false);
@@ -128,16 +128,16 @@ export async function render(view, _arg, ctx) {
         "aria-current": i === cur ? "step" : null }, h("span", { class: "n", "aria-hidden": "true" }, stepsDone[i] ? icon("check", 12) : String(i + 1)), label))) : null;
 
     const preview = h("div", { class: "qprev" },
-      h("div", { class: "qprev-h" }, h("span", null, mine ? (live ? `Ava 會照順序問你的題目（${list.length} 題）` : `你的題目（${list.length} 題）`)
-        : live ? `Ava 會從這些主題聊起（${n} 個，不一定照順序）` : `本次題目（${n} 題）`),
+      h("div", { class: "qprev-h" }, h("span", null, mine ? (live ? `面試官會照順序問你的題目（${list.length} 題）` : `你的題目（${list.length} 題）`)
+        : live ? `面試官會從這些主題聊起（${n} 個，不一定照順序）` : `本次題目（${n} 題）`),
         h("a", { href: `#questions/${t?.id}` }, "編輯題庫", icon("right", 14))),
       preparing || (st.questions === null && !fromBank)
-        ? [...skel(2, "height:20px;margin:10px 0"), h("div", { class: "faint" }, "Ava 正在依職缺和履歷出題⋯")]
+        ? [...skel(2, "height:20px;margin:10px 0"), h("div", { class: "faint" }, "AI 正在依職缺和履歷出題⋯")]
         : h("ol", null, list.map((q, i) => {
           const f = q.followup;
           const ft = live ? "" : f.mode === "fixed" ? `＋追問 ${f.count}` : f.mode === "planned" ? `＋追問 ${f.planned.length}` : f.mode === "adaptive" ? "＋可能追問" : "";
           return h("li", null, h("span", { class: "n" }, i + 1), h("span", null, q.text), h("span", { class: "c" }, `${q.category}${ft ? `・${ft}` : ""}`));
-        }), short > 0 ? h("li", { class: "auto" }, h("span", { class: "n" }, list.length + 1), h("span", null, `還差 ${short} 題，開始時 Ava 會自動補上`)) : null));
+        }), short > 0 ? h("li", { class: "auto" }, h("span", { class: "n" }, list.length + 1), h("span", null, `還差 ${short} 題，開始時 AI 會自動補上`)) : null));
 
     // 方式、長度、風格、語言平常收成一行摘要（多數人用預設就好），開始按鈕才不會被擠到畫面外
     const summary = [fromBank ? "只練常用題目" : mine ? "只練我的題目" : null, VOICE_MODES[st.voice].name,
@@ -157,15 +157,15 @@ export async function render(view, _arg, ctx) {
         h("span", { class: "hint" }, fromBank
           ? `照常用題目的順序問前 ${list.length} 題；開始時這些題目也會加到這個職缺的題庫`
           : mine
-          ? (live ? "Ava 會照你寫的題目、照順序問，再依回答追問" : `照順序問你的前 ${list.length} 題，不會補 Ava 出的題目`)
-          : mineAll.length ? "照題庫順序問；你加的題目排在最前面" : "Ava 出的題目；也可以到題庫加入你自己準備的題目"))),
+          ? (live ? "面試官會照你寫的題目、照順序問，再依回答追問" : `照順序問你的前 ${list.length} 題，不會補 AI 出的題目`)
+          : mineAll.length ? "照題庫順序問；你加的題目排在最前面" : "AI 出的題目；也可以到題庫加入你自己準備的題目"))),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "方式"), h("div", { class: "v" },
         seg(Object.entries(VOICE_MODES).map(([k, m]) => [k, m.name]), st.voice, (v) => { st.voice = v; draw(); }, "面試方式"),
         h("span", { class: "hint" }, VOICE_MODES[st.voice].sub))),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "長度"), h("div", { class: "v" },
         seg(Object.entries(MODES).map(([k, m]) => [k, live ? `${m.name} ${m.min} 分` : `${m.name} ${m.n}`]), st.mode, (v) => { st.mode = v; draw(); }, "面試長度"),
         h("span", { class: "hint" }, liveCap ? `免費會員 Live 對談最長 ${liveLim} 分鐘，請選「快速」，或購買點數成為付費會員`
-          : live ? `約 ${MODES[st.mode].min} 分鐘，時間到 Ava 會收尾` : `約 ${mins} 分鐘（含追問）`))),
+          : live ? `約 ${MODES[st.mode].min} 分鐘，時間到面試官會收尾` : `約 ${mins} 分鐘（含追問）`))),
       h("div", { class: "su-row" }, h("span", { class: "k" }, "風格"), h("div", { class: "v" },
         seg(Object.entries(PERSONAS).map(([k, x]) => [k, x.name.slice(0, 2)]), st.persona, (v) => { st.persona = v; draw(); }, "面試官風格"),
         h("span", { class: "hint" }, PERSONAS[st.persona].sub))),
@@ -174,7 +174,7 @@ export async function render(view, _arg, ctx) {
 
     // 訪客：按鈕不反灰（反灰又沒說明會以為壞了），按了直接跳登入框
     const go = S.guest
-      ? h("button", { class: "btn pri xl", type: "button", onclick: () => requireLogin("登入後貼上職缺、上傳履歷，就能開始跟 Ava 練習面試。") },
+      ? h("button", { class: "btn pri xl", type: "button", onclick: () => requireLogin("登入後貼上職缺、上傳履歷，就能開始跟面試官練習面試。") },
         icon("mic"), "登入後開始練習")
       : h("button", { class: "btn pri xl", type: "button", disabled: !has || preparing || st.busy, onclick: () => start(t, resumeSel) },
         icon("mic"), st.busy ? "準備中⋯" : live ? "開始 Live 面試" : "開始面試");
@@ -186,9 +186,9 @@ export async function render(view, _arg, ctx) {
             : `${act.company_name}・已回答 ${act.answered} 題，停在第 ${act.current_main_no} 題`)),
         h("button", { class: "btn out sm", type: "button", onclick: () => endActive(act) }, "結束並產生報告"),
         h("a", { class: "btn pri sm", href: `#chat/${act.id}` }, "繼續面試")) : null,
-      h("h1", { class: "hello" }, has ? "準備好就開始" : "先告訴 Ava 你想應徵哪個職缺"),
-      h("p", null, !has ? "貼上職缺內容，Ava 會依職缺和你的履歷出題，一分鐘內就能開始練習。"
-        : live ? "Ava 會先讀過你的履歷和職缺，像真人面試官一樣跟你自由對談、即時追問。" : "Ava 會依你的履歷和職缺，一題一題用語音問你。"),
+      h("h1", { class: "hello" }, has ? "準備好就開始" : "先告訴 AI 你想應徵哪個職缺"),
+      h("p", null, !has ? "貼上職缺內容，AI 會依職缺和你的履歷出題，一分鐘內就能開始練習。"
+        : live ? "面試官會先讀過你的履歷和職缺，像真人面試官一樣跟你自由對談、即時追問。" : "面試官會依你的履歷和職缺，一題一題用語音問你。"),
       steps,
       h("div", { class: "setup" }, jobRow, resumeRow, has ? [summaryRow, st.more ? optionRows : null] : null),
       h("div", { class: "start" }, go, has && !S.guest ? costLine(st, live) : null,
@@ -241,7 +241,7 @@ export async function render(view, _arg, ctx) {
   async function endActive(act) {
     const liveAct = act.voice_mode === "live";
     const ok = await confirmBox({ title: "結束這場面試？",
-      text: liveAct ? "Ava 會把已經聊過的內容整理成逐題評分；還沒開始對談就不會產生報告。"
+      text: liveAct ? "面試官會把已經聊過的內容整理成逐題評分；還沒開始對談就不會產生報告。"
         : act.answered ? `已回答的 ${act.answered} 題會產生報告，還沒回答的題目不會評分。` : "你還沒有回答任何題目，結束後不會產生報告。",
       ok: liveAct || act.answered ? "結束並產生報告" : "結束面試", cancel: "先不要" });
     if (!ok) return;
@@ -249,7 +249,7 @@ export async function render(view, _arg, ctx) {
       const r = await post(`/interviews/${act.id}/end`, { reason: "user_ended" });
       await loadMe();
       renderSide();
-      if (r.report) { location.hash = `#report/${act.id}`; toast("面試已結束，Ava 正在評分"); } else { toast("面試已結束，沒有回答的題目不會產生報告"); draw(); }
+      if (r.report) { location.hash = `#report/${act.id}`; toast("面試已結束，面試官正在評分"); } else { toast("面試已結束，沒有回答的題目不會產生報告"); draw(); }
     } catch (e) { errorToast(e); }
   }
 

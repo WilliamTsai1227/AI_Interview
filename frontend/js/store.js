@@ -73,9 +73,9 @@ export const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:$
 export const fmtSize = (b) => (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
 
 export function fuLabel(f) {
-  if (!f) return "Ava 判斷（最多 1 次）";
+  if (!f) return "面試官判斷（最多 1 次）";
   return f.mode === "none" ? "不追問" : f.mode === "fixed" ? `固定追問 ${f.count} 次`
-    : f.mode === "planned" ? `預設追問 ${f.planned.length} 題` : `Ava 判斷（最多 ${f.count} 次）`;
+    : f.mode === "planned" ? `預設追問 ${f.planned.length} 題` : `面試官判斷（最多 ${f.count} 次）`;
 }
 export function fuExpected(f) {
   return !f ? 0.5 : f.mode === "fixed" ? f.count : f.mode === "planned" ? f.planned.length : f.mode === "adaptive" ? f.count / 2 : 0;

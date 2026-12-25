@@ -60,7 +60,7 @@ async def start_generation(conn: db.Connection, user_id: UUID, set_id: UUID, par
     running = await conn.fetchval(
         "SELECT id FROM question_generations WHERE set_id = $1 AND status IN ('pending','running')", set_id)
     if running:
-        raise AppError(409, "RESOURCE_NOT_READY", "Ava 正在出題，完成後再試一次", {"generation_id": str(running)})
+        raise AppError(409, "RESOURCE_NOT_READY", "AI 正在出題，完成後再試一次", {"generation_id": str(running)})
     gid = await conn.fetchval(
         "INSERT INTO question_generations (user_id, set_id, params) VALUES ($1, $2, $3) RETURNING id",
         user_id, set_id, params)
@@ -102,7 +102,7 @@ async def _job_and_resume(conn: db.Connection, set_row) -> tuple[dict, dict | No
 
 async def append_items(conn: db.Connection, set_id: UUID, items: list[dict], *, source: str,
                        generation_id: UUID | None = None, at_front: bool = False) -> list[UUID]:
-    """附加題目（去重已在呼叫端處理）。at_front：放在最前面（Ava 新出的題目、報告的弱項加入題組）。"""
+    """附加題目（去重已在呼叫端處理）。at_front：放在最前面（AI 新出的題目、報告的弱項加入題組）。"""
     if not items:
         return []
     n = await conn.fetchval("SELECT count(*) FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL", set_id)
@@ -135,7 +135,7 @@ async def handle_generate(payload: dict) -> None:
             "SELECT qs.*, t.job_post_id, t.resume_id FROM question_sets qs JOIN target_jobs t ON t.id = qs.target_job_id WHERE qs.id = $1",
             g["set_id"])
         job, resume = await _job_and_resume(conn, s)
-        # replace_ai：重新出題會換掉 Ava 出的舊題目，只需要避開使用者自己加的題目
+        # replace_ai：重新出題會換掉 AI 出的舊題目，只需要避開使用者自己加的題目
         existing = [r["text"] for r in await conn.fetch(
             "SELECT text FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL AND (source <> 'ai' OR NOT $2)",
             s["id"], bool(g["params"].get("replace_ai")))]
@@ -170,7 +170,7 @@ async def handle_generate(payload: dict) -> None:
 
 
 async def _drop_ai_items(conn: db.Connection, set_id: UUID) -> None:
-    """軟刪除 Ava 出的題目（使用者自己加的、報告與建議加入的保留），其餘題目重新編號。"""
+    """軟刪除 AI 出的題目（使用者自己加的、報告與建議加入的保留），其餘題目重新編號。"""
     ids = [r["id"] for r in await conn.fetch(
         "SELECT id FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL AND source = 'ai'", set_id)]
     if not ids:
@@ -211,7 +211,7 @@ def _check_followup(mode: str, count: int | None, planned: list[str] | None) -> 
     if mode == "fixed" and not (count and 1 <= count <= 3):
         raise bad_request("固定追問次數要在 1–3 次", {"count": "1–3"})
     if mode == "adaptive" and not (count and 1 <= count <= 2):
-        raise bad_request("Ava 判斷的追問上限要在 1–2 次", {"count": "1–2"})
+        raise bad_request("面試官判斷的追問上限要在 1–2 次", {"count": "1–2"})
     planned = [p.strip() for p in (planned or []) if p and p.strip()]
     if mode == "planned" and len(planned) > 5:
         raise bad_request("預設追問最多 5 題", {"planned": "≤ 5"})
@@ -226,7 +226,7 @@ _BULLET = re.compile(r"^(?:[-*•・●]\s*|\(?\d{1,2}\s*[.)、．）:：]\s*|[(
 
 
 async def _user_block_end(conn: db.Connection, set_id: UUID) -> int:
-    """題庫最前面連續幾題是使用者自己加的：新加的自訂題目接在它們後面、排在 Ava 出的題目前面。"""
+    """題庫最前面連續幾題是使用者自己加的：新加的自訂題目接在它們後面、排在 AI 出的題目前面。"""
     rows = await conn.fetch(
         "SELECT source FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL ORDER BY order_no", set_id)
     n = 0
@@ -264,7 +264,7 @@ def norm(t: str) -> str:
 
 
 async def add_many(user_id: UUID, target_id: UUID, texts: list[str], category: str) -> dict:
-    """一次貼上多題（每行一題）：去掉空行與重複（包含題庫裡已有的），排在 Ava 出的題目前面。"""
+    """一次貼上多題（每行一題）：去掉空行與重複（包含題庫裡已有的），排在 AI 出的題目前面。"""
     clean = clean_lines(texts)
     async with tx() as conn:
         s = await owned_set(conn, user_id, target_id)
@@ -273,7 +273,7 @@ async def add_many(user_id: UUID, target_id: UUID, texts: list[str], category: s
 
 
 async def add_user_items(conn: db.Connection, set_id: UUID, pairs: list[tuple[str, str]]) -> list[UUID]:
-    """把使用者的題目（題目, 類型）加進題組：跳過題組裡已有的（不分大小寫、空白），排在 Ava 出的題目前面。
+    """把使用者的題目（題目, 類型）加進題組：跳過題組裡已有的（不分大小寫、空白），排在 AI 出的題目前面。
     要在交易裡呼叫（重新編號靠延遲檢查的唯一約束）。"""
     seen = {norm(r["text"]) for r in await conn.fetch(
         "SELECT text FROM question_set_items WHERE set_id = $1 AND deleted_at IS NULL", set_id)}

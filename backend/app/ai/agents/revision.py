@@ -50,7 +50,7 @@ def portfolio_cards(portfolio: list[dict] | None) -> list[dict]:
         a, m = e["analysis"], e["repo"]
         name = m["full_name"].split("/")[-1]
         out.append({"kind": "portfolio", "repo": m["full_name"],
-                    "context": f"Ava 讀了 {name} 的 {len(e['files_read'])} 個檔案：{a['purpose']}"[:160],
+                    "context": f"AI 讀了 {name} 的 {len(e['files_read'])} 個檔案：{a['purpose']}"[:160],
                     "question": f"要把 {name} 寫進履歷嗎？",
                     "options": [{"label": lb, "opens_detail": od} for lb, od in PORTFOLIO_OPTIONS],
                     "detail_prompt": "有沒有使用者、上線、得獎這類成果？或你負責哪一塊？",

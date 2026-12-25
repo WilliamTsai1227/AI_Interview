@@ -21,7 +21,7 @@ export function setTheme(t) {
 }
 
 // ---------- 側欄 ----------
-// 以職缺為中心：開始面試 → 職缺（直接列出，依最近練習排序）→ 常用題目、面試報告、履歷健檢、能力落差分析
+// 側欄順序：開始面試、常用題目、面試報告、履歷健檢、能力落差分析 → 職缺（依最近練習排序）→ 職缺搜尋、管理後台
 const JOB_ROUTES = new Set(["targets", "questions", "prep"]);
 const MAX_JOBS = 6;
 export const mobile = () => matchMedia("(max-width:768px)").matches;
@@ -64,7 +64,7 @@ function saveSidePrefs(p, { list = false } = {}) {
 export const hiddenJobs = () => new Set(sidePrefs().hidden);
 export function showAllJobs() { saveSidePrefs({ ...sidePrefs(), hidden: [] }); }
 
-// Ava 還在解析使用者貼上的職缺時，側欄每 4 秒更新一次，解析完就換成真正的公司名稱和職稱
+// AI 還在解析使用者貼上的職缺時，側欄每 4 秒更新一次，解析完就換成真正的公司名稱和職稱
 let parseTimer = null, parseTries = 0;
 const parsing = (t) => t.job.source === "user" && ["pending", "parsing"].includes(t.job.parse_status);
 function watchParsing() {
@@ -146,6 +146,10 @@ export function renderSide() {
       h("span", { class: "faint" }, "繼續"))]);
   }
   list.append(navItem("new", "開始面試", "edit", S.route === "new" || S.route === "chat"));
+  list.append(navItem("bank", "常用題目", "book", S.route === "bank"));
+  list.append(navItem("report", "面試報告", "report", S.route === "report"));
+  list.append(navItem("revise", "履歷健檢", "pencil", S.route === "revise"));
+  list.append(navItem("career", "能力落差分析", "brief", S.route === "career"));
 
   // 職缺：可以收合整區、或把個別職缺從側欄隱藏（目前打開的職缺一定會顯示）
   const all = recentFirst(S.targets || []);
@@ -184,13 +188,10 @@ export function renderSide() {
   if (all.length > shown.length) list.append(navItem("targets", `全部職缺（${all.length}）`, "target", S.route === "targets" && !S.routeArg));
   watchParsing();
 
-  list.append(h("div", { class: "side-h", "aria-hidden": "true" }));
-  list.append(navItem("bank", "常用題目", "book", S.route === "bank"));
-  list.append(navItem("report", "面試報告", "report", S.route === "report"));
-  list.append(navItem("revise", "履歷健檢", "pencil", S.route === "revise"));
-  list.append(navItem("career", "能力落差分析", "brief", S.route === "career"));
-  if (feature("job_search")) list.append(navItem("jobs", "職缺搜尋", "search", S.route === "jobs"));
-  if (S.me?.admin_console) list.append(navItem("admin", "管理後台", "lock", S.route === "admin"));
+  // 職缺搜尋（有開功能時）、管理後台：放在職缺下面，跟職缺區隔一段
+  const extra = [feature("job_search") && navItem("jobs", "職缺搜尋", "search", S.route === "jobs"),
+    S.me?.admin_console && navItem("admin", "管理後台", "lock", S.route === "admin")].filter(Boolean);
+  if (extra.length) list.append(h("div", { class: "side-h", "aria-hidden": "true" }), ...extra);
   renderMe();
 }
 
