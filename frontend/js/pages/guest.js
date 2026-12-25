@@ -37,6 +37,6 @@ export function render(view) {
     h("ul", null, it.points.map((p) => h("li", null, icon("check", 16), h("span", null, p)))),
     h("div", { class: "row gi-act" },
       h("button", { class: "btn pri", type: "button", onclick: () => openLogin({ reason: `登入後就能使用「${it.title}」。` }) }, "登入後開始使用"),
-      h("a", { class: "btn out", href: "#new" }, "先看看新面試")),
+      h("a", { class: "btn out", href: "#new" }, "先看看怎麼開始面試")),
     h("p", { class: "faint" }, "還沒有帳號也沒關係，用 Google 登入只要幾秒。")));
 }

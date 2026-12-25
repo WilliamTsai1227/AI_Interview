@@ -107,7 +107,7 @@ export async function render(view, sid, ctx) {
     else if (L === "done") {
       const rid = st.s?.status === "completed" ? st.s.id : null;
       mid = [rid ? (st.reportReady ? "面試結束，報告完成了" : "面試結束，Ava 正在整理與評分") : "面試結束"];
-      btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到新面試");
+      btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到開始面試");
       tip = "";
     } else if (L === "error") { mid = [st.note || "連線出了點問題"]; btn = h("button", { class: "btn pri sm", type: "button", onclick: () => sync() }, "重試"); }
     replace(dock, h("div", { class: "dock-in" }, topics.length ? prog : null,
@@ -162,12 +162,7 @@ export async function render(view, sid, ctx) {
         finish("completed");
       }
     }, 250);
-    st.hb = setInterval(() => {
-      if (!st.s || st.s.status !== "in_progress") return;
-      const events = st.events.splice(0);
-      post(`/interviews/${sid}/heartbeat`, { phase: st.local, rtc_state: st.call?.pc?.connectionState || null, events })
-        .catch(() => st.events.unshift(...events));
-    }, (st.s?.limits?.heartbeat_sec || 15) * 1000);
+    st.hb = setInterval(beat, (st.s?.limits?.heartbeat_sec || 15) * 1000);
     st.flusher = setInterval(() => flushTurns(), FLUSH_MS);
   }
 
@@ -254,6 +249,14 @@ export async function render(view, sid, ctx) {
     return connect();
   }
 
+  // 心跳：回報還在線上，順便送出累積的事件（斷線、時間到、工具呼叫⋯ 會存進 voice_events）
+  function beat() {
+    if (!st.s || st.s.status !== "in_progress") return;
+    const events = st.events.splice(0);
+    post(`/interviews/${sid}/heartbeat`, { phase: st.local, rtc_state: st.call?.pc?.connectionState || null, events })
+      .catch(() => st.events.unshift(...events));
+  }
+
   async function connect() {
     if (!(await ensureMic())) { setLocal("error", "需要麥克風權限才能開始"); return; }
     setLocal("connecting");
@@ -262,9 +265,10 @@ export async function render(view, sid, ctx) {
     const next = Math.max(live().next_seq || 0, st.call?.seq || 0);
     st.call?.teardown();
     const call = new LiveCall(st.stream, {
-      onState: (x) => {
+      onState: (x, info) => {
         if (call !== st.call || !alive()) return;
-        if (x === "lost") { st.events.push({ type: "rtc_lost", at: new Date().toISOString() }); flushTurns(); setLocal("lost"); return; }
+        // info：斷線原因與當下的網路／分頁／連線狀態（見 interview/live.js 的 diag），立刻送出，不等下一次心跳
+        if (x === "lost") { st.events.push({ type: "rtc_lost", ...info, at: new Date().toISOString() }); beat(); flushTurns(); setLocal("lost"); return; }
         if (x === "ava" || x === "you") {
           if (st.talking !== x) { st.talking = x; ui.setState(x === "ava" ? "speaking" : "listening"); if (x === "you") ui.setCaption(""); drawDock(); }
           return;
@@ -388,7 +392,10 @@ export async function render(view, sid, ctx) {
       st.s = r.session;
       st.ended = true;
     } catch (e) { st.ending = false; st.retryAt = Date.now() + 5000; errorToast(e); setLocal("error"); return; }
-    return finished();
+    await finished();
+    // 剛在這裡結束（時間到或按結束）：直接帶去報告頁，報告頁會顯示評分進度、好了會通知。
+    // 重新打開已經結束的面試不會走到這裡，可以留下來看對話紀錄
+    if (st.s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，Ava 正在整理報告"); }
   }
 
   async function finished() {

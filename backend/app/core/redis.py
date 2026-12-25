@@ -64,6 +64,7 @@ LIMITS: dict[str, tuple[int, int]] = {          # action: (次數, 視窗秒數)
     "upload": (60, 3600),
     "target_create": (20, 3600),
     "question_gen": (20, 3600),
+    "question_gen_burst": (2, 10),                # 再出題：10 秒內最多 2 次（防連按）
     "prep_gen": (20, 3600),
     "career_plan": (5, 3600) if not settings.is_dev else (50, 3600),
     "resume_revision": (10, 3600) if not settings.is_dev else (100, 3600),

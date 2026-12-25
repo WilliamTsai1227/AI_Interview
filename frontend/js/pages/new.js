@@ -30,7 +30,7 @@ function costLine(st, live) {
 }
 
 export async function render(view, _arg, ctx) {
-  setHead(null, "新面試");
+  setHead(null, "開始面試");
   const p = prefs();
   const st = { mode: p.default_length, persona: p.default_persona, lang: p.default_language, voice: p.default_voice_mode, more: true, questions: null, busy: false,
     src: "all", bank: [], rates: null };     // src：all 題庫照順序；mine 只問這個職缺裡自己加的題目；bank 只問常用題目
