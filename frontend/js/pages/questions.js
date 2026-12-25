@@ -101,7 +101,7 @@ async function bank(view, tid, ctx) {
   function followupMenu(anchor, q) {
     const f = q.followup;
     openMenu(anchor, [
-      { title: "這題要怎麼追問？" },
+      { title: "面試中，Ava 聽完你這題的回答後要不要追問？" },
       { label: "不追問", v: "none", checked: f.mode === "none" },
       ...[1, 2, 3].map((n) => ({ label: `固定追問 ${n} 次`, sub: n === 2 ? "例如主題目加 2 個追問，共三輪" : "次數固定，內容由 Ava 依你的回答寫", v: `fixed${n}`, checked: f.mode === "fixed" && f.count === n })),
       { label: "由 Ava 判斷（最多 1 次）", sub: "回答不夠完整時才追問", v: "adaptive1", checked: f.mode === "adaptive" && f.count === 1 },
@@ -112,7 +112,7 @@ async function bank(view, tid, ctx) {
         : v.startsWith("adaptive") ? { mode: "adaptive", count: +v.slice(8) } : { mode: "planned" };
       act(async () => {
         const r = await put(`/targets/${tid}/questions/${q.id}/followups`, body);
-        toast(r.followup.mode === "planned" && !r.followup.planned.length ? "已切換為預設追問，在下面輸入追問後按 Enter" : `已設定：${fuLabel(r.followup)}`);
+        toast(r.followup.mode === "planned" && !r.followup.planned.length ? "已切換為預設追問，在下面輸入面試中要問的追問後按 Enter" : `已設定面試中追問：${fuLabel(r.followup)}`);
       }).then(() => { if (v === "planned") wrap.querySelector(`[data-fuin="${q.id}"]`)?.focus(); });
     });
   }
@@ -138,7 +138,7 @@ async function bank(view, tid, ctx) {
       f.planned.map((p, k) => h("div", { class: "fu-item" }, h("span", { class: "k" }, `追問 ${k + 1}`), h("span", { class: "t" }, p.text),
         h("button", { class: "ib sm", type: "button", "aria-label": "刪除這個追問",
           onclick: () => savePlanned(q, f.planned.filter((_, j) => j !== k).map((x) => x.text)) }, icon("x")))),
-      f.planned.length < 5 ? trackComposition(h("input", { class: "inp", dataset: { fuin: q.id }, placeholder: "新增一個預設追問，按 Enter", "aria-label": "新增預設追問", maxlength: 200,
+      f.planned.length < 5 ? trackComposition(h("input", { class: "inp", dataset: { fuin: q.id }, placeholder: "新增一個面試中要問的追問，按 Enter", "aria-label": "新增面試中的預設追問", maxlength: 200,
         onkeydown: onEnter((e) => {
           const v = e.target.value.trim();
           if (!v) return;
@@ -151,7 +151,9 @@ async function bank(view, tid, ctx) {
       h("span", { class: "no" }, i + 1),
       h("div", { class: "bd" }, h("div", { class: "qt" }, q.text),
         h("div", { class: "meta" }, `${q.category}・${DIFF[q.difficulty]}`,
-          h("button", { class: "fu-pill", type: "button", onclick: (e) => followupMenu(e.currentTarget, q) }, icon("chat"), `追問：${fuLabel(f)}`, icon("chev"))),
+          // 寫明是「面試中」的追問：只寫「追問」時，使用者會以為是可以在這裡打字跟 AI 對話
+          h("button", { class: "fu-pill", type: "button", title: "設定模擬面試時，Ava 聽完這題的回答後要不要再追問",
+            onclick: (e) => followupMenu(e.currentTarget, q) }, icon("chat"), `面試中是否追問：${fuLabel(f)}`, icon("chev"))),
         planned),
       h("div", { class: "ops" },
         h("button", { class: "ib sm", type: "button", "aria-label": "編輯", onclick: () => { editing = q.id; draw(); } }, icon("pencil")),
