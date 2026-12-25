@@ -127,7 +127,7 @@ export async function render(view, sid, ctx) {
     } else if (L === "done") {
       const rid = s?.status === "completed" ? s.id : null;
       mid = [rid ? (st.reportReady ? "面試結束，報告完成了" : "面試結束，Ava 正在評分") : "面試結束"];
-      btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到新面試");
+      btn = rid ? h("a", { class: "btn pri sm", href: `#report/${rid}` }, "查看報告") : h("a", { class: "btn pri sm", href: "#new" }, "回到開始面試");
     } else if (L === "error") { mid = ["連線出了點問題"]; btn = h("button", { class: "btn pri sm", type: "button", onclick: () => sync() }, "重試"); }
     replace(dock, h("div", { class: "dock-in" }, prog,
       h("div", { class: "vbar" }, left, h("div", { class: "st" }, mid), btn),
@@ -404,6 +404,8 @@ export async function render(view, sid, ctx) {
     }
     ui.stopAvatar();
     await loadMe(); renderSide();
+    // 剛在這裡問完最後一題（live）：直接帶去報告頁；重新打開已經結束的面試則留在這裡看對話
+    if (live && s.status === "completed" && alive()) { location.hash = `#report/${sid}`; toast("面試結束，Ava 正在評分"); return; }
     if (s.status === "completed") reportCard();
     setLocal("done");
   }
@@ -447,7 +449,7 @@ export async function render(view, sid, ctx) {
     await loadMe();
     openModal({ cls: "sm", bodyStyle: "text-align:center;padding:32px 24px 26px", body: [
       h("h2", { style: "font-size:1.2rem;font-weight:600" }, "已暫停"),
-      h("p", { class: "muted", style: "margin-top:8px" }, "計時已停止。可以先離開，24 小時內都能從「新面試」回來接著練。"),
+      h("p", { class: "muted", style: "margin-top:8px" }, "計時已停止。可以先離開，24 小時內都能從「開始面試」回來接著練。"),
       h("div", { class: "row", style: "justify-content:center;margin-top:20px" },
         h("button", { class: "btn out", type: "button", onclick: () => { closeModal(); location.hash = "#new"; } }, "先離開"),
         h("button", { class: "btn pri", type: "button", onclick: () => { closeModal(); resume(); } }, "繼續面試")),

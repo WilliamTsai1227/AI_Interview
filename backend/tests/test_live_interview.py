@@ -345,3 +345,82 @@ def test_live_length_limited_by_plan_and_billed_by_time(client, dev_ai):
     tx = client.get(f"{API}/wallet/transactions", headers=user).json()["items"]
     assert [(t["kind"], t["amount"]) for t in tx[:2]] == [("release", 5), ("charge", -23)]
     assert tx[1]["note"] == "Live 對談（快速 8 分鐘）" and tx[0]["charge"]["charged"] == 18
+
+
+def test_heartbeat_keeps_disconnect_diagnostics(client, dev_ai):
+    """斷線事件（rtc_lost）的診斷資料完整存進 voice_events，之後查使用者反映的斷線用。"""
+    since = dt.datetime.now(dt.timezone.utc)
+    user, _ = register(client, f"live-{uuid.uuid4().hex[:8]}@example.com")
+    tid = client.post(f"{API}/targets", headers=user, json={"raw_text": JD}).json()["id"]
+    _drain(client, since)
+    sid = client.post(f"{API}/interviews", headers=user, json={"target_id": tid, "voice_mode": "live", "length_mode": "quick",
+                                                                "recording_consent": True}).json()["session"]["id"]
+    _drain(client, since)
+    s = client.get(f"{API}/interviews/{sid}", headers=user).json()
+    client.post(f"{API}/interviews/{sid}/start", headers=user, json={"expected_version": s["state_version"]})
+    lost = {"type": "rtc_lost", "cause": "disconnected_timeout", "pc": "disconnected", "ice": "disconnected", "dc": "open",
+            "online": False, "net": {"type": "wifi", "eff": "4g", "rtt": 250, "down": 1.2}, "visible": "visible", "hidden_ms": None,
+            "connected_sec": 55, "server_quiet_ms": 6400, "gap": None,
+            "history": [{"s": "pc:connected", "t": 1200}, {"s": "net:offline", "t": 55000}, {"s": "pc:disconnected", "t": 55100}],
+            "stats": {"pair_state": "in-progress", "rtt_ms": 240, "local": {"type": "srflx", "proto": "udp", "net": None},
+                      "lost_packets": 31, "jitter_ms": 18},
+            "at": "2026-12-25T11:39:13.304Z"}
+    huge = {"type": "too_big", "blob": "x" * 5000}
+    r = client.post(f"{API}/interviews/{sid}/heartbeat", headers=user,
+                    json={"phase": "lost", "rtc_state": "disconnected", "events": [lost, huge]})
+    assert r.status_code == 204, r.text
+
+    async def rows():
+        async with db.connection() as conn:
+            return await conn.fetch("SELECT event_type, payload FROM voice_events WHERE session_id = $1 AND source = 'client'",
+                                    uuid.UUID(sid))
+    got = {r["event_type"]: r["payload"] for r in client.portal.call(rows)}
+    assert "too_big" not in got                       # 太大的丟掉
+    p = got["rtc_lost"]
+    p = json.loads(p) if isinstance(p, str) else p
+    assert p["cause"] == "disconnected_timeout" and p["online"] is False and p["stats"]["local"]["type"] == "srflx"
+    assert p["history"][1]["s"] == "net:offline"
+
+
+def test_live_call_waits_out_brief_disconnects():
+    """前端 LiveCall（interview/live.js）：disconnected 幾秒內恢復不算斷線（只記 rtc_recovered）；
+    failed 或寬限期過了還沒恢復才算斷線，並附上診斷資料；我們自己關掉之後的狀態變化不算。"""
+    live = pathlib.Path(__file__).parents[2] / "frontend/js/interview/live.js"
+    script = """
+      import { pathToFileURL } from "node:url";
+      const doc = new EventTarget(); doc.visibilityState = "visible"; globalThis.document = doc;
+      Object.defineProperty(globalThis, "navigator", { value: { onLine: true, connection: { type: "wifi", effectiveType: "4g", rtt: 100, downlink: 5 } } });
+      globalThis.Audio = class { play() { return Promise.resolve(); } };
+      const win = new EventTarget(); globalThis.addEventListener = win.addEventListener.bind(win); globalThis.removeEventListener = win.removeEventListener.bind(win);
+      class PC extends EventTarget {
+        connectionState = "new"; iceConnectionState = "new"; iceGatheringState = "complete"; localDescription = { sdp: "x" };
+        createDataChannel() { const d = new EventTarget(); d.readyState = "open"; d.send = () => {}; d.close = () => {}; return d; }
+        addTrack() {} async createOffer() { return {}; } async setLocalDescription() {} async setRemoteDescription() {} close() {} getReceivers() { return []; }
+        async getStats() { return new Map([["p", { id: "p", type: "candidate-pair", nominated: true, state: "succeeded", currentRoundTripTime: 0.25, localCandidateId: "l" }],
+                                           ["l", { id: "l", type: "local-candidate", candidateType: "relay", protocol: "udp" }]]); }
+        set(s) { this.connectionState = s; this.dispatchEvent(new Event("connectionstatechange")); }
+      }
+      globalThis.RTCPeerConnection = PC;
+      const { LiveCall } = await import(pathToFileURL(process.argv[1]).href);
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const make = async () => { const out = { states: [], events: [] };
+        const c = new LiveCall({ getAudioTracks: () => [] }, { onState: (s, info) => out.states.push([s, info]), onEvent: (e) => out.events.push(e) });
+        await c.connect(async () => "answer"); c.pc.set("connected"); return [c, out]; };
+      const res = {};
+      { const [c, o] = await make(); c.pc.set("disconnected"); await sleep(1000); c.pc.set("connected"); await sleep(6500);
+        res.blip = { lost: o.states.some(([s]) => s === "lost"), recovered: o.events.filter((e) => e.type === "rtc_recovered").length }; c.teardown(); }
+      { const [c, o] = await make(); c.pc.set("disconnected"); await sleep(6800);
+        const l = o.states.find(([s]) => s === "lost"); res.timeout = l && { cause: l[1].cause, history: l[1].history.map((h) => h.s) }; c.teardown(); }
+      { const [c, o] = await make(); navigator.onLine = false; c.pc.set("failed"); await sleep(1000);
+        const l = o.states.filter(([s]) => s === "lost"); res.failed = { n: l.length, cause: l[0][1].cause, online: l[0][1].online,
+          relay: l[0][1].stats.local.type, rtt: l[0][1].stats.rtt_ms, net: l[0][1].net.eff }; c.teardown(); navigator.onLine = true; }
+      { const [c, o] = await make(); const pc = c.pc; c.teardown(); pc.set("failed"); await sleep(300); res.closed = o.states.some(([s]) => s === "lost"); }
+      console.log(JSON.stringify(res));
+    """
+    r = subprocess.run(["node", "--input-type=module", "-e", script, str(live)], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["blip"] == {"lost": False, "recovered": 1}
+    assert out["timeout"]["cause"] == "disconnected_timeout" and out["timeout"]["history"][-1] == "pc:disconnected"
+    assert out["failed"] == {"n": 1, "cause": "failed", "online": False, "relay": "relay", "rtt": 250, "net": "4g"}
+    assert out["closed"] is False

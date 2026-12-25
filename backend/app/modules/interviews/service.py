@@ -801,7 +801,9 @@ async def heartbeat(user_id: UUID, sid: UUID, events: list[dict]) -> None:
             "UPDATE interview_sessions SET last_heartbeat_at = now() WHERE id = $1 AND user_id = $2 AND status = 'in_progress' RETURNING id",
             sid, user_id)
         for e in events[:20]:
-            if len(json.dumps(e, default=str)) > 2000:
+            # 斷線事件（rtc_lost）帶了網路、分頁、連線統計等診斷資料，通常 1KB 內；太大的丟掉但留 log
+            if len(json.dumps(e, default=str)) > 4000:
+                log.warning("voice_event_too_large", session_id=str(sid), event_type=str(e.get("type", ""))[:40])
                 continue
             await conn.execute("INSERT INTO voice_events (session_id, source, event_type, payload) VALUES ($1, 'client', $2, $3)",
                                sid, str(e.get("type", "unknown"))[:40], e)
