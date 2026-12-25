@@ -11,7 +11,7 @@ import { $, icon, replace } from "./dom.js";
 import { openLogin, requireLogin, startGuest, takePendingJd } from "./guest.js";
 import { route, startRouter } from "./router.js";
 import { loadMe, loadTargets, S } from "./store.js";
-import { applyTheme, closeDrawer, isDark, mobile, renderSide, setTheme } from "./shell.js";
+import { applyTheme, closeDrawer, isDark, mobile, renderSide, setCollapsed, setTheme, syncSideToggle } from "./shell.js";
 import { closeMenu, closeModal, openMenu, toast } from "./ui.js";
 
 async function logout() {
@@ -27,8 +27,9 @@ function bindShell() {
   replace($("#sClose"), icon("side"));
   replace($("#hOpen"), icon("side"));
   replace($("#hNew"), icon("edit"));
-  $("#sClose").onclick = () => (mobile() ? closeDrawer() : $("#app").classList.add("collapsed"));
-  $("#hOpen").onclick = () => (mobile() ? $("#app").classList.add("open") : $("#app").classList.remove("collapsed"));
+  $("#sClose").onclick = () => (mobile() ? closeDrawer() : setCollapsed(!$("#app").classList.contains("collapsed")));
+  $("#hOpen").onclick = () => (mobile() ? $("#app").classList.add("open") : setCollapsed(false));
+  matchMedia("(max-width:768px)").addEventListener("change", syncSideToggle);
   $("#backdrop").onclick = closeDrawer;
   $("#sSearch").onclick = () => { closeDrawer(); if (!requireLogin("登入後就能搜尋你的面試紀錄和職缺。")) openSearch(); };
   replace($("#hLogin"), "登入");

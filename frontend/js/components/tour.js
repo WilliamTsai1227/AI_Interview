@@ -2,7 +2,7 @@
 // 看過哪些導覽記在瀏覽器（依帳號分開）；帳號選單的「使用教學」會清掉紀錄、從頭再看一次。
 // 步驟：{ el: CSS 選擇器或回傳元素的函式（沒有就置中顯示）, title, body, side: 目標在側欄（手機要先打開側欄、收合時先展開） }
 import { $, h, icon } from "../dom.js";
-import { mobile } from "../shell.js";
+import { mobile, setCollapsed } from "../shell.js";
 import { S } from "../store.js";
 
 const PAD = 6;          // 打亮的範圍比目標大一點
@@ -94,7 +94,7 @@ export function startTour(id, steps) {
     i = n;
     const s = steps[i];
     if (s.side) {           // 目標在側欄：手機打開抽屜、桌機收合時先展開
-      if (mobile()) app.classList.add("open"); else app.classList.remove("collapsed");
+      if (mobile()) app.classList.add("open"); else setCollapsed(false);
     } else if (mobile()) app.classList.remove("open");
     target = resolve(s);
     target?.scrollIntoView({ block: "nearest" });
@@ -141,7 +141,7 @@ export function startTour(id, steps) {
       removeEventListener("scroll", follow, true);
       cancelAnimationFrame(raf);
       root.remove();
-      app.classList.toggle("collapsed", restore.collapsed);
+      setCollapsed(restore.collapsed);
       app.classList.toggle("open", restore.open);
       if (save) markSeen(id);
       if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
