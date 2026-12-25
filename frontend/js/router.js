@@ -15,7 +15,7 @@ import * as targets from "./pages/targets.js";
 import * as guest from "./pages/guest.js";
 import { stopTour } from "./components/tour.js";
 import { openLogin } from "./guest.js";
-import { closeDrawer, renderSide } from "./shell.js";
+import { closeDrawer, renderSide, setCollapsed } from "./shell.js";
 import { feature, S } from "./store.js";
 import { closeMenu, closeModal, confirmBox } from "./ui.js";
 
@@ -43,10 +43,11 @@ function immersive(on) {
   if (on === app.classList.contains("immersive")) return;
   if (on) {
     app.dataset.collapsed = app.classList.contains("collapsed") ? "1" : "";
-    app.classList.add("immersive", "collapsed");
+    app.classList.add("immersive");
+    setCollapsed(true);
   } else {
     app.classList.remove("immersive");
-    app.classList.toggle("collapsed", app.dataset.collapsed === "1");
+    setCollapsed(app.dataset.collapsed === "1");
   }
 }
 
