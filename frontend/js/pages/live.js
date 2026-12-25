@@ -2,6 +2,7 @@
 // 前端只負責：連線、顯示雙方字幕、把字幕一段一段存回後端、時間到提醒收尾。題目切分與評分在結束後由後端做。
 import { api, get, post, sse } from "../api.js";
 import { $, clear, dots, h, icon, replace } from "../dom.js";
+import { coach } from "../components/coach.js";
 import { LiveCall } from "../interview/live.js";
 import { fullscreenBtn, stage } from "../interview/stage.js";
 import { requestMic } from "../interview/recorder.js";
@@ -87,7 +88,8 @@ export async function render(view, sid, ctx) {
     if (L === "loading" || L === "preparing") { mid = [dots(), L === "preparing" ? "面試官正在讀你的履歷和職缺⋯" : "載入中⋯"]; tip = "面試官會先看過履歷與職缺，整理好要問的重點。"; }
     else if (L === "start" || L === "rejoin") {
       mid = [L === "start" ? "準備好就開始，面試官會先打招呼" : "對談中斷了，按下按鈕重新接上"];
-      btn = h("button", { class: "btn pri sm", type: "button", onclick: () => (L === "start" ? begin() : connect()) }, icon("mic"), L === "start" ? "開始對談" : "繼續對談");
+      btn = h("button", { class: L === "start" ? "btn pri" : "btn pri sm", id: L === "start" ? "liveStart" : null, type: "button",
+        onclick: () => (L === "start" ? begin() : connect()) }, icon("mic"), L === "start" ? "開始對談" : "繼續對談");
     } else if (L === "connecting") { mid = [dots(), "正在接通面試官⋯"]; }
     else if (L === "live") {
       left = h("button", { class: "btn ghost sm", type: "button", "aria-pressed": String(!!st.call?.muted), onclick: () => toggleMute() },
@@ -122,7 +124,20 @@ export async function render(view, sid, ctx) {
     else if (!st.talking) ui.setState("listening");
     drawOvertime();
     drawDock();
+    syncCoach();
   };
+
+  // 面試官準備好、等使用者按「開始對談」：打亮按鈕並跳出提示（按了、關掉提示、或狀態改變就收起來）
+  function syncCoach() {
+    const want = st.local === "start" && !st.coachOff && alive();
+    if (want && !st.coachStop) {
+      st.coachStop = coach(() => document.getElementById("liveStart"), {
+        title: "面試官準備好了",
+        body: "按「開始對談」，面試官會先跟你打招呼，之後直接開口回答就好。",
+        onClose: () => { st.coachOff = true; st.coachStop = null; },
+      });
+    } else if (!want && st.coachStop) { st.coachStop(); st.coachStop = null; }
+  }
 
   // ---------- 計時、心跳、存檔 ----------
   function startTimers() {
@@ -456,6 +471,7 @@ export async function render(view, sid, ctx) {
 
   return async () => {
     st.left = true;
+    st.coachStop?.();
     window.removeEventListener("pagehide", onUnload);
     stopTimers();
     st.reportStop?.();
