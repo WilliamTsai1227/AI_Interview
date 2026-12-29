@@ -28,11 +28,14 @@ export function openJd({ after, text, url: link0, title: title0, company: compan
   const url = h("input", { class: "inp", type: "url", maxlength: 1000, "aria-label": "職缺網址", autocomplete: "off",
     placeholder: "https://…（公司官網、Greenhouse、Lever 的職缺頁）", value: link0 || undefined });
   const err = h("div", { class: "form-err", role: "alert", style: "margin-top:8px" });
-  const hint = "貼上網址會自動讀出職缺內容。104、CakeResume、LinkedIn 和不少大公司官網不開放自動讀取，請用「一鍵匯入」或把內容貼到下面。";
+  const hint = "貼上網址會自動讀出職缺內容。104、CakeResume、LinkedIn 和不少大公司官網不開放自動讀取，請用上面的「一鍵匯入」或把內容貼到下面。";
   const note = h("div", { class: "faint", role: "status", style: "font-size:.8rem;margin-top:6px" }, hint);
   // 一鍵匯入（書籤小工具）：在職缺頁按一下就加入，伺服器讀不到的網站也可以；手機不支援
-  const guide = mobile() ? null : h("button", { class: "linkb jd-guide", type: "button", onclick: () => openImportGuide() },
-    icon("plus"), "設定「一鍵匯入」：在 104、Cake、公司官網的職缺頁按一下就加入");
+  // 放在最上面、紅底：比貼網址更好用（每個網站都能用），要讓人一眼看到
+  const guide = mobile() ? null : h("button", { class: "jd-import", type: "button", onclick: () => openImportGuide() },
+    h("span", { class: "jd-import-t" }, h("b", null, "用書籤一鍵匯入職缺"),
+      h("small", null, "104、Cake、公司官網都能用：在職缺頁按一下書籤就加入，不用複製貼上")),
+    h("span", { class: "jd-import-go" }, "安裝書籤", icon("right", 14)));
 
   // 貼網址 → 讀出內容填進下面的欄位（不建立職缺、不扣點），使用者確認後再按「加入我的職缺」
   let reading = null, readFor = "", auto = { raw: "", title: "", company: "" };   // auto：上次讀取自動填入的內容
@@ -116,8 +119,9 @@ export function openJd({ after, text, url: link0, title: title0, company: compan
   } }, "加入我的職缺");
   openModal({ title: "新增職缺", cls: "sm", body: [
     h("p", { class: "muted" }, "加入「我的職缺」後，AI 會整理工作內容與條件，並自動出第一組題目。"),
+    guide,
     h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺網址", h("small", null, "貼上就會自動讀取")),
-      h("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, url, fetchBtn), note, guide),
+      h("div", { class: "row", style: "gap:8px;flex-wrap:nowrap" }, url, fetchBtn), note),
     h("div", { class: "jd-names" },
       h("label", { class: "cfield" }, h("span", { class: "k" }, "職缺名稱", h("small", null, "選填")), title),
       h("label", { class: "cfield" }, h("span", { class: "k" }, "公司名稱", h("small", null, "選填")), company)),

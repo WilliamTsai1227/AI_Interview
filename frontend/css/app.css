@@ -558,9 +558,16 @@ textarea.inp{resize:vertical;min-height:80px}
 .login-card .btn{height:46px;width:100%}
 .form-err{color:var(--rec);font-size:.86rem;min-height:1.2em}
 .jd-ok{color:var(--add);font-size:.8rem;margin-top:6px}
-.jd-guide{display:inline-flex;align-items:center;gap:4px;margin-top:6px;font-size:.8rem}
-.jd-guide svg{width:13px;height:13px}
-.jd-guide.hot{font-weight:600;color:var(--accent)}
+/* 一鍵匯入入口：紅底白字（深色主題也用同一個深紅，白字才看得清楚） */
+.jd-import{display:flex;align-items:center;gap:14px;width:100%;margin:2px 0 16px;padding:12px 14px 12px 16px;border-radius:12px;
+  background:#a83c28;color:#fff;text-align:left;transition:filter .12s,box-shadow .2s}
+.jd-import:hover{filter:brightness(1.08)}
+.jd-import-t{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.jd-import-t b{font-weight:600;font-size:.95rem}
+.jd-import-t small{font-size:.8rem;opacity:.9}
+.jd-import-go{flex:none;display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 12px 0 14px;border-radius:999px;
+  background:#fff;color:#a83c28;font-size:.86rem;font-weight:600}
+.jd-import.hot{box-shadow:0 0 0 3px var(--accent-wash),0 0 0 5px #a83c28}     /* 網址讀不到時：提示改用這個 */
 .bm-steps{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:16px}
 .bm-step{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start}
 .bm-step p{margin:4px 0 0;font-size:.88rem}
