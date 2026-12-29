@@ -864,6 +864,11 @@ details.cmore[open] summary > svg{transform:rotate(180deg)}
 .rv-detail{display:flex;flex-direction:column;gap:6px;margin-top:16px}
 .rv-detail>span{font-weight:500;font-size:.92rem}
 .rv-hint{margin-top:8px}
+.rv-multi{font-size:.84rem;margin:-2px 0 8px}
+.rv-ex{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:8px;font-size:.88rem;color:var(--ink-2)}
+.rv-ex-t{user-select:text;min-width:0}
+.rv-ex-t>.faint{user-select:none}
+.rv-ex-use{flex:none;font-size:.86rem;color:var(--accent)}
 .rv-foot,.rv-foot-in{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .rv-foot{margin-top:16px}
 .rv-foot-in{flex:1}

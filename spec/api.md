@@ -439,8 +439,8 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 ```json
 { "id": "…", "status": "answering", "setup": {…}, "resume": {"id": "…", "filename": "…"}, "jobs": [{"company_name": "…", "title": "…"}],
   "cards": [{ "kind": "gap|quantify|clarify|missing", "context": "職缺要求 Kubernetes，你的履歷沒提到", "question": "你用過嗎？",
-              "options": [{"label": "工作上用過", "opens_detail": true}], "detail_prompt": "…", "example": "…" }],
-  "answers": { "0": {"choice": "工作上用過", "text": "…", "skipped": false} },
+              "options": [{"label": "工作上用過", "opens_detail": true, "exclusive": false}], "multi": true, "detail_prompt": "…", "example": "…" }],
+  "answers": { "0": {"choice": "工作上用過、個人專案用過", "choices": ["工作上用過", "個人專案用過"], "text": "…", "skipped": false} },
   "result": { "name": "…", "headline": "…", "contact": "…", "summary": "…", "tips": ["…"],
               "sections": [{ "title": "工作經歷", "entries": [{ "title": "後端工程師｜Acme", "meta": "2021/03 – 至今",
                  "lines": [{ "id": "s1e0l0", "text": "…", "change": "keep|edit|new", "original": "…", "reason": "…", "card": 0 }] }] }] },
@@ -465,7 +465,9 @@ PDF 第 `n` 頁（從 0 開始，最多前 20 頁）的 WebP 圖片，約 2 倍�
 帳號不存在或 GitHub 限流回 `400 GITHUB_UNAVAILABLE`；限流 `github_list`（每小時 30 次）。
 
 #### `PUT /resume-revisions/{id}/answers`
-`{ "answers": { "卡片序號": {"choice", "text", "skipped"} } }`，只在 `answering` 可以改（否則 `409`）。不在選項裡的 `choice` 會被清成 `null`。
+`{ "answers": { "卡片序號": {"choices", "text", "skipped"} } }`，只在 `answering` 可以改（否則 `409`）。
+`choices` 照卡片上的選項順序存，不在選項裡的會被拿掉；單選卡（`multi: false`）只留第一個；複選卡選了 `exclusive` 的選項（「沒有」）就只留它。
+回傳的 `choice` 是 `choices` 用「、」連起來（沒選是 `null`）。舊版前端只送 `choice`（單一選項）也可以。
 
 #### `POST /resume-revisions/{id}/advise` → `202`
 `answering` 或 `failed` 時可以呼叫：產生修改建議（`advising` → `advised`）；卡片沒產生成功的 `failed` 會重產卡片。已經在 `advising`／`advised` 時直接回目前狀態。需要 token 額度；限流 `revision_advice`（每小時 20 次）。

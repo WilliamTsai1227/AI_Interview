@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 from uuid import UUID
 
@@ -26,7 +26,8 @@ class RevisionIn(BaseModel):
 
 
 class AnswerIn(BaseModel):
-    choice: str | None = Field(default=None, max_length=40)
+    choice: str | None = Field(default=None, max_length=100)     # 複選卡存的是「、」連起來的字，前端整份回送時要放得下
+    choices: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=4)     # 複選卡；有給就以這個為準
     text: str = Field(default="", max_length=1000)
     skipped: bool = False
 
