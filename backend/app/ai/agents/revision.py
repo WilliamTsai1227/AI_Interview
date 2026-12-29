@@ -8,7 +8,7 @@ from app.ai import client
 from app.ai.agents.career import portfolio_text
 from app.ai.knowledge import resume_screening as rs
 
-PV_CARDS = "revision_cards_v4"
+PV_CARDS = "revision_cards_v5"
 PV_SCREEN = "revision_screen_v1"
 PV_ADVICE = "revision_advice_v1"
 PV_RESUME = "revision_resume_v4"
@@ -67,6 +67,7 @@ def _resume_text(parsed: dict | None, raw: str | None) -> str:
 class CardOption(BaseModel):
     label: str = Field(description="選項文字，≤ 10 字，例如「工作上用過」「沒有」")
     opens_detail: bool = Field(description="選了這個選項要不要展開輸入框請使用者補細節（代表「有」的選項才展開）")
+    exclusive: bool = Field(description="multi 卡裡跟其他選項不能同時成立的選項（例如「沒有」「不確定」）：選了會取消其他選項。單選卡一律 false")
 
 
 class Card(BaseModel):
@@ -75,6 +76,8 @@ class Card(BaseModel):
     context: str = Field(description="為什麼問這題，≤ 40 字，例如「職缺要求 Kubernetes，你的履歷沒提到」")
     question: str = Field(description="問使用者的一句話，口語，≤ 50 字")
     options: list[CardOption] = Field(description="2–4 個選項；missing 卡可以給空清單（直接打字回答）；prune 卡的選項系統會固定，給空清單即可")
+    multi: bool = Field(description="可以複選嗎：使用者可能同時符合好幾個選項時 true（例如「在哪裡用過」：工作上和個人專案都可能）；"
+                                    "選項是程度、範圍、角色這種只會有一個答案的 false")
     detail_prompt: str = Field(description="展開輸入框時問的追問，≤ 40 字，例如「在哪個專案、用來做什麼？」")
     example: str = Field(description="範例回答，讓使用者知道要寫到多具體，≤ 50 字")
 
@@ -86,10 +89,13 @@ class CardsOut(BaseModel):
 CARDS_SYSTEM = """你是資深履歷顧問，要幫使用者把「做過、但履歷沒寫好」的東西問出來（繁體中文、口語）。
 你會拿到使用者的履歷、這次修改的設定，以及（選填的）想投的職缺。產生 6–10 張問題卡片，像語言學習 App 開始前的卡片，一張只問一件事、大多點一下就能回答。
 - 有職缺時：gap 卡問「職缺反覆要求、但履歷完全沒提到」的能力（3–5 張）。履歷已經寫了的不要問。選項例如「工作上用過」「個人專案用過」「學過沒實戰」「沒有」，前兩個 opens_detail=true。
+  這種「在哪裡用過」的題目 multi=true（工作上和個人專案可能都有），「沒有」exclusive=true。
 - 沒有職缺時：不要出 gap 卡，也不要假設任何職缺的要求；改依「目的」問（例如轉職就問可以轉移的經驗）。
 - quantify 卡：挑履歷裡最重要、但沒有數字的 2–3 條成果，問規模或改善幅度。選項給合理的範圍（例如「不到 2 倍」「2–5 倍」「5 倍以上」「不確定」），代表有數字的 opens_detail=true，讓使用者填實際數字。
 - clarify 卡：角色或範圍寫得模糊的地方（例如「參與」「負責」），問是自己做、主導還是協助。
 - missing 卡：最後放 1–2 張開放題，問可能漏寫的專案、獲獎、社群、證照，options 給空清單。
+- multi：只有選項可以同時成立時才設 true；quantify（數字範圍）、clarify（主導還是協助）這類只會有一個答案的設 false。
+  multi 卡裡代表「沒有」「不確定」的選項 exclusive=true，其他選項 exclusive=false。
 - context 要具體指出依據（哪個職缺要求、履歷哪一條），不要寫內部編號 #0。
 - 不要問個資（電話、地址）、薪資、年齡等與履歷內容無關的問題。
 - prune 卡 1–3 張：依【檢核表】的「可以刪減的內容」與「市場標準」，挑最可能拖累初篩的內容（過時技術、跟目標無關的舊經歷、重複、填充詞、敏感個資）。
@@ -117,24 +123,26 @@ async def build_cards(*, setup: dict, parsed: dict | None, raw: str | None, jobs
         have = {s.lower() for s in (parsed or {}).get("skills") or []}
         missing = [t for j in jobs for t in j.get("tags") or [] if t.lower() not in have]
         cards = [Card(kind="gap", context=f"職缺要求 {t}，你的履歷沒提到", question=f"你用過 {t} 嗎？",
-                      options=[CardOption(label="工作上用過", opens_detail=True), CardOption(label="個人專案用過", opens_detail=True),
-                               CardOption(label="學過沒實戰", opens_detail=False), CardOption(label="沒有", opens_detail=False)],
+                      options=[CardOption(label="工作上用過", opens_detail=True, exclusive=False),
+                               CardOption(label="個人專案用過", opens_detail=True, exclusive=False),
+                               CardOption(label="學過沒實戰", opens_detail=False, exclusive=False),
+                               CardOption(label="沒有", opens_detail=False, exclusive=True)], multi=True,
                       detail_prompt="在哪個專案、用來做什麼？", example=f"在訂單系統用 {t} 部署 12 個服務", quote="")
                  for t in list(dict.fromkeys(missing))[:3]]
         cards.append(Card(kind="quantify", context="你的經歷寫了成果，但沒有數字", question="你做過最有成就感的改善，大概改善了多少？",
-                          options=[CardOption(label="不到 2 倍", opens_detail=True), CardOption(label="2–5 倍", opens_detail=True),
-                                   CardOption(label="5 倍以上", opens_detail=True), CardOption(label="不確定", opens_detail=False)],
-                          detail_prompt="實際的數字是多少？", example="API 回應時間從 800ms 降到 200ms", quote=""))
+                          options=[CardOption(label="不到 2 倍", opens_detail=True, exclusive=False), CardOption(label="2–5 倍", opens_detail=True, exclusive=False),
+                                   CardOption(label="5 倍以上", opens_detail=True, exclusive=False), CardOption(label="不確定", opens_detail=False, exclusive=False)],
+                          detail_prompt="實際的數字是多少？", example="API 回應時間從 800ms 降到 200ms", quote="", multi=False))
         cards.append(Card(kind="clarify", context="履歷寫「參與」，看不出你的角色", question="這些專案大多是你主導，還是協助？",
-                          options=[CardOption(label="自己主導", opens_detail=True), CardOption(label="跟團隊一起", opens_detail=True),
-                                   CardOption(label="協助別人", opens_detail=False)],
-                          detail_prompt="你具體負責哪一塊？", example="我負責設計資料表和 API，帶 2 位新人", quote=""))
+                          options=[CardOption(label="自己主導", opens_detail=True, exclusive=False), CardOption(label="跟團隊一起", opens_detail=True, exclusive=False),
+                                   CardOption(label="協助別人", opens_detail=False, exclusive=False)],
+                          detail_prompt="你具體負責哪一塊？", example="我負責設計資料表和 API，帶 2 位新人", quote="", multi=False))
         cards.append(Card(kind="missing", context="很多人會漏寫自己的 side project", question="最近一年有沒有沒寫進履歷的專案或成就？",
-                          options=[], detail_prompt="說說看是什麼、你做了什麼", example="用 FastAPI 做了一個 AI 模擬面試網站，有 50 位使用者", quote=""))
+                          options=[], detail_prompt="說說看是什麼、你做了什麼", example="用 FastAPI 做了一個 AI 模擬面試網站，有 50 位使用者", quote="", multi=False))
         old = next((b for e in (parsed or {}).get("experiences") or [] for b in e.get("bullets") or []), None)
         if old:
             cards.append(Card(kind="prune", quote=old[:80], context="這條寫得比較籠統，可能佔版面", question="這條要保留嗎？",
-                              options=[], detail_prompt="", example=""))
+                              options=[], detail_prompt="", example="", multi=False))
         return CardsOut(cards=cards)
 
     user = (f"【設定】\n{_setup_text(setup)}\n\n【履歷】\n{_resume_text(parsed, raw)}\n\n【想投的職缺】\n{_jobs_text(jobs)}\n\n"
