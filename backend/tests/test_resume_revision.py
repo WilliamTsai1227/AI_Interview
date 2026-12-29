@@ -90,6 +90,17 @@ def test_answers_text_marks_skipped_as_unknown():
     assert "答：沒有" in txt and "跳過" in txt
 
 
+def test_choices_follow_card_rules():
+    multi = {"multi": True, "options": [{"label": "工作上用過", "exclusive": False}, {"label": "個人專案用過", "exclusive": False},
+                                        {"label": "沒有", "exclusive": True}]}
+    single = {"multi": False, "options": multi["options"]}
+    assert service._choices(multi, {"choices": ["個人專案用過", "工作上用過", "亂填"]}) == ["工作上用過", "個人專案用過"]
+    assert service._choices(multi, {"choices": ["工作上用過", "沒有"]}) == ["沒有"]
+    assert service._choices(single, {"choices": ["個人專案用過", "工作上用過"]}) == ["工作上用過"]
+    assert service._choices(single, {"choice": "沒有"}) == ["沒有"]             # 舊版前端
+    assert service._choices(multi, {"choice": "亂填"}) == []
+
+
 def test_docx_builds():
     import docx
     data = service.build_docx({"name": "小明", "headline": "後端工程師", "contact": "a@b.c",
@@ -125,6 +136,14 @@ def test_revision_flow(client, dev_ai, files):
     rev = client.put(f"{API}/resume-revisions/{rev['id']}/answers", headers=user, json={"answers": answers}).json()
     assert "99" not in rev["answers"] and rev["answers"][str(missing)]["choice"] is None
     assert rev["answers"][str(gap)]["text"] == "在 Acme 用來部署 12 個服務"
+    # 缺口卡可以複選；選了兩個存成兩個，choice 是連起來的字（整份回送也放得下）
+    assert cards[gap]["multi"] and any(o["exclusive"] for o in cards[gap]["options"])
+    answers[str(gap)] = {"choices": ["個人專案用過", "工作上用過"], "text": "在 Acme 用來部署 12 個服務"}
+    rev = client.put(f"{API}/resume-revisions/{rev['id']}/answers", headers=user, json={"answers": answers}).json()
+    assert rev["answers"][str(gap)]["choices"] == ["工作上用過", "個人專案用過"]
+    assert rev["answers"][str(gap)]["choice"] == "工作上用過、個人專案用過"
+    assert client.put(f"{API}/resume-revisions/{rev['id']}/answers", headers=user, json={"answers": rev["answers"]}).status_code == 200
+    assert not next(c for c in cards if c["kind"] == "quantify")["multi"]
 
     rev = client.post(f"{API}/resume-revisions/{rev['id']}/generate", headers=user).json()
     assert rev["status"] == "generating"

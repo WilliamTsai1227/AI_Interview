@@ -29,6 +29,7 @@ const VERDICT = { pass: "大概率通過初篩", borderline: "邊緣，可能被
 const WHO = { hr: "HR", manager: "用人主管", check: "格式檢查" };
 const jobName = (j) => `${j.company_name || "未知公司"}｜${j.title || "未命名職缺"}`;
 const answered = (a) => !!a && (a.skipped || !!a.choice || !!(a.text || "").trim());
+const picks = (a) => (a?.skipped ? [] : a?.choices?.length ? a.choices : a?.choice ? [a.choice] : []);     // 舊回答只有 choice
 const PLACEHOLDER = /\[[^[\]\n]{1,40}\]/g;
 
 export async function render(view, id, ctx) {
@@ -66,6 +67,19 @@ function option(label, sub, on, onclick, multi = false) {
   return h("button", { class: `rv-opt${on ? " on" : ""}`, type: "button", "aria-pressed": String(on), onclick },
     multi ? h("span", { class: "rv-box", "aria-hidden": "true" }, on ? icon("check", 14) : null) : null,
     h("span", { class: "bd" }, h("b", null, label), sub ? h("small", null, sub) : null));
+}
+
+// 範例回答：用一般文字顯示（placeholder 選不起來、也複製不了），旁邊可以一鍵帶進輸入框再改
+function exampleRow(ta, example, onfill) {
+  if (!example) return null;
+  return h("div", { class: "rv-ex" },
+    h("span", { class: "rv-ex-t" }, h("span", { class: "faint" }, "例如："), example),
+    h("button", { class: "linkb rv-ex-use", type: "button", onclick: () => {
+      ta.value = ta.value.trim() ? `${ta.value.trimEnd()}\n${example}` : example;
+      onfill(ta.value);
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    } }, "帶入範例再修改"));
 }
 
 const loadingCard = (title, text) => h("div", { class: "rv" }, h("div", { class: "rv-card rv-wait" },
@@ -146,8 +160,9 @@ async function setup(wrap, ctx) {
         (d.experiences || []).slice(0, 2).map((e) => [e.title, e.org].filter(Boolean).join("｜")).filter(Boolean).join("、") || null,
         (d.skills || []).length ? `技能：${d.skills.slice(0, 6).join("、")}` : null,
       ].filter(Boolean);
-      const ta = h("textarea", { class: "inp", rows: 3, maxlength: 500, placeholder: "例如：我現在是資深工程師，不是初階；Go 我只是學過",
+      const ta = h("textarea", { class: "inp", rows: 3, maxlength: 500, placeholder: "哪裡讀錯了？",
         oninput: (e) => { f.correction = e.target.value; drawFoot(); } }, f.correction);
+      const fixEx = exampleRow(ta, "我現在是資深工程師，不是初階；Go 我只是學過", (v) => { f.correction = v; drawFoot(); });
       const footBox = h("div", { class: "rv-foot-in" });
       const drawFoot = () => replace(footBox, h("span"), next(f.confirm === "ok" || (f.confirm === "fix" && f.correction.trim())));
       replace(wrap, card({ ...base, question: "AI 讀到的你，對嗎？",
@@ -158,6 +173,7 @@ async function setup(wrap, ctx) {
             option("對，沒錯", null, f.confirm === "ok", () => { f.confirm = "ok"; f.correction = ""; setTimeout(() => go(3), 180); draw(); }),
             option("有地方不對", null, f.confirm === "fix", () => { f.confirm = "fix"; draw(); setTimeout(() => wrap.querySelector("textarea")?.focus()); })),
           f.confirm === "fix" ? h("label", { class: "rv-detail" }, h("span", null, "哪裡不對？"), ta) : null,
+          f.confirm === "fix" ? fixEx : null,
         ],
         foot: footBox }));
       drawFoot();
@@ -346,13 +362,16 @@ async function revision(wrap, id, ctx, later) {
     if (idx >= n) return drawDone();
     const c = cards[idx];
     const prev = r.answers[idx] || {};
-    const a = { choice: prev.skipped ? null : prev.choice || null, text: prev.text || "" };
+    const multi = !!c.multi;
+    const a = { choices: picks(prev).filter((x) => c.options.some((o) => o.label === x)), text: prev.text || "" };
     let saving = false;
-    const opt = () => c.options.find((o) => o.label === a.choice);
-    const showDetail = () => !c.options.length || !!opt()?.opens_detail;
-    const ta = h("textarea", { class: "inp", rows: 3, maxlength: 1000, placeholder: c.example ? `例如：${c.example}` : "",
+    const showDetail = () => !c.options.length || c.options.some((o) => o.opens_detail && a.choices.includes(o.label));
+    const ta = h("textarea", { class: "inp", rows: 3, maxlength: 1000, placeholder: c.example ? "用幾個字說說看就好" : "",
       oninput: (e) => { a.text = e.target.value; drawFoot(); } }, a.text);
-    const detail = h("label", { class: "rv-detail" }, h("span", null, c.detail_prompt || "說說看"), ta);
+    const detail = h("div", { class: "rv-detail-w" },
+      h("label", { class: "rv-detail" }, h("span", null, c.detail_prompt || "說說看"), ta),
+      exampleRow(ta, c.example, (v) => { a.text = v; drawFoot(); }));
+    const answer = () => ({ choice: a.choices.join("、") || null, choices: a.choices, text: showDetail() ? a.text : "", skipped: false });
     const opts = h("div", { class: "rv-opts" });
     const footBox = h("div", { class: "rv-foot-in" });
 
@@ -365,28 +384,37 @@ async function revision(wrap, id, ctx, later) {
         drawCard();
       } catch (e) { saving = false; errorToast(e); }
     }
-    const canNext = () => (c.options.length ? !!a.choice : !!a.text.trim());     // 細節選填：只選選項也能下一題
+    const canNext = () => (c.options.length ? a.choices.length > 0 : !!a.text.trim());     // 細節選填：只選選項也能下一題
+    function pick(o) {
+      if (!multi) a.choices = [o.label];
+      else if (a.choices.includes(o.label)) a.choices = a.choices.filter((x) => x !== o.label);
+      else if (o.exclusive) a.choices = [o.label];                    // 「沒有」：取消其他選項
+      else {
+        const off = new Set(c.options.filter((x) => x.exclusive).map((x) => x.label));
+        a.choices = c.options.map((x) => x.label).filter((x) => x === o.label || (a.choices.includes(x) && !off.has(x)));
+      }
+      const on = a.choices.includes(o.label);
+      drawOpts();
+      detail.hidden = !showDetail();
+      drawFoot();
+      if (on && o.opens_detail) setTimeout(() => ta.focus());
+      else if (!multi) setTimeout(() => save(answer()), 200);       // 單選、不用補細節：點了就下一題（複選要等使用者按下一題）
+    }
     function drawOpts() {
-      replace(opts, c.options.map((o) => option(o.label, null, a.choice === o.label, () => {
-        a.choice = o.label;
-        drawOpts();
-        detail.hidden = !showDetail();
-        drawFoot();
-        if (o.opens_detail) setTimeout(() => ta.focus());
-        else setTimeout(() => save({ choice: a.choice, text: "", skipped: false }), 200);     // 不用補細節的選項：點了就下一題
-      })));
+      replace(opts, c.options.map((o) => option(o.label, null, a.choices.includes(o.label), () => pick(o), multi)));
     }
     function drawFoot() {
       replace(footBox,
-        h("button", { class: "linkb", type: "button", onclick: () => save({ choice: null, text: "", skipped: true }) }, "跳過"),
-        h("button", { class: "btn pri", type: "button", disabled: !canNext(), onclick: () => save({ choice: a.choice, text: showDetail() ? a.text : "", skipped: false }) },
+        h("button", { class: "linkb", type: "button", onclick: () => save({ choice: null, choices: [], text: "", skipped: true }) }, "跳過"),
+        h("button", { class: "btn pri", type: "button", disabled: !canNext(), onclick: () => save(answer()) },
           idx === n - 1 ? "完成" : "下一題", icon("right")));
     }
     drawOpts();
     detail.hidden = !showDetail();
     replace(wrap, card({ step: idx, total: n, phase: PHASE[c.kind],
       context: c.context, question: c.question, back: idx ? () => { idx -= 1; drawCard(); } : null,
-      body: [c.quote ? h("blockquote", { class: "rv-quote" }, c.quote) : null, c.options.length ? opts : null, detail, showDetail() && a.text.trim().length < 2 && c.options.length
+      body: [c.quote ? h("blockquote", { class: "rv-quote" }, c.quote) : null,
+        multi ? h("p", { class: "faint rv-multi" }, "可以複選") : null, c.options.length ? opts : null, detail, showDetail() && a.text.trim().length < 2 && c.options.length
         ? h("p", { class: "faint rv-hint" }, "可以只寫幾個字，AI 會幫你整理成履歷的寫法；沒有數字就寫大概。") : null],
       foot: footBox }));
     drawFoot();
@@ -679,7 +707,10 @@ function result(wrap, r, ctx, setR, later) {
           h("ul", null, e.lines.map(line)))))));
   }
 
-  const declined = (r.cards || []).some((c, i) => c.kind === "gap" && /沒有|學過/.test(r.answers[i]?.choice || ""));
+  const declined = (r.cards || []).some((c, i) => {           // 職缺要的能力，使用者答「沒有」或「學過沒實戰」（複選時全部都是）
+    const ch = picks(r.answers[i]);
+    return c.kind === "gap" && ch.length > 0 && ch.every((x) => /沒有|學過/.test(x));
+  });
   replace(wrap, headBox, reviewBox, docBox,
     res.tips.length || declined ? h("section", { class: "rv-tips" }, h("h2", null, "還可以再補強"),
       h("ul", null, res.tips.map((t) => h("li", null, t))),

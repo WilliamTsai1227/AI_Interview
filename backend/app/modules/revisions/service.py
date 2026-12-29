@@ -174,6 +174,18 @@ async def list_(user_id: UUID) -> list[dict]:
 
 
 # ---------- 回答卡片 ----------
+def _choices(card: dict, a: dict) -> list[str]:
+    """回答選了哪些選項，照卡片上的順序。單選卡只留一個；複選卡選了「沒有」這類互斥選項就只留它。
+    舊版前端只送 choice（一個選項），一樣接受。"""
+    picked = set(a.get("choices") or []) or ({a["choice"]} if a.get("choice") else set())
+    opts = [o for o in card.get("options") or [] if o["label"] in picked]
+    if not card.get("multi"):
+        opts = opts[:1]
+    elif any(o.get("exclusive") for o in opts):
+        opts = [next(o for o in opts if o.get("exclusive"))]
+    return [o["label"] for o in opts]
+
+
 async def put_answers(user_id: UUID, rid: UUID, answers: dict[str, dict]) -> dict:
     """存目前的回答（整份取代，前端每答一張就送一次）。"""
     async with tx() as conn:
@@ -185,9 +197,8 @@ async def put_answers(user_id: UUID, rid: UUID, answers: dict[str, dict]) -> dic
         for k, a in answers.items():
             if not k.isdigit() or int(k) >= n:
                 continue
-            choice = a.get("choice")
-            labels = [o["label"] for o in r["cards"][int(k)]["options"]]
-            clean[k] = {"choice": choice if choice in labels else None, "text": (a.get("text") or "").strip()[:1000],
+            choices = _choices(r["cards"][int(k)], a)
+            clean[k] = {"choice": "、".join(choices) or None, "choices": choices, "text": (a.get("text") or "").strip()[:1000],
                         "skipped": bool(a.get("skipped"))}
         await conn.execute("UPDATE resume_revisions SET answers = $2 WHERE id = $1", rid, clean)
         r = await conn.fetchrow("SELECT * FROM resume_revisions WHERE id = $1", rid)
@@ -423,8 +434,13 @@ async def handle_cards(payload: dict) -> None:
                 continue
             opts = [{"label": lb, "opens_detail": od} for lb, od in rv.PRUNE_OPTIONS]
         else:
-            opts = [{"label": o.label.strip()[:16], "opens_detail": o.opens_detail} for o in c.options[:4] if o.label.strip()]
-        card = {"kind": kind, "context": c.context.strip()[:80], "question": c.question.strip()[:100], "options": opts,
+            opts = [{"label": o.label.strip()[:16], "opens_detail": o.opens_detail, "exclusive": o.exclusive}
+                    for o in c.options[:4] if o.label.strip()]
+        multi = kind != "prune" and c.multi and len(opts) > 2 and sum(not o["exclusive"] for o in opts) >= 2
+        if not multi:
+            for o in opts:
+                o["exclusive"] = False
+        card = {"kind": kind, "context": c.context.strip()[:80], "question": c.question.strip()[:100], "options": opts, "multi": multi,
                 "detail_prompt": c.detail_prompt.strip()[:80], "example": c.example.strip()[:100]}
         if kind == "prune":
             card["quote"] = c.quote.strip()[:120]
