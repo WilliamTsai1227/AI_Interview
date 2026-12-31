@@ -1,7 +1,8 @@
 // 履歷健檢（程式裡叫 revise／revisions，spec/features/resume-revision.md）：先用 HR 和用人主管的角度初篩，再一關一關問、給修改建議。
 // #revise：首頁（開始、歷次健檢）→ 設定卡片（目的、履歷、確認、職缺、GitHub、語言）→ 建立後到 #revise/{id}
-// #revise/{id}：初篩原履歷 → 針對問題的卡片（每答一張就存）→ 修改建議清單
-//   →（選用）幫我改寫成新版履歷 → 逐條接受／還原／編輯 → 再初篩一次 → Word、複製、存成新履歷
+// #revise/{id}：初篩原履歷 → 直接給修改建議（分 HR／用人主管，可複製）
+//   →（選填）回答幾題補充（每答一張就存）→ 重新整理建議
+//   以前改寫過的紀錄（ready）照樣顯示新版履歷：逐條接受／還原／編輯、再初篩、Word、存成新履歷
 import { get, getBlob, post, put } from "../api.js";
 import { openJd } from "../components/jd.js";
 import { ghParse, ghUrl, listRepos, repoSub } from "../components/profile.js";
@@ -94,7 +95,7 @@ async function home(wrap, ctx) {
   replace(wrap,
     h("div", { class: "rv-hero" },
       h("h1", null, "你的履歷，HR 看了會怎麼想？"),
-      h("p", { class: "muted" }, "面試官先用 HR 和用人主管的角度初篩你的履歷，告訴你會不會在第一關被刷、問題在哪；再問你幾個問題補上履歷沒寫的事，最後給你一條一條的修改建議。大多點一下就能回答，約 3–5 分鐘。"),
+      h("p", { class: "muted" }, "用 HR 和用人主管的角度初篩你的履歷，告訴你會不會在第一關被刷、問題在哪，直接給你一條一條的修改建議。不用先回答問題，約 1 分鐘。"),
       h("div", { class: "row", style: "justify-content:center;margin-top:22px" },
         h("button", { class: "btn pri xl", type: "button", onclick: () => setup(wrap, ctx) }, "開始健檢", icon("right")),
         doing ? h("a", { class: "btn out xl", href: `#revise/${doing.id}` }, "繼續上次") : null)),
@@ -286,7 +287,8 @@ async function revision(wrap, id, ctx, later) {
     return;
   }
   let idx = null;        // 目前在第幾張卡；null＝接著第一張還沒答的
-  let seenScreen = false;  // 初篩結果看過了（還沒回答任何一張時，先顯示初篩，再開始問）
+  let seenScreen = false;  // 初篩結果看過了（舊流程：還沒回答任何一張時，先顯示初篩，再開始問）
+  let asking = false;      // 看完建議、選擇「回答幾題補充」：狀態還是 advised，畫面顯示卡片
 
   const refresh = () => later(async () => {
     if (!ctx.isCurrent()) return;
@@ -306,52 +308,73 @@ async function revision(wrap, id, ctx, later) {
       replace(wrap, loadingCard("AI 正在讀你的 GitHub", `正在讀 ${names.join("、")} 的程式碼，每個約 1–3 分鐘；讀完會接著初篩你的履歷。可以先離開，回來會接著進行。`));
       return refresh();
     }
-    // 初篩好了、卡片還在準備：先讓使用者看初篩結果，下面顯示「正在準備問題」
-    if (r.status === "carding" && r.screening?.verdict) { drawScreening(true); return refresh(); }
+    if (r.status === "carding" && r.advice) {
+      replace(wrap, loadingCard("AI 正在準備問題", "針對初篩找到的問題，挑幾個只有你知道答案的來問，約 15 秒。"));
+      return refresh();
+    }
+    // 初篩好了、建議還在整理：先讓使用者看初篩結果
+    if ((r.status === "carding" || r.status === "advising") && r.screening?.verdict && !r.advice && !r.cards) {
+      drawScreening(h("span", { class: "faint" }, dots(), " AI 正在整理修改建議⋯"));
+      return refresh();
+    }
+    if (r.status === "carding" && r.screening?.verdict) {      // 舊流程：初篩好了、卡片還在準備
+      drawScreening(h("span", { class: "faint" }, dots(), " AI 正在準備問題⋯"));
+      return refresh();
+    }
     if (r.status === "carding") {
       replace(wrap, loadingCard("AI 正在用 HR 和用人主管的角度看你的履歷", r.jobs.length
         ? `就像投遞 ${r.jobs.map((j) => j.company_name).join("、")} 之後的第一關初篩，約 30 秒。` : "就像投遞之後的第一關初篩，約 30 秒。"));
       return refresh();
     }
-    if (r.status === "advising") { replace(wrap, loadingCard("AI 正在整理修改建議", "依初篩找到的問題和你的回答，一條一條告訴你怎麼改，約 30 秒。")); return refresh(); }
+    if (r.status === "advising") {
+      replace(wrap, loadingCard("AI 正在整理修改建議", r.cards ? "依初篩找到的問題和你的回答，重新整理怎麼改，約 30 秒。" : "依初篩找到的問題，一條一條告訴你怎麼改，約 30 秒。"));
+      return refresh();
+    }
     if (r.status === "generating") { replace(wrap, loadingCard("AI 正在改寫新版履歷", "照修改建議和你的回答改寫，約 30–60 秒。")); return refresh(); }
     if (r.status === "failed") {
-      const what = !r.cards ? "問題沒有準備成功" : !r.advice ? "修改建議沒有產生成功" : "新版履歷沒有產生成功";
       replace(wrap, h("div", { class: "rv" }, h("div", { class: "rv-card rv-wait" },
-        h("h2", { class: "rv-q" }, what),
-        h("p", { class: "faint" }, r.error || "請再試一次。你的回答都還在。"),
+        h("h2", { class: "rv-q" }, "修改建議沒有產生成功"),
+        h("p", { class: "faint" }, r.error || "請再試一次。"),
         h("div", { class: "row", style: "justify-content:center;margin-top:16px" },
-          h("button", { class: "btn pri", type: "button", onclick: () => (r.cards && !r.advice ? advise() : regen()) }, icon("redo"), "再試一次")))));
+          h("button", { class: "btn pri", type: "button", onclick: advise }, icon("redo"), "再試一次")))));
       return;
     }
     if (r.status === "answering") {
       const started = Object.keys(r.answers || {}).length > 0;
-      if (r.screening?.verdict && !started && !seenScreen) return drawScreening(false);
+      if (r.screening?.verdict && !started && !seenScreen) {        // 舊流程：先看初篩，再開始問
+        return drawScreening(h("button", { class: "btn pri", type: "button", onclick: () => { seenScreen = true; idx = 0; drawCard(); } },
+          `回答 ${(r.cards || []).length} 個問題`, icon("right")));
+      }
       return drawCard();
     }
-    if (r.status === "advised") return adviceView(wrap, r, regen);
+    if (r.status === "advised") {
+      if (asking && r.cards) return drawCard();
+      return adviceView(wrap, r, { ask, answer: () => { asking = true; idx = null; drawCard(); } });
+    }
     return result(wrap, r, ctx, (x) => { r = x; }, later);
   }
 
-  async function regen() {
-    try { r = await post(`/resume-revisions/${id}/generate`); draw(); } catch (e) { errorToast(e); }
-  }
   async function advise() {
-    try { r = await post(`/resume-revisions/${id}/advise`); draw(); } catch (e) { errorToast(e); }
+    try { r = await post(`/resume-revisions/${id}/advise`); asking = false; draw(); } catch (e) { errorToast(e); }
   }
+  async function ask() {
+    try { r = await post(`/resume-revisions/${id}/questions`); asking = true; idx = null; draw(); } catch (e) { errorToast(e); }
+  }
+  // 選填的補充問題：隨時可以回到建議頁（已經回答的會留著）
+  const backToAdvice = () => (r.advice ? h("div", { class: "row", style: "justify-content:center;margin-top:20px" },
+    h("button", { class: "linkb", type: "button", onclick: () => { asking = false; draw(); } }, icon("left", 14), "回到修改建議")) : null);
 
-  // ---------- 階段 A：初篩原履歷 ----------
-  function drawScreening(preparing) {
-    const n = (r.cards || []).length;
+  // ---------- 初篩原履歷（建議還在整理時先看） ----------
+  function drawScreening(action) {
     replace(wrap, h("div", { class: "rv-res" },
       h("div", { class: "rv-res-h" }, h("h1", null, "初篩結果"),
         h("p", { class: "muted" }, "AI 用 HR 和用人主管的角度，看了你現在這份履歷。")),
       screeningPanel(r.screening, r.jobs.length),
       h("div", { class: "rv-next" },
         h("div", null, h("b", null, "接下來"),
-          h("p", { class: "faint" }, "有些問題只有你知道答案（例如成果的數字、你負責的部分）。回答幾個問題，AI 就能給你具體的修改建議。")),
-        preparing ? h("span", { class: "faint" }, dots(), " AI 正在準備問題⋯")
-          : h("button", { class: "btn pri", type: "button", onclick: () => { seenScreen = true; idx = 0; drawCard(); } }, `回答 ${n} 個問題`, icon("right")))));
+          h("p", { class: "faint" }, r.cards ? "有些問題只有你知道答案（例如成果的數字、你負責的部分）。回答幾個問題，AI 就能給你具體的修改建議。"
+            : "AI 會依這些問題，一條一條告訴你怎麼改。")),
+        action)));
   }
 
   // ---------- 階段 B：挖掘卡片 ----------
@@ -416,7 +439,7 @@ async function revision(wrap, id, ctx, later) {
       body: [c.quote ? h("blockquote", { class: "rv-quote" }, c.quote) : null,
         multi ? h("p", { class: "faint rv-multi" }, "可以複選") : null, c.options.length ? opts : null, detail, showDetail() && a.text.trim().length < 2 && c.options.length
         ? h("p", { class: "faint rv-hint" }, "可以只寫幾個字，AI 會幫你整理成履歷的寫法；沒有數字就寫大概。") : null],
-      foot: footBox }));
+      foot: footBox }), backToAdvice());
     drawFoot();
     if (!c.options.length) setTimeout(() => ta.focus());
   }
@@ -428,10 +451,11 @@ async function revision(wrap, id, ctx, later) {
     replace(wrap, card({ step: cards.length, total: cards.length, phase: "完成", question: "都問完了！",
       back: () => { idx = cards.length - 1; drawCard(); },
       body: [
-        h("p", { class: "muted" }, `你回答了 ${said} 題${skipped ? `、跳過 ${skipped} 題` : ""}。AI 會依初篩找到的問題和你的回答，一條一條告訴你哪裡要改、為什麼、怎麼改，並附上範例寫法；沒給的數字會留成 [待補]，不會自己編。`),
+        h("p", { class: "muted" }, `你回答了 ${said} 題${skipped ? `、跳過 ${skipped} 題` : ""}。AI 會依初篩找到的問題和你的回答，${r.advice ? "重新整理" : "一條一條告訴你"}哪裡要改、為什麼、怎麼改；不會自己編你沒說過的事。`),
         r.jobs.length ? h("p", { class: "faint" }, `依職缺檢查：${r.jobs.map(jobName).join("、")}`) : h("p", { class: "faint" }, "沒有選職缺：做整體檢查。"),
       ],
-      foot: [h("span"), h("button", { class: "btn pri", type: "button", onclick: () => advise() }, "看修改建議", icon("right"))] }));
+      foot: [h("span"), h("button", { class: "btn pri", type: "button", onclick: () => advise() }, r.advice ? "看更新後的建議" : "看修改建議", icon("right"))] }),
+      backToAdvice());
   }
 
   draw();
@@ -461,35 +485,63 @@ function screeningPanel(s, hasJobs) {
       : h("p", { class: "faint" }, "沒有發現會影響初篩的問題。"));
 }
 
-// ---------- 修改建議（不直接改寫；想要的話最後可以「幫我改寫」） ----------
-function adviceView(wrap, r, rewrite) {
+// ---------- 修改建議（分 HR／用人主管；不幫忙改寫，使用者可以複製去問自己的 AI） ----------
+const SIDES = [
+  ["hr", "HR 看法", "一天看上百份履歷，前 6 秒決定要不要細看：關鍵字、第一印象、完整度"],
+  ["manager", "用人主管看法", "判斷你能不能做這份工作、值不值得約面試：能力證據、成果、你負責的角色"],
+];
+
+function adviceText(r) {
+  const a = r.advice || { summary: "", items: [] };
+  const item = (x, i) => [`${i + 1}. ${x.title}`, x.quote && `   原文：「${x.quote}」`, x.why && `   為什麼：${x.why}`,
+    x.how && `   怎麼改：${x.how}`, x.example && `   可以這樣寫：${x.example}`].filter(Boolean).join("\n");
+  return ["履歷修改建議", r.jobs.length ? `依職缺：${r.jobs.map(jobName).join("、")}` : "", a.summary ? `整體：${a.summary}` : "",
+    ...SIDES.map(([k, name]) => {
+      const xs = a.items.filter((x) => x.perspective === k);
+      return xs.length ? `【${name}】\n${xs.map(item).join("\n\n")}` : "";
+    })].filter(Boolean).join("\n\n");
+}
+
+function adviceView(wrap, r, { ask, answer }) {
   const a = r.advice || { summary: "", items: [] };
   const s = r.screening;
+  const cards = r.cards || [];
+  const done = cards.filter((_, i) => answered(r.answers[i])).length;
   const item = (x) => h("li", { class: "rv-adv" },
-    h("div", { class: "rv-adv-h" }, h("span", { class: `rv-sev ${x.severity}`, "aria-hidden": "true" }), h("b", null, x.title),
-      h("span", { class: "rv-who" }, WHO[x.perspective] || "")),
+    h("div", { class: "rv-adv-h" }, h("span", { class: `rv-sev ${x.severity}`, "aria-hidden": "true" }), h("b", null, x.title)),
     x.quote ? h("blockquote", { class: "rv-quote" }, x.quote) : null,
     x.why ? h("p", null, h("span", { class: "k" }, "為什麼"), x.why) : null,
     x.how ? h("p", null, h("span", { class: "k" }, "怎麼改"), x.how) : null,
     x.example ? h("div", { class: "rv-adv-ex" }, h("span", { class: "k" }, "可以這樣寫"), h("p", null, x.example),
       h("button", { class: "linkb", type: "button", onclick: () => copyText(x.example, "已複製範例") }, icon("copy", 14), "複製")) : null,
     x.card >= 0 ? h("p", { class: "faint rv-adv-src" }, `來自你在第 ${x.card + 1} 題的回答`) : null);
+  const side = ([k, name, sub]) => {
+    const xs = a.items.filter((x) => x.perspective === k);
+    return xs.length ? h("section", { class: "rv-side" },
+      h("h2", null, name), h("p", { class: "faint" }, sub),
+      k === "hr" && s?.first_impression ? h("p", { class: "rv-impr" }, h("b", null, "前 6 秒的印象："), s.first_impression) : null,
+      h("ol", { class: "rv-advs" }, xs.map(item))) : null;
+  };
   replace(wrap, h("div", { class: "rv-res" },
     h("div", { class: "rv-res-h" }, h("h1", null, "修改建議"),
       a.summary ? h("p", { class: "muted" }, a.summary) : null,
       s?.verdict ? h("div", { class: "rv-legend" },
         h("span", { class: `rv-badge ${s.verdict}` }, VERDICT[s.verdict] || s.verdict), h("span", { class: "faint" }, `初篩分數 ${s.score}`),
-        r.jobs.length ? h("span", { class: "faint" }, `依職缺：${r.jobs.map((j) => j.company_name).join("、")}`) : h("span", { class: "faint" }, "整體檢查")) : null),
-    a.items.length ? h("ol", { class: "rv-advs" }, a.items.map(item)) : h("p", { class: "faint" }, "沒有需要修改的地方。"),
+        r.jobs.length ? h("span", { class: "faint" }, `依職缺：${r.jobs.map((j) => j.company_name).join("、")}`) : h("span", { class: "faint" }, "整體檢查")) : null,
+      a.items.length ? h("div", { class: "row", style: "margin-top:16px" },
+        h("button", { class: "btn out", type: "button", onclick: () => copyText(adviceText(r), "已複製修改建議") }, icon("copy", 15), "複製建議")) : null),
+    r.error ? h("p", { class: "rv-err rv-err-box" }, `剛才的補充沒有成功（${r.error}），下面是原本的建議，可以再試一次。`) : null,
+    a.items.length ? SIDES.map(side) : h("p", { class: "faint" }, "沒有需要修改的地方。"),
     s?.verdict ? h("details", { class: "rv-more" }, h("summary", null, "看完整的初篩結果"), screeningPanel(s, r.jobs.length)) : null,
     r.portfolio.length ? h("section", { class: "rv-tips" }, h("h2", null, "AI 讀了你的 GitHub"),
       h("ul", { class: "rv-gh-read" }, r.portfolio.map((e) => h("li", null,
         h("a", { href: e.url, target: "_blank", rel: "noopener" }, e.name || e.url.replace("https://github.com/", "")),
         h("span", { class: "faint" }, e.status === "ok" ? `　讀了 ${e.files_read} 個檔案${e.purpose ? `：${e.purpose}` : ""}` : `　沒有讀到：${e.error || "不支援的網址"}`))))) : null,
     h("section", { class: "rv-next" },
-      h("div", null, h("b", null, "想直接拿到改好的版本？"),
-        h("p", { class: "faint" }, "AI 會照這些建議改寫成新版履歷，每一條改動都標出來，可以接受、還原或自己改，改完會再初篩一次。會用掉一些點數，約 30–60 秒。")),
-      h("button", { class: "btn out", type: "button", onclick: rewrite }, icon("pencil", 15), "幫我改寫成新版履歷")),
+      h("div", null, h("b", null, cards.length ? `你已經回答 ${done}/${cards.length} 題` : "想要建議更準？"),
+        h("p", { class: "faint" }, cards.length ? "可以繼續回答或修改回答，答完 AI 會依你的回答重新整理建議。"
+          : "有些事只有你知道，例如成果的數字、你負責的部分。回答幾題補充（大多點一下就好），AI 會重新整理建議。")),
+      h("button", { class: "btn out", type: "button", onclick: cards.length ? answer : ask }, cards.length ? "繼續回答" : "回答幾題補充", icon("right", 15))),
     h("div", { class: "row", style: "justify-content:center;margin-top:32px" }, h("a", { class: "linkb", href: "#revise" }, icon("left", 14), "回到履歷健檢"))));
 }
 
