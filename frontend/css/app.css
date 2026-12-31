@@ -994,6 +994,11 @@ button.rv-issue:hover{background:var(--surface-2)}
 .rv-adv-ex p{margin-top:2px;color:var(--ink)}
 .rv-adv-ex .linkb{margin-top:4px;font-size:.82rem}
 .rv-adv-src{font-size:.8rem}
+.rv-side{margin-top:32px}
+.rv-side h2{font-size:1.1rem;font-weight:600}
+.rv-side>p.faint{margin-top:4px;font-size:.88rem}
+.rv-side .rv-advs{margin-top:14px}
+.rv-err-box{margin-top:16px}
 .rv-more{margin-top:24px}
 .rv-more>summary{cursor:pointer;color:var(--ink-2);font-size:.92rem}
 .rv-more .rv-review{margin-top:12px}
