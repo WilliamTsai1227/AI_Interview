@@ -1,6 +1,8 @@
 """履歷健檢（程式裡叫 revisions）：
-設定 →（讀 GitHub）→ 用 HR／用人主管的角度初篩原履歷 → 針對初篩問題產生挖掘卡片 → 使用者逐張回答 → 修改建議清單
-→（選用）改寫成新版履歷（逐條標出改動）→ 逐條接受／還原／編輯 → 再初篩一次 → Word、存成新履歷。
+設定 →（讀 GitHub）→ 用 HR／用人主管的角度初篩原履歷 → 直接給修改建議清單（不用先回答問題）
+→（選填）想要更準：針對初篩問題產生挖掘卡片 → 使用者逐張回答 → 重新整理修改建議。
+
+前端已經拿掉「改寫成新版履歷」；generate 與新版履歷的檢視、Word、存檔留著，給以前改寫過的紀錄用。
 
 選了職缺才依職缺修；沒選就做整體改善（見 spec/features/resume-revision.md）。
 """
@@ -86,7 +88,7 @@ async def create(user_id: UUID, resume_id: UUID, target_ids: list[UUID], setup: 
             "INSERT INTO resume_revisions (user_id, resume_id, target_job_ids, setup) VALUES ($1,$2,$3,$4) RETURNING id",
             user_id, resume_id, job_ids, setup)
         await wallet.hold(conn, user_id, "resume_revision", await rates.price(conn, "resume_revision"), ref_id=rid)
-        await enqueue(conn, "build_revision_cards", {"revision_id": str(rid)}, queue=_cards_job_queue(setup), dedupe_key=f"revision_cards:{rid}")
+        await enqueue(conn, "screen_revision", {"revision_id": str(rid)}, queue=_cards_job_queue(setup), dedupe_key=f"revision_screen:{rid}")
     return await get(user_id, rid)
 
 
@@ -187,10 +189,10 @@ def _choices(card: dict, a: dict) -> list[str]:
 
 
 async def put_answers(user_id: UUID, rid: UUID, answers: dict[str, dict]) -> dict:
-    """存目前的回答（整份取代，前端每答一張就送一次）。"""
+    """存目前的回答（整份取代，前端每答一張就送一次）。已經有建議時也可以補充回答，之後再重新整理建議。"""
     async with tx() as conn:
         r = await _owned(conn, user_id, rid, lock=True)
-        if r["status"] != "answering":
+        if r["status"] not in ("answering", "advised") or not r["cards"]:
             raise AppError(409, "STATE_CONFLICT", "這次修改已經不能再改回答了")
         n = len(r["cards"] or [])
         clean = {}
@@ -211,16 +213,37 @@ async def _recard(conn: db.Connection, r) -> None:
                   dedupe_key=f"revision_cards:{r['id']}")
 
 
-async def advise(user_id: UUID, rid: UUID) -> dict:
-    """答完卡片 → 修改建議清單（不直接改寫）。失敗的可以再按一次。"""
+async def _restart(conn: db.Connection, r) -> None:
+    """初篩或第一次建議沒成功：從頭再跑（讀過的 GitHub、做過的初篩會沿用）。"""
+    await conn.execute("UPDATE resume_revisions SET status = 'carding', error = NULL WHERE id = $1", r["id"])
+    await enqueue(conn, "screen_revision", {"revision_id": str(r["id"])}, queue=_cards_job_queue(r["setup"]),
+                  dedupe_key=f"revision_screen:{r['id']}")
+
+
+async def ask(user_id: UUID, rid: UUID) -> dict:
+    """看完建議、想要更準 → 產生問題卡片（選填）。已經產生過就沿用，前端接著回答。"""
     async with tx() as conn:
         r = await _owned(conn, user_id, rid, lock=True)
-        if r["status"] in ("carding", "advising", "advised", "generating"):
+        if r["status"] != "advised" or r["cards"]:
+            return await _out(conn, r)
+        await redis.rate_limit("revision_cards", str(user_id))
+        await conn.execute("UPDATE resume_revisions SET status = 'carding', stage = 'cards', error = NULL WHERE id = $1", rid)
+        await enqueue(conn, "build_revision_cards", {"revision_id": str(rid)}, queue="interactive", dedupe_key=f"revision_cards:{rid}")
+        return await _out(conn, await conn.fetchrow("SELECT * FROM resume_revisions WHERE id = $1", rid))
+
+
+async def advise(user_id: UUID, rid: UUID) -> dict:
+    """（重新）整理修改建議：回答完卡片、或失敗了再按一次。"""
+    async with tx() as conn:
+        r = await _owned(conn, user_id, rid, lock=True)
+        if r["status"] in ("carding", "advising", "generating"):
             return await _out(conn, r)
         if r["status"] == "ready":
             raise AppError(409, "STATE_CONFLICT", "這次健檢已經完成了")
-        if r["status"] == "failed" and not r["cards"]:
-            await _recard(conn, r)
+        if r["status"] == "advised" and not r["answers"]:
+            return await _out(conn, r)          # 沒有補充回答：建議不會變，不用重做
+        if r["status"] == "failed" and r["advice"] is None and not r["cards"]:
+            await _restart(conn, r)
         else:
             await redis.rate_limit("revision_advice", str(user_id))
             await conn.execute("UPDATE resume_revisions SET status = 'advising', error = NULL WHERE id = $1", rid)
@@ -390,17 +413,17 @@ async def _inputs(conn: db.Connection, r) -> tuple[dict | None, str | None, list
 async def _fail(rid: UUID, e: Exception) -> None:
     log.warning("revision_failed", revision_id=str(rid), error=repr(e))
     async with db.transaction() as conn:
+        # 已經給過建議（之後補充回答、重新整理建議失敗）：退回原本的建議，點數不退，使用者可以再試
+        if await conn.execute("UPDATE resume_revisions SET status = 'advised', stage = NULL, error = $2 WHERE id = $1 AND advice IS NOT NULL",
+                              rid, str(e)[:300] or "產生失敗") != "UPDATE 0":
+            return
         await conn.execute("UPDATE resume_revisions SET status = 'failed', stage = NULL, error = $2 WHERE id = $1", rid, str(e)[:300] or "產生失敗")
         await wallet.refund_ref(conn, "resume_revision", rid, "履歷修改失敗，全數退回")
 
 
-async def handle_cards(payload: dict) -> None:
-    rid = UUID(payload["revision_id"])
-    async with db.connection() as conn:
-        r = await conn.fetchrow("SELECT * FROM resume_revisions WHERE id = $1 AND status = 'carding'", rid)
-        if not r:
-            return
-        parsed, raw, jobs = await _inputs(conn, r)
+async def _prepare(r, parsed: dict | None, raw: str | None, jobs: list[dict]) -> tuple[list | None, dict]:
+    """讀 GitHub、初篩原履歷；重試時沿用已經做過的結果。"""
+    rid = r["id"]
     portfolio = r["portfolio"]
     links = r["setup"].get("portfolio_links") or []
     if links and portfolio is None:          # 重試時不重讀：已經讀過的結果存在 portfolio
@@ -415,10 +438,36 @@ async def handle_cards(payload: dict) -> None:
             await conn.execute("UPDATE resume_revisions SET stage = 'screening' WHERE id = $1", rid)
         screening = await _screen(r, parsed, raw, jobs)
         async with db.connection() as conn:
-            await conn.execute("UPDATE resume_revisions SET screening = $2, stage = 'cards' WHERE id = $1", rid, screening)
-    else:
-        async with db.connection() as conn:
-            await conn.execute("UPDATE resume_revisions SET stage = 'cards' WHERE id = $1", rid)
+            await conn.execute("UPDATE resume_revisions SET screening = $2 WHERE id = $1", rid, screening)
+    return portfolio, screening
+
+
+async def handle_screen(payload: dict) -> None:
+    """建立後的第一步：讀 GitHub → 初篩 → 直接整理修改建議（不用先回答問題）。"""
+    rid = UUID(payload["revision_id"])
+    async with db.connection() as conn:
+        r = await conn.fetchrow("SELECT * FROM resume_revisions WHERE id = $1 AND status = 'carding'", rid)
+        if not r:
+            return
+        parsed, raw, jobs = await _inputs(conn, r)
+    await _prepare(r, parsed, raw, jobs)
+    async with tx() as conn:
+        done = await conn.execute("UPDATE resume_revisions SET status = 'advising', stage = NULL WHERE id = $1 AND status = 'carding'", rid)
+        if done != "UPDATE 0":
+            await enqueue(conn, "build_revision_advice", {"revision_id": str(rid)}, queue="interactive", dedupe_key=f"revision_advice:{rid}")
+
+
+async def handle_cards(payload: dict) -> None:
+    """選填的問題卡片（看完建議後想要更準）。舊版建立的健檢也走這裡：沒有初篩就先初篩。"""
+    rid = UUID(payload["revision_id"])
+    async with db.connection() as conn:
+        r = await conn.fetchrow("SELECT * FROM resume_revisions WHERE id = $1 AND status = 'carding'", rid)
+        if not r:
+            return
+        parsed, raw, jobs = await _inputs(conn, r)
+    portfolio, screening = await _prepare(r, parsed, raw, jobs)
+    async with db.connection() as conn:
+        await conn.execute("UPDATE resume_revisions SET stage = 'cards' WHERE id = $1", rid)
     try:
         out = await rv.build_cards(setup=r["setup"], parsed=parsed, raw=raw, jobs=jobs, portfolio=portfolio,
                                    screening=screening or None, user_id=r["user_id"])
@@ -450,8 +499,9 @@ async def handle_cards(payload: dict) -> None:
     if not cards:
         return await _fail(rid, RuntimeError("AI 沒有想到要問的問題，請再試一次"))
     async with db.connection() as conn:
-        await conn.execute("UPDATE resume_revisions SET status = 'answering', stage = NULL, cards = $2 WHERE id = $1 AND status = 'carding'",
-                           rid, cards)
+        # 已經有建議（選填的補充問題）：狀態留在 advised，前端接著問；舊流程還沒有建議 → answering
+        await conn.execute("""UPDATE resume_revisions SET status = CASE WHEN advice IS NULL THEN 'answering' ELSE 'advised' END,
+                                     stage = NULL, cards = $2 WHERE id = $1 AND status = 'carding'""", rid, cards)
 
 
 def original_doc(parsed: dict | None, raw: str | None) -> dict:
@@ -514,7 +564,8 @@ async def handle_advice(payload: dict) -> None:
     items.sort(key=lambda x: SEVERITY[x["severity"]])
     advice = {"summary": out.summary.strip()[:200], "items": items, "prompt_version": rv.PV_ADVICE}
     async with db.connection() as conn:
-        await conn.execute("UPDATE resume_revisions SET status = 'advised', advice = $2 WHERE id = $1 AND status = 'advising'", rid, advice)
+        await conn.execute("UPDATE resume_revisions SET status = 'advised', advice = $2, error = NULL WHERE id = $1 AND status = 'advising'",
+                           rid, advice)
 
 
 def _clean_result(out: rv.RevisionOut, n_cards: int) -> dict:
